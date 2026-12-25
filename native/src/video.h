@@ -1,5 +1,5 @@
-/* A film on the TV: webOS's media server fetches and decodes it, and before webOS 5 libAcbAPI puts it on the video
- * plane, which lies under the app's window. Everything runs on a thread of its own. */
+/* A film on the TV: webOS's media server fetches and decodes it. From webOS 5 on it shows it in a window the TV makes
+ * for it, before that libAcbAPI puts it on the video plane; both lie under the app's window. Everything runs on a thread of its own. */
 #ifndef KP_VIDEO_H
 #define KP_VIDEO_H
 #include <SDL.h>

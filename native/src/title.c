@@ -274,7 +274,7 @@ void title_take(Result *r)
             job_api(path, NULL, TAG_IN_FOLDERS, 1, p->serial);
         } else {
             p->busy = 0;
-            message(failed ? "Кинопаб не отвечает" : "В Кинопабе ещё нет ни одной папки закладок", 4000);
+            message(failed ? "Кинопаб не отвечает" : "Папок закладок ещё нет. Создать первую можно в разделе «Моё».", 4000);
         }
         break;
     }

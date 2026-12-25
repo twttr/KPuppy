@@ -12,8 +12,8 @@ one. What's chosen is kept for each title. A menu at the top (Up from the first 
 rest (documentaries, concerts, TV shows, 3D) and the settings: quality, a fixed or an adaptive stream, what KinoPub keeps for this TV
 (its server, 4K, HDR, HEVC, HTTPS, mixed playlists), and the account. The catalogue opens by genre and filters by genre, country and year, in one of six
 orders; the search has a keyboard with both alphabets on it and looks as you type; one of its keys brings up the TV's own keyboard. There are the history, the watchlist with a mark for new episodes, bookmark folders,
-collections and TV channels. Video is written for webOS 3 and 4; on webOS 5 and later only the
-interface works.
+collections and TV channels. Video is tried on webOS 4.5; what webOS 5 and
+later need is written and tried on a computer only.
 
 ## Remote
 
@@ -23,7 +23,8 @@ interface works.
 | OK | open the page | press the button, play the episode, open the title | pause; press the button |
 | Up from the first row | the menu | | |
 | Back | the first part of the menu, then quit | the page before | close the list, then the page |
-| Red, green | | | voices, subtitles |
+| Red | in «Моё»: deletes a folder of bookmarks or takes a title out of the history, pressed twice; in a folder: takes the title out of it | | voices |
+| Green | | | subtitles |
 | Yellow | log and drawing speed | on an episode: watched or not; elsewhere the log | log |
 | 0 | log | log | log |
 
@@ -53,6 +54,9 @@ matters: stream, load, connect, describe the picture, window. There are pauses o
 comes too early is lost, and the film has sound but no picture. The plane has to be given back on exit and after a crash,
 or the next run doesn't get it.
 
+From webOS 5 on there's no such plane. The TV makes a window for the film (`SDL_webOSCreateExportedWindow`), its name goes to
+the media server with the address, and the server shows the picture there by itself. `make test` runs this on a made-up server.
+
 Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound, seeking, pause and resume work. The app asks for a
 film's `hls` address first, which is of one quality: the TV begins the adaptive ones (`hls2`, `hls4`) at their worst, and
 gives up on all of `hls4` when a single voice's or subtitle's playlist is missing on KinoPub's side (404). When an address
@@ -66,7 +70,7 @@ Subtitles are KinoPub's SRT files, drawn by the app.
 
 - `homeplus/` is Home+'s renderer, © Paolo Miraka, MIT (`homeplus/LICENSE`). Changed in `render.c`: a window with alpha,
   a transparent frame, and glass with only its edge drawn.
-- The order of the video plane's calls was checked against the fork [darkpal/KPuppy](https://github.com/darkpal/KPuppy)
+- The order of the video plane's calls, and webOS 5's window for a film, were checked against the fork [darkpal/KPuppy](https://github.com/darkpal/KPuppy)
   (MIT), the measurements of [nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) and the
   [webosbrew samples](https://github.com/webosbrew/samples). No code was taken from them.
 - `third_party/` has SDL2 (headers), cJSON, stb, and the licences of OpenSSL and libjpeg-turbo (this software is based in part on the work of the Independent JPEG Group); the font is Inter. The licences are beside them and

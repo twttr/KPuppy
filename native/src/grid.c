@@ -11,10 +11,10 @@
 #include <string.h>
 #include <time.h>
 
-enum { TAG_PAGE = TAG_GRID, TAG_GRID_POSTER, TAG_GENRES, TAG_COUNTRIES };
+enum { TAG_PAGE = TAG_GRID, TAG_GRID_POSTER, TAG_GENRES, TAG_COUNTRIES, TAG_CHANGE };
 enum { ACROSS = 7, PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 146 };
 enum { GENRE, COUNTRY, YEAR, SORT, FILTERS };
-enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS }; /* open */
+enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS, NAMING }; /* open */
 enum { BAR, KEYS, CARDS }; /* where the focus is */
 enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
 enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58, LIST_SEEN = 13 };
@@ -40,6 +40,7 @@ static struct {
     char q[160];
     int looked_for;                   /* q's answer is here or on its way */
     Uint32 typed;
+    int changing, changed;            /* an answer to a change of the bookmarks is awaited; there was one */
     int key_row, key_i, tv, found;    /* tv: the TV's own keyboard was asked for; found: to go on to what's found */
     float y, yv, down, downv;         /* the scroll in rows; from the keyboard to the posters */
 } P;
@@ -51,7 +52,8 @@ const char *grid_genres(const char *type)
 
 int grid_is_open(void) { return P.open; }
 int grid_is_part(void) { return P.open == SEARCH || P.open == CHANNELS; }
-int grid_asked(const Result *r) { return r->tag == TAG_PAGE && P.open && r->b == P.gen; }
+int grid_changed(void) { return P.changed; }
+int grid_asked(const Result *r) { return (r->tag == TAG_PAGE || r->tag == TAG_CHANGE) && P.open && r->b == P.gen; }
 
 /* ---- what's asked for ---- */
 
@@ -66,7 +68,7 @@ static void drop_items(void)
     free(P.cards);
     P.items = NULL;
     P.cards = NULL;
-    P.n = P.page = P.more = P.asked = P.failed = P.focus = 0;
+    P.n = P.page = P.more = P.asked = P.failed = P.focus = P.changing = 0;
     P.y = P.yv = 0;
     P.gen++;
 }
@@ -134,6 +136,7 @@ static void open_as(int what)
 {
     grid_close();
     P.open = what;
+    P.changed = 0;
     P.list = P.pill = 0;
     P.list_in = 0;
 }
@@ -178,12 +181,75 @@ void grid_search(void)
     P.typed = P.q[0] ? SDL_GetTicks() - 1000 : 0;
 }
 
+void grid_name(void)
+{
+    open_as(NAMING);
+    P.area = KEYS;
+    P.key_row = P.key_i = 0;
+    P.down = 0;
+    P.q[0] = 0;
+}
+
 void grid_close(void)
 {
+    if (P.open == NAMING) P.q[0] = 0; /* (or the search would begin with it) */
     if (P.tv) SDL_StopTextInput();
     P.tv = 0;
     drop_items();
     P.open = 0;
+}
+
+/* ---- changes of the bookmarks ---- */
+
+static int folder_shown(void)
+{
+    int id = 0;
+    return P.open == LIST && sscanf(P.path, "/v1/bookmarks/%d", &id) == 1 ? id : 0;
+}
+
+void grid_red(void)
+{
+    char body[80];
+    if (!folder_shown() || !P.n || P.changing) return;
+    P.changing = 1;
+    snprintf(body, sizeof body, "{\"item\":%d,\"folder\":%d}", P.items[P.focus].id, folder_shown());
+    job_api("/v1/bookmarks/remove-item", body, TAG_CHANGE, 0, P.gen);
+}
+
+static void create_folder(void)
+{
+    char body[240];
+    int n = snprintf(body, sizeof body, "{\"title\":\""), letters = 0;
+    if (P.changing) return;
+    for (const char *c = P.q; *c; c++) {
+        letters += *c != ' ';
+        if (*c == '"' || *c == '\\') body[n++] = '\\';
+        if ((unsigned char)*c >= ' ') body[n++] = *c;
+    }
+    strcpy(body + n, "\"}");
+    if (!letters) {
+        message("Сначала набери название папки", 3000);
+        return;
+    }
+    P.changing = 1;
+    job_api("/v1/bookmarks/create", body, TAG_CHANGE, 0, P.gen);
+}
+
+static void take_change(const Result *r)
+{
+    P.changing = 0;
+    if (r->status != 200) {
+        message(P.open == NAMING ? "Не получилось создать папку" : "Не получилось изменить закладки", 4000);
+    } else if (P.open == NAMING) {
+        part_again();
+    } else {
+        int focus = P.focus;
+        drop_items();
+        P.changed = 1;
+        P.focus = focus;
+        P.y = (float)(focus / ACROSS);
+        ask();
+    }
 }
 
 static void take_page(Result *r)
@@ -205,6 +271,7 @@ static void take_page(Result *r)
     }
     free(items);
     P.page = r->a;
+    if (P.focus >= P.n) P.focus = P.n ? P.n - 1 : 0; /* the last one was taken out */
     if (P.found && P.n) P.area = CARDS;
     P.found = 0;
     P.more = kp_more(r->body);
@@ -222,7 +289,9 @@ void grid_take(Result *r)
         return;
     }
     if (!P.open || r->b != P.gen) return;
-    if (r->tag == TAG_PAGE) {
+    if (r->tag == TAG_CHANGE) {
+        take_change(r);
+    } else if (r->tag == TAG_PAGE) {
         take_page(r);
     } else if (r->a < P.n) {
         Card *c = &P.cards[r->a];
@@ -277,7 +346,7 @@ static void choose(void)
 
 /* ---- the keyboard: both alphabets in three rows, so no switching, and a row of digits ---- */
 
-enum { KEY_ROWS = 4 };
+enum { KEY_ROWS = 4, READY = 12 }; /* READY: in the last row, in place of the search's "clear" */
 static int keys_in(int row) { return row < 3 ? 20 : 14; }
 
 /* Its place, and what it types; NULL: it isn't a letter. */
@@ -293,7 +362,7 @@ static const char *key_at(int row, int i, float *x, float *w)
     if (row < 3 && i < 11) s = cyrillic[row * 11 + i];
     else if (row < 3) one[0] = row * 9 + i - 11 < 26 ? (char)('A' + row * 9 + i - 11) : '-';
     else if (i < 10) one[0] = (char)('0' + i);
-    else s = others[i - 10], col = from[i - 10], span = from[i - 9] - col;
+    else s = P.open == NAMING && i == READY ? "Готово" : others[i - 10], col = from[i - 10], span = from[i - 9] - col;
     *x = LEFT + (float)col * KEY_W + (col >= 11 ? KEYS_GAP : 0);
     *w = (float)span * KEY_W;
     return s;
@@ -321,6 +390,19 @@ void grid_type(const char *s)
     P.typed = SDL_GetTicks() | 1;
 }
 
+/* A letter of the keyboard's, small: a name isn't shouted. */
+static const char *small(const char *s)
+{
+    static char t[3];
+    snprintf(t, sizeof t, "%s", s);
+    unsigned char *c = (unsigned char *)t;
+    if (*c >= 'A' && *c <= 'Z') *c += 32;
+    else if (*c == 0xd0 && c[1] == 0x81) c[0] = 0xd1, c[1] = 0x91; /* Ё */
+    else if (*c == 0xd0 && c[1] < 0xa0) c[1] += 0x20;
+    else if (*c == 0xd0) c[0] = 0xd1, c[1] -= 0x20;
+    return t;
+}
+
 static void type_key(void)
 {
     float x, w;
@@ -329,6 +411,11 @@ static void type_key(void)
         tv_keyboard(1);
         return;
     }
+    if (P.open == NAMING && P.key_row == 3 && P.key_i == READY) {
+        create_folder();
+        return;
+    }
+    if (P.open == NAMING && P.key_row < 3 && P.q[0]) s = small(s);
     if (P.key_row == 3 && P.key_i == 12) P.q[0] = 0;
     grid_type(P.key_row < 3 || P.key_i < 10 ? s : P.key_i == 10 ? " " : P.key_i == 11 ? NULL : "");
 }
@@ -380,7 +467,8 @@ int grid_key(SDL_Keycode k)
 {
     if (P.tv) { /* a key that reaches the app while it's up closes it; OK goes on to what was found */
         tv_keyboard(0);
-        P.found = k == SDLK_RETURN;
+        P.found = k == SDLK_RETURN && P.open == SEARCH;
+        if (P.open == NAMING) P.key_row = 3, P.key_i = READY;
         if (P.found && !P.typed) to_cards();
         return 1;
     }
@@ -415,7 +503,7 @@ int grid_key(SDL_Keycode k)
         if (k == SDLK_RETURN) type_key();
         if (k == SDLK_LEFT) P.key_i = P.key_i ? P.key_i - 1 : keys_in(P.key_row) - 1;
         if (k == SDLK_RIGHT) P.key_i = (P.key_i + 1) % keys_in(P.key_row);
-        if (k == SDLK_UP && !P.key_row) return 0;
+        if (k == SDLK_UP && !P.key_row) return P.open == NAMING;
         if (k == SDLK_UP) key_row(P.key_row - 1);
         else if (k == SDLK_DOWN && P.key_row < KEY_ROWS - 1) key_row(P.key_row + 1);
         else if (k == SDLK_DOWN) to_cards();
@@ -440,8 +528,8 @@ int grid_point(int x, int y)
         }
         return 0;
     }
-    int top = CARDS_Y + (P.open == SEARCH && P.area == KEYS ? KEYS_TALL : 0);
-    if (P.open == SEARCH && P.area == KEYS && y >= KEYS_Y && y < KEYS_Y + KEY_ROWS * KEY_H) {
+    int top = CARDS_Y + (P.area == KEYS ? KEYS_TALL : 0);
+    if (P.area == KEYS && y >= KEYS_Y && y < KEYS_Y + KEY_ROWS * KEY_H) {
         int row = (y - KEYS_Y) / KEY_H;
         for (int i = 0; i < keys_in(row); i++) {
             float kx, w;
@@ -468,7 +556,7 @@ int grid_point(int x, int y)
 void grid_update(float dt)
 {
     spring(&P.y, &P.yv, (float)(P.focus / ACROSS), 0.45f, 1, dt);
-    spring(&P.down, &P.downv, P.open != SEARCH || P.area == CARDS, 0.45f, 1, dt);
+    spring(&P.down, &P.downv, P.area != KEYS, 0.45f, 1, dt);
     fade(&P.list_in, (float)P.list, 0.12f, dt);
     for (int i = 0; i < P.n; i++) {
         Card *c = &P.cards[i];
@@ -519,7 +607,7 @@ static void draw_list(void)
 static void draw_keyboard(int focused, float a, float up)
 {
     float x, w;
-    int n = put(U.bold, 44, P.q[0] ? P.q : "Название фильма или сериала", LEFT, 172 - up, 1700, 0, a * (P.q[0] ? 1 : 0.4f));
+    int n = put(U.bold, 44, P.q[0] ? P.q : P.open == NAMING ? "Название папки" : "Название фильма или сериала", LEFT, 172 - up, 1700, 0, a * (P.q[0] ? 1 : 0.4f));
     if (P.q[0]) r_shape(LEFT + (float)n + 6, 150 - up, 3, 44, 1.5f, 255, 255, 255, (Uint8)(200 * a), 0, 1, 1);
     r_shape(LEFT - 16, KEYS_Y - 14 - up, 11 * KEY_W + 32, KEY_ROWS * KEY_H + 28, 32, 255, 255, 255, (Uint8)(20 * a), 0, 1, 1);
     r_shape(LEFT + 11 * KEY_W + KEYS_GAP - 16, KEYS_Y - 14 - up, 9 * KEY_W + 32, KEY_ROWS * KEY_H + 28, 32, 255, 255, 255, (Uint8)(20 * a), 0, 1, 1);
@@ -586,16 +674,20 @@ void grid_draw(int focused)
     }
     part("posters");
     if (P.open == CATALOGUE) draw_bar(focused);
-    else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, 1500, 0, 1);
+    else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, folder_shown() ? 900 : 1500, 0, 1);
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
+    if (P.open == NAMING) put(U.bold, 38, "Новая папка закладок", LEFT, 80, 1500, 0, 1);
+    if (folder_shown() && P.n) put(U.medium, 26, "Красная кнопка уберёт название из папки", W - 240, 80, 0, 2, 0.6f);
     part("over the posters");
     float middle = (CARDS_Y + lower + H) / 2;
     if (P.n) {
         if (P.area != KEYS) draw_info(INFO_Y + lower);
-    } else if (P.asked) {
+    } else if (P.asked || P.changing) {
         draw_spinner(W / 2.0f, middle, 34, 1);
     } else if (P.failed) {
         put(U.medium, 32, P.open != SEARCH ? "Кинопаб не ответил. Нажми OK, чтобы попробовать ещё раз." : "Кинопаб не ответил. Измени запрос, чтобы попробовать ещё раз.", W / 2.0f, middle, 0, 1, 0.8f);
+    } else if (P.open == NAMING) {
+        put(U.medium, 32, "Набери название и нажми «Готово»", W / 2.0f, middle, 0, 1, 0.5f);
     } else if (P.open != SEARCH || P.looked_for) {
         put(U.medium, 32, P.open == LIST ? "Здесь пока пусто" : "Ничего не нашлось", W / 2.0f, middle, 0, 1, 0.7f);
     } else {

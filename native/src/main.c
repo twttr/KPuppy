@@ -23,7 +23,7 @@
 enum { SEEN = 7 };
 enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44, CARD_Y = PANEL_Y + 36 };
 enum { ROW_PITCH = PANEL_H + 68 };
-enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TAG_NOTIFY }; /* (player.h and title.h have their own) */
+enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TAG_NOTIFY, TAG_CHANGED }; /* (player.h and title.h have their own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
 enum { KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
@@ -97,6 +97,9 @@ static struct {
     float pill_x[PARTS + 1];  /* where the menu's words lie */
     float y, yv;              /* the rows' scroll, in rows */
     Uint32 moved, key_at;     /* the focus's last move; the last key */
+    int back, back_focus;     /* the row and card to come back to once the rows are asked for anew; back 0: none, else the row + 1 */
+    const Item *sure;         /* what the red key is to be pressed for once more */
+    Uint32 sure_at;
     Uint32 row_at;            /* the move to a row whose posters aren't all there yet */
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
     int pic_soft, pic_old_soft, pic_id, pic_asked, pic_stood_in;
@@ -177,6 +180,7 @@ static void folders(Row *r, const char *json)
         add_tile(r, all[i].id, all[i].title);
         snprintf(r->items[i].original, sizeof r->items->original, "Названий: %d", all[i].count);
     }
+    add_tile(r, 0, "+ Новая папка");
     free(all);
 }
 
@@ -212,7 +216,8 @@ static void open_focused(void)
     if (r->kind == GENRES) grid_open(r->type, parts[S.part].name, id);
     if (r->kind == CATALOGUES) grid_open(types[id].type, types[id].name, 0);
     if (r->kind == COLLECTIONS) snprintf(path, sizeof path, "/v1/collections/view?id=%d", id), grid_list(path, it->title);
-    if (r->kind == FOLDERS) snprintf(path, sizeof path, "/v1/bookmarks/%d", id), grid_list(path, it->title);
+    if (r->kind == FOLDERS && !id) grid_name();
+    else if (r->kind == FOLDERS) snprintf(path, sizeof path, "/v1/bookmarks/%d", id), grid_list(path, it->title);
     S.screen = GRID;
 }
 
@@ -233,6 +238,7 @@ static void open_part(int part)
     S.part = S.pill = part;
     S.menu = 0;
     S.message[0] = 0;
+    S.sure = NULL;
     title_close();
     grid_close();
     if (part == SEARCH_PART || part == LIVE_PART) {
@@ -261,6 +267,36 @@ static void open_part(int part)
     S.row = 0;
     S.y = S.yv = 0;
     S.screen = LOADING;
+}
+
+void part_again(void)
+{
+    int row = S.row, focus = rows[row].focus;
+    open_part(S.part);
+    S.back = row + 1;
+    S.back_focus = focus;
+}
+
+static int is_history(const Row *r) { return r->path && !strncmp(r->path, "/v1/history", 11); }
+
+/* The red key: a folder goes, or a title from the history. Neither can be taken back, so it's pressed twice. */
+static void red(void)
+{
+    char s[220], body[60];
+    const Row *r = &rows[S.row];
+    const Item *it = focused();
+    if (!it || (r->kind == FOLDERS ? it->id == -1 : !is_history(r))) return;
+    if (S.sure != it || SDL_GetTicks() - S.sure_at > 5000) {
+        S.sure = it;
+        S.sure_at = SDL_GetTicks();
+        snprintf(s, sizeof s, r->kind == FOLDERS ? "Удалить папку «%.120s»? Нажми красную ещё раз." : "Убрать из истории «%.120s»? Нажми красную ещё раз.", it->title);
+        message(s, 5000);
+        return;
+    }
+    S.sure = NULL;
+    S.message[0] = 0;
+    snprintf(body, sizeof body, r->kind == FOLDERS ? "{\"folder\":%d}" : "{\"id\":%d}", r->kind == FOLDERS ? -1 - it->id : it->id);
+    job_api(r->kind == FOLDERS ? "/v1/bookmarks/remove-folder" : "/v1/history/clear-for-item", body, TAG_CHANGED, 0, S.gen);
 }
 
 static void ask_code(void);
@@ -437,7 +473,7 @@ void player_screen(int on, int told)
 static void take(Result *r)
 {
     S.dirty = 1;
-    int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS) && r->b == S.gen;
+    int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS || r->tag == TAG_CHANGED) && r->b == S.gen;
     if (r->status == 401 && (rows_ask || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         kp_sign_out();
         S.gen++;
@@ -478,6 +514,13 @@ static void take(Result *r)
         }
         if (S.screen == LOADING && known >= (rows_n < 3 ? rows_n : 3) && any) {
             for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
+            if (S.back && S.back <= rows_n && rows[S.back - 1].state == 1) {
+                Row *b = &rows[S.row = S.back - 1];
+                while (b->focus < S.back_focus && strip_move(b->n, &b->focus, &b->first, SEEN, 1)) continue;
+                b->x = (float)b->first;
+                S.y = (float)place(S.row);
+            }
+            S.back = 0;
             if (rows[S.row].state == 1) {
                 S.screen = HOME;
                 S.moved = SDL_GetTicks() - 1000;
@@ -518,6 +561,11 @@ static void take(Result *r)
         show_picture(r_tex(r->rgba, r->w, r->h), r->b, r->a);
         break;
     }
+    case TAG_CHANGED:
+        if (r->b != S.gen) return;
+        if (r->status == 200 && S.screen == HOME) part_again();
+        else if (r->status != 200) message("Не получилось удалить", 4000);
+        break;
     case TAG_CODE:
         S.code_shown = r->status == 200;
         S.code_failed = !S.code_shown;
@@ -589,7 +637,7 @@ static void draw_behind_words(float shade)
         return;
     }
     if (S.pic_old && !S.pic_old_soft) r_cover_shaded(S.pic_old, 0, 0, W, H, lit, 255);
-    if (!S.pic_old) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(lit * S.pic_in), 255);
+    if (!S.pic_old) r_cover_shaded(S.pic, 0, 0, W, H, lit, (Uint8)(255 * S.pic_in)); /* over the same dark as in the backdrop */
     else if (!S.pic_soft) r_cover_shaded(S.pic, 0, 0, W, H, lit, S.pic_old_soft ? 255 : (Uint8)(255 * S.pic_in));
     r_backdrop_image(1, (Uint8)(255 * blurred), dim);
 }
@@ -672,7 +720,9 @@ static void draw_rows(void)
         /* a row that has gone up clears the way for the words above */
         float alpha = d < 0 ? fmaxf(0, 1 + d * 2.2f) : 1;
         if (alpha <= 0 || PANEL_Y + y - 60 > H) continue;
-        put(U.semi, 30, r->title, LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
+        int said = put(U.semi, 30, r->title, LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
+        if (i == S.row && r->state == 1 && (r->kind == FOLDERS ? r->items[r->focus].id != -1 : is_history(r)))
+            put(U.medium, 24, r->kind == FOLDERS ? "Красная кнопка удалит папку" : "Красная кнопка уберёт из истории", LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
                 float x = CARD_X + k * PITCH - r->x * PITCH;
@@ -899,6 +949,12 @@ static int key(SDL_Keycode sym, int scancode)
         player_key(k);
         return 1;
     }
+    if (k == KEY_RED || k == SDLK_v) {
+        if (S.menu || S.diagnostics || player_asked()) return 1;
+        if (S.screen == HOME) red();
+        if (S.screen == GRID) grid_red();
+        return 1;
+    }
     int arrow = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
     if (!arrow && k != SDLK_RETURN && !is_back(k)) {
         say("key %d (scancode %d) does nothing", (int)sym, scancode);
@@ -941,6 +997,8 @@ static int key(SDL_Keycode sym, int scancode)
             S.menu = 1;
         } else if (grid_is_part()) {
             open_part(HOME_PART);
+        } else if (grid_changed()) {
+            part_again(); /* how many titles the folder has */
         } else {
             grid_close();
             S.screen = HOME;

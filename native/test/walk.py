@@ -31,6 +31,10 @@ TV_KEYS = """200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 
 REST = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1350 Down;1400 Return;2200 Return;2400 Escape;2500 Up;2550 Up;2600 Right;2650 Return;
 3400 Right;3500 Return;4100 Escape;4200 Down;4250 Down;4300 Return;5000 Right;5050 Down;5100 shot /dev/null;5200 Return;5800 Escape;5900 Escape;6000 Right;6050 Right;6100 Return;
 6600 shot /dev/null;6700 Escape;6800 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Return;8500 Down;8600 Right;8700 Return;9500 Return;10200 Escape;10300 Escape;10600 quit"""
+# the red key: a title out of the history, a new folder, away with it, and a title out of another
+CHANGES = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Right;500 Return;1500 V;1700 V;2700 Down;2800 Down;2900 Right;3000 Right;3100 Right;
+3300 shot /dev/null;3400 Return;3900 Return;4000 Right;4100 Return;4200 Up;4300 Down;4400 Down;4500 Down;4600 Left;4650 Left;4700 Left;4900 shot /dev/null;5000 Return;
+6500 V;6700 V;7900 Left;8000 Left;8100 Left;8200 Return;9000 Right;9200 V;10000 shot /dev/null;10200 Escape;11500 shot /dev/null;11600 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
@@ -72,7 +76,8 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "sign-in code: status 200", "the end;"], {}),
         (CATALOGUE, ["catalogue: movie, genre 1", "/v1/countries: 200", "/v1/items/search: 200", "page of title", "/v1/items/search: 500", "the end;"], {}),
         (REST, ["/v1/tv: 200", "play: channel", "/v1/history: 200", "page of title", "/v1/bookmarks/1: 200", "/v1/collections/view: 200", "the end;"], {}),
-        (TV_KEYS, ["the TV's keyboard: asked for", "the TV's keyboard: 8 bytes", "backspace", "the TV's keyboard: let go", "/v1/items/search: 200", "page of title", "the end;"], {}))
+        (TV_KEYS, ["the TV's keyboard: asked for", "the TV's keyboard: 8 bytes", "backspace", "the TV's keyboard: let go", "/v1/items/search: 200", "page of title", "the end;"], {}),
+        (CHANGES, ["/v1/history/clear-for-item: 200", "/v1/bookmarks/create: 200", "/v1/bookmarks/remove-folder: 200", "/v1/bookmarks/remove-item: 200", "the end;"], {}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

@@ -1,7 +1,7 @@
 # KPuppy, the native prototype.
 #   make preview   build/host/kpuppy, for a computer (a film is made up)
 #   make preview CHECK=1   the same, stopping at the first error with memory
-#   make test      what reads KinoPub's answers, on a computer
+#   make test      what reads KinoPub's answers, and a film on webOS 5's way, on a computer
 #   make webos     build/webos/kpuppy: 32-bit ARM, for the TV
 #   make ipk       build/com.kpuppy.prototype_<version>_arm.ipk
 # The TV's build needs WEBOS_SDK, the toolchain of openlgtv/buildroot-nc4, and KPUPPY_CLIENT_SECRET (the web app's
@@ -27,6 +27,10 @@ test:
 	@mkdir -p build/host
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/test test/kinopub_test.c src/kinopub.c src/subs.c src/log.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/test
+	$(CC) -shared -fPIC -o build/host/libluna-service2.so.3 test/fake_bus.c
+	ln -sf libluna-service2.so.3 build/host/libglib-2.0.so.0 # the same file, so one copy of what it keeps
+	$(CC) $(CFLAGS) $(SANITIZE) -rdynamic -o build/host/video_test test/video_test.c src/video.c src/log.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread -ldl
+	LD_LIBRARY_PATH=build/host ASAN_OPTIONS=detect_leaks=0 build/host/video_test
 
 # The whole app under the same checks, through its screens; needs xvfb-run.
 walk:

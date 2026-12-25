@@ -64,6 +64,32 @@ static struct {
 } A;
 enum { FOREGROUND = 1, UNLOADED = 0, LOADED, PLAYING, PAUSED };
 
+/* ---- from webOS 5 on: a window of the TV's own for the film, under the app's. The media server puts the picture there by
+ * itself. SDL's calls are the main thread's, so it's made at the start and goes with the app. ---- */
+
+static struct {
+    char id[100]; /* empty: this TV has the plane instead */
+    void (*destroy)(const char *);
+} X;
+
+static void own_window(void)
+{
+    const char *(*create)(int) = NULL;
+    SDL_bool (*set)(const char *, SDL_Rect *, SDL_Rect *) = NULL;
+    *(void **)&create = dlsym(RTLD_DEFAULT, "SDL_webOSCreateExportedWindow");
+    *(void **)&set = dlsym(RTLD_DEFAULT, "SDL_webOSSetExportedWindow");
+    *(void **)&X.destroy = dlsym(RTLD_DEFAULT, "SDL_webOSDestroyExportedWindow");
+    if (!create || !set || !X.destroy) return;
+    const char *id = create(0 /* video */);
+    SDL_Rect from = { 0, 0, 1920, 1080 }, to = from;
+    if (!id || !*id || strlen(id) >= sizeof X.id) {
+        say("window: the TV gives none for the film");
+        return;
+    }
+    strcpy(X.id, id);
+    say("window: one for the film, placed %d", set(id, &from, &to));
+}
+
 /* ---- what goes on ---- */
 
 typedef enum { DO_PLAY, DO_PAUSE, DO_RESUME, DO_SEEK, DO_STOP, DO_QUIT } Kind;
@@ -427,8 +453,15 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         if (!strcmp(k, "loadCompleted")) {
             V.heard = 1;
             V.loaded = SDL_GetTicks();
-            V.step = 1;
-            V.due = V.loaded;
+            if (X.id[0]) { /* it's in its window already */
+                V.on_plane = 1;
+                pthread_mutex_lock(&lock);
+                info.shown = 1;
+                pthread_mutex_unlock(&lock);
+            } else {
+                V.step = 1;
+                V.due = V.loaded;
+            }
             if (V.from > 0) {
                 seek_to(V.from);
                 V.from = 0;
@@ -442,7 +475,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             V.heard = 1;
             cJSON_Delete(V.picture);
             V.picture = cJSON_Duplicate(v, 1);
-            if (V.on_plane) describe();
+            if (V.on_plane && !X.id[0]) describe();
         } else if (!strcmp(k, "sourceInfo")) {
             V.heard = 1;
             pthread_mutex_lock(&lock);
@@ -452,7 +485,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             int playing = k[1] == 'l';
             V.heard = 1;
             set_state(playing ? VIDEO_PLAYING : VIDEO_PAUSED);
-            if (V.on_plane) {
+            if (V.on_plane && !X.id[0]) {
                 plane_state(playing ? PLAYING : PAUSED);
                 if (playing) plane_window(); /* the first word on it may have come too early */
             }
@@ -532,7 +565,7 @@ static void ask(void)
     cJSON_AddStringToObject(o, "type", "media");
     cJSON_AddBoolToObject(option, "useSeekableRanges", 1);
     cJSON_AddStringToObject(option, "appId", V.app);
-    cJSON_AddStringToObject(option, "windowId", "window_id_dummy"); /* with none, the stream is named and never fetched */
+    cJSON_AddStringToObject(option, "windowId", X.id[0] ? X.id : "window_id_dummy"); /* with none, the stream is named and never fetched */
     cJSON *head = cJSON_AddObjectToObject(cJSON_AddObjectToObject(option, "transmission"), "httpHeader");
     cJSON_AddStringToObject(head, "referer", "");
     cJSON_AddStringToObject(head, "cookies", "");
@@ -572,6 +605,7 @@ static void start(Order *o)
     V.land = 0;
     V.tries = V.want_paused = V.retried = 0;
     V.typed = 1;
+    if (X.id[0]) V.tries = 1; /* there's no other way to ask from webOS 5 on */
     pthread_mutex_lock(&lock);
     memset(&info, 0, sizeof info);
     info.state = VIDEO_LOADING;
@@ -579,7 +613,8 @@ static void start(Order *o)
     const char *app = getenv("APPID");
     snprintf(V.app, sizeof V.app, "%s", app && *app ? app : "com.kpuppy.prototype");
     if (!open_bus()) fail("Нет связи с медиасервером телевизора");
-    else if (!plane_library()) fail("Прототип показывает видео только на webOS 3 и 4");
+    else if (X.id[0]) ask();
+    else if (!plane_library()) fail("Этот телевизор не даёт приложению показать видео");
     else if (!plane_open()) fail("Телевизор не отдаёт видеослой");
     else ask();
 }
@@ -648,6 +683,7 @@ static void order(Kind kind, const char *url, int ms, int voice)
 
 void video_start(void)
 {
+    own_window();
     static const int crashes[] = { SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL };
     for (unsigned i = 0; i < sizeof crashes / sizeof *crashes; i++) signal(crashes[i], on_crash);
     started = pthread_create(&thread, NULL, run, NULL) == 0;
@@ -671,6 +707,7 @@ void video_quit(void)
     order(DO_QUIT, NULL, 0, -1);
     pthread_join(thread, NULL);
     started = 0;
+    if (X.id[0]) X.destroy(X.id);
 }
 
 VideoInfo video_info(void)

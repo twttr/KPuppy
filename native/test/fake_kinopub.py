@@ -13,6 +13,7 @@ polls, told = 0, []
 seen, followed = {(5, 1, 1), (5, 1, 2)}, {10}  # (title, season, episode); titles
 folders = [{"id": 1, "title": "Посмотреть вечером", "count": 12}, {"id": 2, "title": "Для всей семьи", "count": 3}, {"id": 3, "title": "Документальное", "count": 0}]
 inside = {(4, 1)}  # (title, folder)
+taken, cleared = set(), set()  # out of a folder's list, (title, folder); out of the history
 
 
 def item(i, full):
@@ -68,8 +69,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.headers.get("Authorization") or self.headers.get("Content-Type") != "application/json":
                 return self.answer(400, {})
             b = json.loads(body)
+            if self.path.endswith("/create"):
+                folders.append({"id": max(f["id"] for f in folders) + 1, "title": b["title"], "count": 0})
+                print("folders:", [f["title"] for f in folders], flush=True)
+                return self.answer(200, {"status": 200, "folder": folders[-1]})
+            if self.path.endswith("/remove-folder"):
+                folders[:] = [f for f in folders if f["id"] != b["folder"]]
+                print("folders:", [f["title"] for f in folders], flush=True)
+                return self.answer(200, {"status": 200})
+            if self.path.endswith("/remove-item"):
+                taken.add((b["item"], b["folder"]))
             (inside.add if self.path.endswith("/add") else inside.discard)((b["item"], b["folder"]))
             return self.answer(500 if b["folder"] == 3 else 200, {"status": 200})  # the third refuses
+        if self.path == "/v1/history/clear-for-item":
+            cleared.add(json.loads(body)["id"])
+            return self.answer(200, {"status": 200})
         if self.path.startswith("/v1/device/"):
             told.append(json.loads(body))
             return self.answer(200, {"status": 200})
@@ -130,9 +144,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p == "/v1/countries":
             return self.answer(200, {"items": [{"id": k + 1, "title": t} for k, t in enumerate(["США", "Франция", "Россия", "Великобритания", "Италия", "Япония"])]})
         if p == "/v1/history":
-            return self.answer(200, {"history": [{"time": 1, "item": item(k // 2 + 8, False), "media": {"number": k}} for k in range(20)]})
+            return self.answer(200, {"history": [{"time": 1, "item": item(k // 2 + 8, False), "media": {"number": k}} for k in range(20) if k // 2 + 9 not in cleared]})
         if p.startswith("/v1/bookmarks/") or p == "/v1/collections/view":
-            return self.answer(200, {"items": [item(k + 30, False) for k in range(0 if p.endswith("/3") else 60)]})  # all at once, whatever the page
+            return self.answer(200, {"items": [item(k + 30, False) for k in range(0 if p.endswith("/3") else 60) if (k + 31, int(p.split("/")[-1]) if p[-1].isdigit() else 0) not in taken]})  # all at once, whatever the page
         if p == "/v1/collections":
             return self.answer(200, {"items": [dict(id=k + 1, title="Подборка %d" % (k + 1), posters=item(k + 20, False)["posters"]) for k in range(12)]})
         if p == "/v1/tv":
