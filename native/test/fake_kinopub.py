@@ -18,6 +18,8 @@ def item(i, full):
     it = {"id": i + 1, "type": "serial" if i % 5 == 4 else "movie", "title": title, "year": int(year),
           "posters": {"small": pic, "medium": pic, "big": pic}, "genres": [{"title": "Фантастика"}, {"title": "Триллер"}],
           "countries": [{"title": "США"}], "duration": {"average": 5400 + i * 60}, "kinopoisk_rating": 7.8, "imdb_rating": "7.4"}
+    if i % 7 == 6:
+        it["plot"], it["posters"]["wide"] = plot, "http://127.0.0.1:%d/catalog.tsv" % port  # not a picture
     if full:
         it["plot"] = plot
         if i % 2 == 0:
@@ -55,7 +57,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         p = url.path
-        if p.startswith("/posters/") or p == "/wide.jpg":
+        if p.startswith("/posters/") or p in ("/wide.jpg", "/catalog.tsv"):
             return self.answer(200, open(os.path.join(root, p.lstrip("/")), "rb").read(), "image/jpeg")
         if not self.headers.get("Authorization"):
             return self.answer(401, {})

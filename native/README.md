@@ -41,8 +41,9 @@ matters: stream, load, connect, describe the picture, window. There are pauses o
 comes too early is lost, and the film has sound but no picture. The plane has to be given back on exit and after a crash,
 or the next run doesn't get it.
 
-Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound, seeking, pause and resume work. Some films
-answer 404 at their first address (`hls4`), so the app goes on to the next one KinoPub gives.
+Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound, seeking, pause and resume work. A film's `hls4`
+address has a playlist for each voice and subtitle, and the TV gives up on all of it when one of them is missing on
+KinoPub's side (404). So the app asks for `hls2` first, and tries the film's other addresses when one fails.
 
 ## Other people's work
 

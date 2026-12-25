@@ -432,7 +432,10 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
     cJSON_Delete(o);
     if (why[0]) {
         if (V.on_plane) fail(why);
-        else refused(why);
+        else {
+            if (strstr(why, "Not Found")) V.tries = 2; /* the address is bad, whatever the transport */
+            refused(why);
+        }
     }
     return 1;
 }

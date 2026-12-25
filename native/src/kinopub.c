@@ -288,10 +288,12 @@ void kp_item_free(Item *it)
     memset(it, 0, sizeof *it);
 }
 
-/* 1080p at most first, as the prototype is to show that films play at all, then the best there is. */
+/* hls2 before the web app's hls4: that has a playlist for each voice and subtitle, takes the TV 7 s to start instead of 3,
+ * and one of them missing on KinoPub's side ends the whole film. It'll be needed once voices can be chosen.
+ * 1080p at most first, as the prototype is to show that films play at all, then the best there is. */
 static void addresses(Play *p, const cJSON *video)
 {
-    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *kind[] = { "hls4", "hls2", "hls", "http" };
+    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *kind[] = { "hls2", "hls4", "hls", "http" };
     const int most = sizeof p->from_where / sizeof *p->from_where;
     const cJSON *files = at(video, "files"), *f;
     for (int q = 0; q < 4; q++)

@@ -385,7 +385,14 @@ static void take(Result *r)
     }
     case TAG_PICTURE: {
         Item *it = focused();
-        if (!r->rgba || !it || it->id != r->a) return;
+        if (!it || it->id != r->a) {
+            if (S.pic_asked == r->a) S.pic_asked = 0; /* to be asked for again when the focus is back */
+            return;
+        }
+        if (!r->rgba) {
+            if (!r->b) it->wide[0] = 0, S.pic_asked = 0; /* the poster will do */
+            return;
+        }
         r_tex_free(&S.pic_old);
         S.pic_old = S.pic;
         S.pic_old_soft = S.pic_soft;
