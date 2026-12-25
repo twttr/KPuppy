@@ -270,6 +270,25 @@ Item *kp_items(const char *json, int *n)
     return items;
 }
 
+Option *kp_options(const char *json, const char *type, int *n)
+{
+    *n = 0;
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *list = at(o, "items"), *v;
+    int count = cJSON_GetArraySize(list);
+    Option *all = count ? calloc((size_t)count, sizeof *all) : NULL;
+    if (all) {
+        cJSON_ArrayForEach(v, list) {
+            const char *t = str(v, "title");
+            if (!num(v, "id") || !*t || (type && strcmp(str(v, "type"), type))) continue;
+            all[*n].id = (int)num(v, "id");
+            snprintf(all[(*n)++].title, sizeof all->title, "%s", t);
+        }
+    }
+    cJSON_Delete(o);
+    return all;
+}
+
 int kp_details(const char *json, Item *it)
 {
     cJSON *o = json ? cJSON_Parse(json) : NULL;

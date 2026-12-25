@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "gfx.h"
+#include "grid.h"
 #include "kinopub.h"
 #include "log.h"
 #include "net.h"
@@ -27,7 +28,7 @@ enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TA
 enum { KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
 typedef struct {
-    const char *title, *path;
+    const char *title, *path, *type; /* path: may take two years, the last and this one; type: tiles of its genres in place of titles, their ids below 0 */
     Item *items;
     Card *cards;
     int n, state, focus, first; /* state: 0 asked, 1 there, 2 empty or failed */
@@ -37,40 +38,46 @@ typedef struct {
 static Row home_rows[] = {
     { "Продолжить просмотр", "/v1/watching/movies?subscribed=1" },
     { "Мои сериалы", "/v1/watching/serials?subscribed=1" },
-    { "Популярные фильмы", "/v1/items?type=movie&sort=views&perpage=20" },
+    { "Популярные фильмы", "/v1/items?type=movie&sort=views-&perpage=20&year=%d-%d" },
     { "Новые фильмы", "/v1/items?type=movie&sort=created-&perpage=20" },
-    { "Популярные сериалы", "/v1/items?type=serial&sort=views&perpage=20" },
+    { "Популярные сериалы", "/v1/items?type=serial&sort=views-&perpage=20&year=%d-%d" },
     { "Новые сериалы", "/v1/items?type=serial&sort=created-&perpage=20" },
 };
 static Row movie_rows[] = {
     { "Новые", "/v1/items?type=movie&sort=created-&perpage=40" },
-    { "Популярные", "/v1/items?type=movie&sort=views&perpage=40" },
-    { "Сейчас смотрят", "/v1/items?type=movie&sort=watchers-&perpage=40" },
+    { "Каталог по жанрам", "/v1/genres", "movie" },
+    { "Популярные", "/v1/items?type=movie&sort=views-&perpage=40" },
+    { "Любимое у зрителей", "/v1/items?type=movie&sort=rating-&perpage=40" },
     { "С высокой оценкой", "/v1/items?type=movie&sort=kinopoisk_rating-&perpage=40" },
 };
 static Row serial_rows[] = {
     { "Новые", "/v1/items?type=serial&sort=created-&perpage=40" },
-    { "Популярные", "/v1/items?type=serial&sort=views&perpage=40" },
-    { "Сейчас смотрят", "/v1/items?type=serial&sort=watchers-&perpage=40" },
+    { "Каталог по жанрам", "/v1/genres", "serial" },
+    { "Популярные", "/v1/items?type=serial&sort=views-&perpage=40" },
+    { "Любимое у зрителей", "/v1/items?type=serial&sort=rating-&perpage=40" },
     { "С высокой оценкой", "/v1/items?type=serial&sort=kinopoisk_rating-&perpage=40" },
+};
+static const struct { const char *type, *name; } types[] = {
+    { "documovie", "Документальные фильмы" }, { "docuserial", "Документальные сериалы" }, { "concert", "Концерты" }, { "tvshow", "ТВ-шоу" }, { "3D", "3D" },
 };
 static Row more_rows[] = {
     { "Документальные фильмы", "/v1/items?type=documovie&sort=created-&perpage=40" },
+    { "Каталоги", NULL },
     { "Документальные сериалы", "/v1/items?type=docuserial&sort=created-&perpage=40" },
     { "Концерты", "/v1/items?type=concert&sort=created-&perpage=40" },
     { "ТВ-шоу", "/v1/items?type=tvshow&sort=created-&perpage=40" },
     { "3D", "/v1/items?type=3D&sort=created-&perpage=40" },
 };
-/* The menu. A part with no rows is the settings. */
+/* The menu. */
 #define PART(name, rows) { name, rows, sizeof rows / sizeof *rows }
 static const struct { const char *name; Row *rows; int n; } parts[] = {
-    PART("Главная", home_rows), PART("Фильмы", movie_rows), PART("Сериалы", serial_rows), PART("Ещё", more_rows), { "Настройки", NULL, 0 },
+    { "Поиск", NULL, 0 }, PART("Главная", home_rows), PART("Фильмы", movie_rows), PART("Сериалы", serial_rows), PART("Ещё", more_rows), { "Настройки", NULL, 0 },
 };
-enum { PARTS = sizeof parts / sizeof *parts };
+enum { PARTS = sizeof parts / sizeof *parts, SEARCH_PART = 0, HOME_PART = 1 };
 static Row *rows = home_rows; /* the part's that's open */
 static int rows_n;
 
-typedef enum { LOGIN, LOADING, HOME, SETTINGS, TITLE, PLAYER } Screen;
+typedef enum { LOGIN, LOADING, HOME, GRID, SETTINGS, TITLE, PLAYER } Screen;
 
 static struct {
     SDL_Window *win;
@@ -127,6 +134,49 @@ void message(const char *s, Uint32 ms)
     S.dirty = 1;
 }
 
+/* A tile in place of a title: a genre, or a whole catalogue. */
+static void add_tile(Row *r, int id, const char *name)
+{
+    r->items[r->n].id = -1 - id;
+    snprintf(r->items[r->n++].title, sizeof r->items->title, "%s", name);
+}
+
+static void catalogues(Row *r)
+{
+    int n = sizeof types / sizeof *types;
+    r->items = calloc((size_t)n, sizeof *r->items);
+    r->cards = calloc((size_t)n, sizeof *r->cards);
+    for (int i = 0; i < n; i++) add_tile(r, i, types[i].name);
+    r->state = 1;
+}
+
+static void genres(Row *r, const char *json)
+{
+    int n;
+    Option *all = kp_options(json, grid_genres(r->type), &n);
+    r->items = calloc((size_t)n + 1, sizeof *r->items);
+    add_tile(r, 0, "Все жанры");
+    for (int i = 0; i < n; i++) add_tile(r, all[i].id, all[i].title);
+    free(all);
+}
+
+/* A title's page, or a tile's catalogue. */
+static void open_focused(void)
+{
+    const Item *it = focused();
+    const Row *r = &rows[S.row];
+    if (!it) return;
+    if (it->id > 0) {
+        title_open(it);
+        S.screen = TITLE;
+        return;
+    }
+    int id = -1 - it->id;
+    if (r->type) grid_open(r->type, parts[S.part].name, id);
+    else grid_open(types[id].type, types[id].name, 0);
+    S.screen = GRID;
+}
+
 /* Opens a part of the menu, or asks for the same one anew. */
 static void open_part(int part)
 {
@@ -139,12 +189,19 @@ static void open_part(int part)
         }
         free(r->items);
         free(r->cards);
-        *r = (Row){ .title = r->title, .path = r->path };
+        *r = (Row){ .title = r->title, .path = r->path, .type = r->type };
     }
     S.part = S.pill = part;
     S.menu = 0;
     S.message[0] = 0;
     title_close();
+    grid_close();
+    if (part == SEARCH_PART) {
+        S.screen = GRID;
+        rows_n = 0;
+        grid_search();
+        return;
+    }
     if (!parts[part].rows) {
         S.screen = SETTINGS;
         rows_n = 0;
@@ -153,10 +210,14 @@ static void open_part(int part)
     }
     rows = parts[part].rows;
     rows_n = parts[part].n;
-    int from = 0;
-    if (part == 0 && !settings.watching) while (from < 2) rows[from++].state = 2; /* as though they were empty */
+    int from = 0, year = this_year();
+    if (part == HOME_PART && !settings.watching) while (from < 2) rows[from++].state = 2; /* as though they were empty */
     /* the last asked goes first (net.c), so from the bottom up */
-    for (int i = rows_n - 1; i >= from; i--) job_api(rows[i].path, NULL, TAG_ROW, i, S.gen);
+    for (int i = rows_n - 1; i >= from; i--) {
+        char path[200];
+        if (rows[i].path) snprintf(path, sizeof path, rows[i].path, year - 1, year), job_api(path, NULL, TAG_ROW, i, S.gen);
+        else catalogues(&rows[i]);
+    }
     S.row = 0;
     S.y = S.yv = 0;
     S.screen = LOADING;
@@ -175,6 +236,7 @@ static void ask_code(void)
 {
     S.menu = 0;
     title_close();
+    grid_close();
     S.screen = LOGIN;
     S.code_shown = S.code_failed = 0;
     S.poll_at = 0;
@@ -260,6 +322,7 @@ static void want_picture(Uint32 now)
             job_image(it->poster, TAG_PICTURE, it->id, 1, 480, 270, 1);
         }
     }
+    if (it->id < 0) return;
     int at = S.row * 1000 + rows[S.row].focus;
     if (!it->detailed && (!it->wide[0] || !it->plot)) {
         if (S.screen == TITLE) return; /* the page asks by itself */
@@ -280,7 +343,7 @@ static void want_picture(Uint32 now)
 
 void player_screen(int on, int told)
 {
-    S.screen = on ? PLAYER : title_item() ? TITLE : HOME;
+    S.screen = on ? PLAYER : title_item() ? TITLE : grid_is_open() ? GRID : HOME;
     if (!on && !told) title_refresh(); /* (else once KinoPub has it) */
     S.dirty = 1;
 }
@@ -291,7 +354,7 @@ static void take(Result *r)
 {
     S.dirty = 1;
     int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS) && r->b == S.gen;
-    if (r->status == 401 && (rows_ask || player_mine(r) || title_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
+    if (r->status == 401 && (rows_ask || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         kp_sign_out();
         S.gen++;
         player_forget();
@@ -307,6 +370,10 @@ static void take(Result *r)
         title_take(r);
         return;
     }
+    if (r->tag >= TAG_GRID) {
+        grid_take(r);
+        return;
+    }
     if (r->tag >= TAG_PLAYER) {
         player_take(r);
         return;
@@ -315,7 +382,8 @@ static void take(Result *r)
     case TAG_ROW: {
         if (r->b != S.gen) return;
         Row *w = &rows[r->a];
-        w->items = kp_items(r->body, &w->n);
+        if (!w->type) w->items = kp_items(r->body, &w->n);
+        else if (r->status == 200) genres(w, r->body);
         w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
         w->state = w->n ? 1 : 2;
         if (!w->n) say("row %d: nothing (status %d)", r->a, r->status);
@@ -383,7 +451,7 @@ static void take(Result *r)
         if (r->status == 200) {
             /* how this TV is called among the account's devices */
             job_api("/v1/device/notify", "{\"title\":\"LG webOS TV\",\"hardware\":\"webOS\",\"software\":\"KPuppy native\"}", TAG_NOTIFY, 0, 0);
-            open_part(0);
+            open_part(HOME_PART);
         }
         else if (r->status == 202) S.poll_at = SDL_GetTicks() + (Uint32)kp_code.interval * 1000;
         else ask_code();
@@ -422,12 +490,13 @@ static void darken(Result *r)
 /* shade: 1, or less for a darker picture. */
 static void draw_behind(float shade, float in)
 {
-    if (!S.pic || S.screen == LOGIN || S.screen == SETTINGS || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
-    if (S.screen == LOGIN || S.screen == SETTINGS || !S.pic) {
+    int plain = S.screen == LOGIN || S.screen == SETTINGS || S.screen == GRID;
+    if (!S.pic || plain || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
+    if (plain || !S.pic) {
         r_image(S.glow, -500, -700, 1700, 1500, 176, 34, 46, 120, 0);
         r_image(S.glow, 900, 300, 1500, 1300, 40, 60, 150, 110, 0);
     }
-    if (S.screen == LOGIN || S.screen == SETTINGS) return;
+    if (plain) return;
     if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, H, (Uint8)(255 * shade), 255);
     if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(255 * shade), (Uint8)(255 * in));
 }
@@ -475,6 +544,22 @@ static void draw_hero(void)
 static void draw_card(Row *r, int k, float x, float y, float alpha)
 {
     Card *c = &r->cards[k];
+    if (r->items[k].id < 0) {
+        static const Uint8 colours[][3] = { { 124, 45, 58 }, { 58, 70, 140 }, { 36, 105, 100 }, { 140, 84, 38 }, { 92, 56, 128 }, { 66, 98, 52 } };
+        const Uint8 *p = colours[k % 6];
+        float grow = 1 + 0.12f * c->s, w = CARD_W * grow, h = CARD_H * grow;
+        x -= (w - CARD_W) / 2;
+        y -= (h - CARD_H) / 2;
+        if (c->s > 0.01f) r_shadow_under(x, y, w, h, 16 * grow, 44, 20, 0.55f * c->s * alpha);
+        r_shape(x, y, w, h, 16 * grow, p[0], p[1], p[2], (Uint8)(255 * alpha), 0, 1, 1);
+        int lines = put_lines(U.bold, 22, r->items[k].title, 0, 0, CARD_W - 24, 4, 0, 0, 1);
+        put_lines(U.bold, 22, r->items[k].title, x + 16, y + h - 34 - (float)(lines - 1) * 32, CARD_W - 24, 4, 32, alpha, 0);
+        if (c->s > 0.01f) {
+            r_sheen(x, y, w, h, 16 * grow, -0.6f, -0.8f, c->s * alpha);
+            r_rim(x, y, w, h, 16 * grow, 2, (Uint8)(190 * c->s * alpha), -0.6f, -0.8f);
+        }
+        return;
+    }
     draw_picture(c->poster, c->failed || !r->items[k].poster[0] ? r->items[k].title : NULL, x, y, CARD_W, CARD_H, 0.12f, c->s, c->in, alpha);
 }
 
@@ -568,6 +653,7 @@ static void update(float dt, const VideoInfo *v)
     }
     if (S.screen == TITLE) title_update(dt);
     if (S.screen == SETTINGS) settings_update(dt);
+    if (S.screen == GRID) grid_update(dt);
     int late = picture_late(now);
     if (late) r_tex_free(&S.pic_old);
     if (S.pic) fade(&S.pic_in, late ? 0 : 1, late ? 0.3f : 0.45f, dt);
@@ -634,8 +720,11 @@ static void render(float dt, const VideoInfo *v)
             }
         } else {
             draw_behind(1, S.pic_in);
-            if (S.screen != LOGIN) draw_clock(), draw_menu();
+            if (S.screen == GRID) grid_draw(!S.menu);
+            if (S.screen != LOGIN) draw_clock();
+            if (S.screen != LOGIN && grid_is_open() != 1) draw_menu();
             if (S.screen == LOGIN) draw_login();
+            else if (S.screen == GRID) part("catalogue");
             else if (S.screen == SETTINGS) settings_draw(!S.menu);
             else if (!S.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
@@ -706,7 +795,7 @@ static int key(SDL_Keycode sym, int scancode)
     }
     if (S.screen == TITLE) {
         title_key(is_back(k) ? SDLK_ESCAPE : k);
-        if (!title_item()) S.screen = HOME;
+        if (!title_item()) S.screen = grid_is_open() ? GRID : HOME;
         return 1;
     }
     if (S.screen == LOGIN) return !is_back(k);
@@ -715,19 +804,33 @@ static int key(SDL_Keycode sym, int scancode)
         else if (k == SDLK_RIGHT && S.pill < PARTS - 1) S.pill++;
         else if (k == SDLK_DOWN || (k == SDLK_RETURN && S.pill == S.part)) S.menu = 0, S.pill = S.part;
         else if (k == SDLK_RETURN) open_part(S.pill);
-        else if (is_back(k) && !S.part) return 0;
-        else if (is_back(k)) open_part(0);
+        else if (is_back(k) && S.part == HOME_PART) return 0;
+        else if (is_back(k)) open_part(HOME_PART);
         return 1;
     }
     if (S.screen == SETTINGS) {
         if (settings_key(is_back(k) ? SDLK_ESCAPE : k)) return 1;
         if (k == SDLK_UP) S.menu = 1;
-        else open_part(0);
+        else open_part(HOME_PART);
+        return 1;
+    }
+    if (S.screen == GRID) {
+        S.moved = SDL_GetTicks();
+        if (grid_key(is_back(k) ? SDLK_ESCAPE : k)) {
+            if (title_item()) S.screen = TITLE;
+        } else if (k == SDLK_UP) {
+            S.menu = 1;
+        } else if (grid_is_open() == 2) {
+            open_part(HOME_PART);
+        } else {
+            grid_close();
+            S.screen = HOME;
+        }
         return 1;
     }
     if (is_back(k)) {
-        if (!S.part) return 0;
-        open_part(0);
+        if (S.part == HOME_PART) return 0;
+        open_part(HOME_PART);
         return 1;
     }
     if (k == SDLK_UP && (S.screen == LOADING || !place(S.row))) {
@@ -737,9 +840,7 @@ static int key(SDL_Keycode sym, int scancode)
     if (S.screen == LOADING && k == SDLK_RETURN && S.message[0]) open_part(S.part);
     if (S.screen != HOME) return 1;
     if (k == SDLK_RETURN) {
-        if (!focused()) return 1;
-        title_open(focused());
-        S.screen = TITLE;
+        open_focused();
     } else move((k == SDLK_RIGHT) - (k == SDLK_LEFT), (k == SDLK_DOWN) - (k == SDLK_UP));
     return 1;
 }
@@ -755,7 +856,7 @@ static int point(int x, int y)
         S.dirty = 1;
         return title_point(x, y);
     }
-    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING) && !player_asked() && y >= 40 && y < 120) {
+    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || grid_is_open() == 2) && !player_asked() && y >= 40 && y < 120) {
         for (int i = 0; i < PARTS; i++) {
             if (x < S.pill_x[i] || x >= S.pill_x[i + 1]) continue;
             S.menu = S.dirty = 1;
@@ -764,8 +865,8 @@ static int point(int x, int y)
         }
         return 0;
     }
-    if (S.screen == SETTINGS) {
-        if (!settings_point(x, y)) return 0;
+    if (S.screen == SETTINGS || S.screen == GRID) {
+        if (S.screen == GRID ? !grid_point(x, y) : !settings_point(x, y)) return 0;
         S.menu = 0;
         S.dirty = 1;
         return 1;
@@ -875,7 +976,7 @@ int main(void)
     net_start(ca);
     video_see_through(S.win);
     video_start();
-    if (kp_signed_in()) open_part(0);
+    if (kp_signed_in()) open_part(HOME_PART);
     else ask_code();
 
     Uint64 tick = SDL_GetPerformanceFrequency(), last = 0;
@@ -895,7 +996,7 @@ int main(void)
             case SDL_MOUSEBUTTONDOWN:
                 if (S.screen == LOGIN || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
                 break;
-            case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == SETTINGS || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
+            case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == SETTINGS || S.screen == GRID || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
             case SDL_APP_DIDENTERFOREGROUND: hide(0); break;
             case SDL_WINDOWEVENT:
@@ -917,6 +1018,7 @@ int main(void)
             else ask_code();
         }
         want_picture(now);
+        if (S.screen == GRID && grid_tick(now)) S.dirty = 1;
         VideoInfo v = video_info();
         if (S.screen == PLAYER) {
             player_tick(now, &v);
@@ -940,7 +1042,7 @@ int main(void)
         /* whole refreshes, so even motion is even however late the loop woke */
         render((float)fmin(0.1, fmax(1, floor(gap * 60 + 0.5)) / 60), &v);
         double work = (double)(SDL_GetPerformanceCounter() - t0) / tick * 1000;
-        static const char *const name[] = { "signing in", "loading", "home", "settings", "title", "player" };
+        static const char *const name[] = { "signing in", "loading", "home", "catalogue", "settings", "title", "player" };
         static int first;
         struct Pace *p = &pace[S.screen];
         p->frames++;

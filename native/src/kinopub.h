@@ -74,6 +74,10 @@ int kp_title(const char *json, Title *t);
 int kp_next(const Title *t);
 /* video 0: the one kp_next() gives. */
 int kp_play(const char *json, int season, int video, Play *p);
+/* What titles are filtered by. */
+typedef struct { int id; char title[80]; } Option;
+/* Genres or countries (malloc'd array, *n of them); type: only those of it, NULL: all. */
+Option *kp_options(const char *json, const char *type, int *n);
 /* The folders at key (malloc'd array, *n of them). */
 Folder *kp_folders(const char *json, const char *key, int *n);
 /* hls' own address for the k-th voice (from 0). 0: this address has no voice in it, and is copied as it is. */

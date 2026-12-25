@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The whole app, built with CHECK=1, walked through its screens by a script on a stand-in KinoPub: an error with memory fails it.
 Needs xvfb-run and Mesa."""
-import os, re, struct, subprocess, sys, tempfile, zlib
+import concurrent.futures, os, re, struct, subprocess, sys, tempfile, zlib
 
 here = os.path.dirname(os.path.abspath(__file__))
 KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;3500 Return;3900 Escape;4000 Right;4100 Return;4400 Return;
@@ -20,6 +20,11 @@ MENU = """500 Up;600 Right;700 Return;1500 Down;1600 Up;1700 Up;1800 Right;1900 
 4500 Return;4600 Up;4700 Return;4800 Down;4900 Return;5000 Down;5100 Return;5200 Down;5300 Return;5400 Down;5500 Return;5600 Down;5700 Return;5900 shot /dev/null;
 6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7800 Return;
 8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8600 Down;8650 Down;8700 Return;8900 Return;10000 quit"""
+# the catalogue: a genre, its filters, pages, a title and back; the search: letters, a title, nothing found, no answer
+CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1250 Right;1300 Return;1900 shot /dev/null;2000 Up;2100 Right;2200 Return;2300 Down;2400 Return;2900 Up;
+2950 Right;3000 Return;3050 Down;3100 Return;3500 Down;3550 Down;3600 Down;3650 Down;3700 Down;3750 Down;3800 Down;3850 Down;3900 Down;3950 Down;4000 Down;4050 Down;4100 Down;4150 Down;4200 Down;4250 Down;
+4300 Down;4350 Down;4400 Down;4450 Down;4500 Return;5200 Escape;5300 Escape;5500 Escape;5600 Up;5700 Left;5800 Return;6000 Return;6050 Down;6100 Return;7300 shot /dev/null;
+7400 Down;7450 Down;7500 Down;7550 Down;7600 Return;8200 Escape;8300 Escape;8400 Up;8450 Right;8500 Right;8550 Right;8600 Right;8630 Right;8650 Return;9500 Return;10500 Up;11000 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
@@ -32,26 +37,35 @@ def png(w, h, colour):
             + chunk(b"IDAT", zlib.compress((b"\0" + bytes(colour) * w) * h)) + chunk(b"IEND", b""))
 
 
-with tempfile.TemporaryDirectory() as d:
-    os.mkdir(d + "/posters")
-    open(d + "/posters/p.jpg", "wb").write(png(300, 450, (150, 60, 40)))
-    open(d + "/wide.jpg", "wb").write(png(1280, 720, (40, 60, 150)))
-    open(d + "/catalog.tsv", "w").write("".join("p\t%d\tНазвание %d / Title %d\n" % (1950 + i, i, i) for i in range(24)))
-    server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, "8097"])
-    try:
+def walk(number, keys, wanted, more):
+    """One run on a KinoPub of its own; what went wrong, or None."""
+    port = 8090 + number
+    with tempfile.TemporaryDirectory() as d:
+        os.mkdir(d + "/posters")
+        open(d + "/posters/p.jpg", "wb").write(png(300, 450, (150, 60, 40)))
+        open(d + "/wide.jpg", "wb").write(png(1280, 720, (40, 60, 150)))
+        open(d + "/catalog.tsv", "w").write("".join("p\t%d\tНазвание %d / Title %d\n" % (1950 + i, i, i) for i in range(24)))
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
-        for keys, wanted, more in ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
-                                   (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"}),
-                                   (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "sign-in code: status 200", "the end;"], {})):
+        server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)])
+        try:
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
-            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=script, ASAN_OPTIONS="detect_leaks=0", **more)
+            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_SCRIPT=script, ASAN_OPTIONS="detect_leaks=0", **more)
             run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-            missing = [w for w in wanted if w not in run.stdout]
-            if run.returncode or missing:
-                print(run.stdout)
-                sys.exit("walk: exit status %d, not in the log: %s" % (run.returncode, missing))
-            print("walk: ok,", run.stdout.count(": 200"), "answers")
-    finally:
-        server.kill()
+        finally:
+            server.kill()
+    missing = [w for w in wanted if w not in run.stdout]
+    if run.returncode or missing:
+        return "%s\nwalk %d: exit status %d, not in the log: %s" % (run.stdout, number, run.returncode, missing)
+    print("walk %d: ok, %d answers" % (number, run.stdout.count(": 200")))
+
+
+RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
+        (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"}),
+        (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "sign-in code: status 200", "the end;"], {}),
+        (CATALOGUE, ["catalogue: movie, genre 1", "/v1/countries: 200", "/v1/items/search: 200", "page of title", "/v1/items/search: 500", "the end;"], {}))
+which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
+with concurrent.futures.ThreadPoolExecutor(3) as pool:
+    wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
+sys.exit("\n".join(wrong))

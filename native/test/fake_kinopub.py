@@ -124,6 +124,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, {"items": [item(q["id"] + k, False) for k in range(1, 12)]})
         if p == "/v1/watching/serials":
             return self.answer(200, {"items": [item(i - 1, False) for i in sorted(followed)]})
+        if p == "/v1/genres":
+            names = ["Аниме", "Биография", "Боевик", "Вестерн", "Военный", "Детектив", "Драма", "История", "Комедия", "Мелодрама", "Мистика", "Триллер", "Ужасы", "Фантастика"]
+            return self.answer(200, {"items": [{"id": k + 1, "title": t, "type": "movie"} for k, t in enumerate(names)] + [{"id": 50, "title": "Рок", "type": "music"}]})
+        if p == "/v1/countries":
+            return self.answer(200, {"items": [{"id": k + 1, "title": t} for k, t in enumerate(["США", "Франция", "Россия", "Великобритания", "Италия", "Япония"])]})
+        if p == "/v1/items/search" or "page" in q:
+            page, words = q["page"], urllib.parse.parse_qs(url.query).get("q", [""])[0]
+            if "Ъ" in words:
+                return self.answer(500 if "ЪЪ" in words else 200, {"items": []})
+            return self.answer(200, {"items": [item(k + 48 * page, False) for k in range(48 if page < 3 else 5)]})
         if p.startswith("/v1/items/"):
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
         start = {"/v1/watching/movies": 3}.get(p, sum(url.query.encode()) % 40)

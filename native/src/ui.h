@@ -41,6 +41,7 @@ typedef struct {
 int strip_move(int n, int *focus, int *first, int seen, int dx);
 void glass(float x, float y, float w, float h, float radius, float legible, float alpha);
 void draw_spinner(float x, float y, float size, float alpha);
+int this_year(void); /* grid.c */
 void clock_text(char *s, size_t cap, int ms);
 /* A title's name, facts and plot, the last line at foot. */
 void draw_about(const Item *it, float foot, float alpha);
