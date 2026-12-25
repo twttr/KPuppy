@@ -8,6 +8,7 @@ ID, version = info["id"], info["version"]
 app = "usr/palm/applications/" + ID
 
 files = {app + "/" + info["main"]: open(os.path.join(here, "build/webos/kpuppy"), "rb").read()}
+files[app + "/lib/libturbojpeg.so.0"] = open(os.path.join(here, "build/webos/lib/libturbojpeg.so.0"), "rb").read()
 for folder, to in (("webos", ""), ("assets", "assets/"), ("homeplus/LICENSE", ""), ("third_party", "licences/")):
     top = os.path.join(here, folder)
     for path in [top] if os.path.isfile(top) else sorted(os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs):
@@ -35,7 +36,7 @@ def tar_gz(files):
                     e.type, e.mode = tarfile.DIRTYPE, 0o755
                     t.addfile(e)
             e = tarfile.TarInfo(name)
-            e.size, e.mode = len(files[name]), 0o755 if name == app + "/" + info["main"] else 0o644
+            e.size, e.mode = len(files[name]), 0o755 if name in (app + "/" + info["main"], app + "/lib/libturbojpeg.so.0") else 0o644
             t.addfile(e, io.BytesIO(files[name]))
     return out.getvalue()
 

@@ -300,7 +300,7 @@ static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h
     return rgba;
 }
 
-/* JPEG, by the TV's own libjpeg-turbo: several times faster than stb_image, and it reads a picture at 1/2, 1/4 or 1/8 size
+/* JPEG, by the libjpeg-turbo that comes with the app: several times faster than stb_image, and it reads a picture at 1/2, 1/4 or 1/8 size
    at once. KinoPub has wide ones of 3840 x 2160 and 5 MB. NULL: stb_image does it. */
 static unsigned char *jpeg(const unsigned char *file, size_t len, int *w, int *h, int fit_w, int fit_h)
 {
@@ -321,7 +321,7 @@ static unsigned char *jpeg(const unsigned char *file, size_t len, int *w, int *h
     }
     void *tj = init && header && read_it && destroy ? init() : NULL;
     static SDL_atomic_t told;
-    if (!SDL_AtomicSet(&told, 1)) say("pictures: JPEG by %s", tj ? "the TV's library" : "stb_image");
+    if (!SDL_AtomicSet(&told, 1)) say("pictures: JPEG by %s", tj ? "libjpeg-turbo" : "stb_image");
     if (!tj) return NULL;
     int fw, fh, sub, d = 8;
     unsigned char *in = (unsigned char *)file, *rgba = NULL;

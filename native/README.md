@@ -68,5 +68,5 @@ Subtitles are KinoPub's SRT files, drawn by the app.
 - The order of the video plane's calls was checked against the fork [darkpal/KPuppy](https://github.com/darkpal/KPuppy)
   (MIT), the measurements of [nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) and the
   [webosbrew samples](https://github.com/webosbrew/samples). No code was taken from them.
-- `third_party/` has SDL2 (headers), cJSON, stb and OpenSSL's licence; the font is Inter. The licences are beside them and
+- `third_party/` has SDL2 (headers), cJSON, stb, and the licences of OpenSSL and libjpeg-turbo (this software is based in part on the work of the Independent JPEG Group); the font is Inter. The licences are beside them and
   in the package.

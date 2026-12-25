@@ -36,8 +36,10 @@ walk:
 webos: $(COMMON) src/video.c $(HEADERS)
 	@mkdir -p build/webos
 	@$(CROSS)gcc $(CFLAGS) $(SECRET) -ffunction-sections -fdata-sections -fstack-protector-strong -o build/webos/kpuppy $(COMMON) src/video.c \
-	  -L$(SYSROOT)/usr/lib -Wl,--gc-sections -lSDL2 -Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic -lpthread -ldl -lm -Wl,-rpath-link,$(SYSROOT)/usr/lib
+	  -L$(SYSROOT)/usr/lib -Wl,--gc-sections -lSDL2 -Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic -lpthread -ldl -lm -Wl,-rpath-link,$(SYSROOT)/usr/lib -Wl,-rpath,'$$ORIGIN/lib'
 	$(CROSS)strip build/webos/kpuppy
+	@mkdir -p build/webos/lib # not every TV has it
+	$(CROSS)strip -o build/webos/lib/libturbojpeg.so.0 $(SYSROOT)/usr/lib/libturbojpeg.so.0
 
 ipk: webos
 	python3 package.py

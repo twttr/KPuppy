@@ -307,7 +307,7 @@ static void no_picture(int id)
 static int picture_late(Uint32 now)
 {
     const Item *it = S.screen == HOME || S.screen == TITLE ? about() : NULL;
-    return it && it->id != S.pic_id && now - S.moved > 600;
+    return it && it->id != S.pic_id && now - S.moved > 400;
 }
 
 /* Once the focus rests, its picture: the wide frame, else the poster, blurred. */
@@ -315,13 +315,14 @@ static void want_picture(Uint32 now)
 {
     const Item *it = about();
     if (!it || (S.screen != HOME && S.screen != TITLE) || now - S.moved < 280) return;
+    if (S.pic_asked > 0 && S.pic_asked != it->id && job_drop(TAG_PICTURE, S.pic_asked, 0)) S.pic_asked = 0; /* passed by before its turn came */
     if (picture_late(now)) {
         if (S.pic && S.pic_in > 0) S.dirty = 1;
-        if (S.pic_asked == it->id && it->wide[0] && it->poster[0] && S.pic_stood_in != it->id) { /* the poster, blurred, till the wide one is here */
+        if (it->poster[0] && S.pic_stood_in != it->id) { /* the poster, blurred, till the wide one is here */
             S.pic_stood_in = it->id;
             job_image(it->poster, TAG_PICTURE, it->id, 1, 480, 270, 1);
         }
-    }
+    } else S.pic_stood_in = 0;
     if (it->id < 0) return;
     int at = S.row * 1000 + rows[S.row].focus;
     if (!it->detailed && (!it->wide[0] || !it->plot)) {
@@ -331,7 +332,7 @@ static void want_picture(Uint32 now)
         char path[64];
         snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", it->id);
         job_api(path, NULL, TAG_DETAILS, at, S.gen);
-    } else if (S.pic_id != it->id && S.pic_asked != it->id) {
+    } else if ((S.pic_id != it->id || (S.pic_soft && it->wide[0])) && S.pic_asked != it->id) {
         const char *url = it->wide[0] ? it->wide : it->big[0] ? it->big : it->poster;
         S.pic_asked = it->id;
         if (*url) job_image(url, TAG_PICTURE, it->id, !it->wide[0], it->wide[0] ? 1280 : 480, it->wide[0] ? 720 : 270, 1);
@@ -423,7 +424,7 @@ static void take(Result *r)
     case TAG_PICTURE: {
         const Item *it = about();
         if (!it || it->id != r->a) {
-            if (S.pic_asked == r->a) S.pic_asked = S.pic_stood_in = 0; /* to be asked for again when the focus is back */
+            if (S.pic_asked == r->a) S.pic_asked = 0; /* to be asked for again when the focus is back */
             return;
         }
         if (r->b && S.pic_id == r->a && S.pic) return; /* the wide one was faster */
