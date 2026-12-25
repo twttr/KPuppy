@@ -68,4 +68,4 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
-sys.exit("\n".join(wrong))
+sys.exit("\n".join(wrong) or None)
