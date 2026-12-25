@@ -731,6 +731,8 @@ size_t r_texture_bytes(int *count)
     return R.tex_bytes;
 }
 
+unsigned r_textures_made(void) { return R.serial; }
+
 size_t r_target_bytes(void)
 {
     size_t n = 0;

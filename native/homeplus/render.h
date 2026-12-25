@@ -39,6 +39,7 @@ void r_tex_free(Tex **t);
  * many textures there are. */
 size_t r_texture_bytes(int *count);
 size_t r_target_bytes(void);
+unsigned r_textures_made(void); /* since the start */
 
 /* Textured quad tinted by rgba; radius > 0 rounds its corners. */
 void r_image(const Tex *t, float x, float y, float w, float h, Uint8 r, Uint8 g, Uint8 b, Uint8 a, float radius);

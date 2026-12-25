@@ -19,6 +19,14 @@ typedef struct {
     char *s;
 } Word;
 static Word words[160];
+static int made; /* in this frame: each takes milliseconds */
+
+static int has_word(Font *f, int px, const char *s, int max)
+{
+    for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
+        if (words[i].s && words[i].f == f && words[i].px == px && words[i].max == max && !strcmp(words[i].s, s)) return 1;
+    return 0;
+}
 
 /* A text's texture, made once and kept while it's in use. */
 static Word *word(Font *f, int px, const char *s, int max)
@@ -33,6 +41,7 @@ static Word *word(Font *f, int px, const char *s, int max)
         }
         if (w->used < old->used) old = w;
     }
+    made++;
     r_tex_free(&old->t);
     free(old->s);
     *old = (Word){ .f = f, .px = px, .max = max, .used = SDL_GetTicks(), .s = strdup(s) };
@@ -54,6 +63,10 @@ int text_w(Font *f, int px, const char *s)
 
 int put_grey(Font *f, int px, const char *s, float x, float y, int max, int align, float alpha, int grey)
 {
+    if (made >= 2 && alpha < 0.35f && s && *s && !has_word(f, px, s, max)) { /* words that only begin to show may come over a few frames */
+        moving = 1;
+        return 0;
+    }
     Word *w = alpha > 0.004f ? word(f, px, s, max) : NULL;
     if (!w || !w->t) return 0;
     r_image(w->t, roundf(x - align * w->w / 2.0f), roundf(y - w->h / 2.0f), (float)w->w, (float)w->h, (Uint8)grey, (Uint8)grey, (Uint8)grey, (Uint8)(alpha * 255), 0);
@@ -102,6 +115,7 @@ int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lin
 /* Lets go of the words nobody draws any more. */
 void ui_words_clean(void)
 {
+    made = 0;
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
         if (!words[i].s || SDL_GetTicks() - words[i].used < 3000) continue;
         r_tex_free(&words[i].t);

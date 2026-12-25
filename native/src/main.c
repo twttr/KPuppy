@@ -661,6 +661,16 @@ static struct Pace {
     float work, worst; /* ms of the app's own work per frame: an average, the most */
 } pace[PLAYER + 1]; /* by screen */
 
+/* What the frames that had more to do than draw took, on the home screen: which of these makes them late. */
+static struct { unsigned frames, late; double work; } costs[8];
+static const char *const cost_names[] = { "none", "backdrop", "fading picture", "backdrop + fading", "new textures", "backdrop + textures", "fading + textures", "all" };
+
+static void costs_say(void)
+{
+    for (int i = 0; i < 8; i++)
+        if (costs[i].frames) say("  %s: %u frames, %u late, %.1f ms", cost_names[i], costs[i].frames, costs[i].late, costs[i].work / costs[i].frames);
+}
+
 static int resident_mb(void)
 {
     long pages = 0;
@@ -726,8 +736,8 @@ static void render(float dt, const VideoInfo *v)
     } else {
         r_use_backdrop(0);
         r_backdrop_note();
-        /* under glass a picture comes in in four steps: a new backdrop each time costs 5 ms. A blurred one is seen whole */
-        float in = S.pic_soft || S.pic_old_soft ? S.pic_in : floorf(S.pic_in * 4) / 4;
+        /* under glass a picture comes in in four steps: a new backdrop each time costs 5 ms. A blurred one is seen whole: in ten */
+        float steps = S.pic_soft || S.pic_old_soft ? 10 : 4, in = floorf(S.pic_in * steps) / steps;
         draw_behind(1, in);
         if (!r_backdrop_unchanged(0) || U.measure) {
             r_backdrop_begin(0);
@@ -1099,6 +1109,9 @@ int main(void)
             if (S.hidden) S.dirty = 0;
             continue;
         }
+        unsigned backdrops = r_backdrops_drawn(0);
+        static unsigned textures_before; /* (a poster's is made before the frame) */
+        int fading = S.pic_in > 0 && S.pic_in < 1;
         Uint64 t0 = SDL_GetPerformanceCounter();
         double gap = last ? (double)(t0 - last) / tick : 1 / 60.0;
         last = t0;
@@ -1115,7 +1128,16 @@ int main(void)
         if (p->frames > 30 && work > p->worst) p->worst = (float)work;
         if (!first++) say("first frame %.2f s after SDL's start", SDL_GetTicks() / 1000.0);
         if (p->frames % 300 == 0) say("%s: frames %u, late %u, work %.1f ms, worst %.1f ms, memory %d MB", name[S.screen], p->frames, p->late, p->work, p->worst, resident_mb());
+        if (S.screen == HOME && p->frames % 300 == 0) costs_say();
         r_present();
+        static int cost; /* of the frame before: it's what makes this one late */
+        if (S.screen == HOME) {
+            if (gap > 0.025) costs[cost].late++;
+            cost = (r_backdrops_drawn(0) != backdrops) + 2 * fading + 4 * (r_textures_made() != textures_before);
+            costs[cost].frames++;
+            costs[cost].work += work;
+        }
+        textures_before = r_textures_made();
         if (!moving) last = 0;
     }
     video_quit();
