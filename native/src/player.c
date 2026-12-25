@@ -15,7 +15,7 @@
 enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK };
 enum { VOICE, SUBS, QUALITY, NEXT, PILLS };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 440 };
-enum { TRY_FOR = 20000, CHANNEL_FOR = 60000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
+enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
 enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
 static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
 

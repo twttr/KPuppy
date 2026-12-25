@@ -87,7 +87,7 @@ static struct {
     char *url, media[128];
     char app[128];
     unsigned long subscription;
-    int live, begun, typed, tries, heard, from, land, voice, want_paused, step, retried, on_plane, silence_from;
+    int live, begun, sure, typed, tries, heard, from, land, voice, want_paused, step, retried, on_plane, silence_from;
     int plane_state;
     Uint32 due, asked, loaded, sought;
     cJSON *picture;
@@ -405,7 +405,12 @@ static void refused(const char *why)
         command("unload", "");
         V.media[0] = 0;
         V.typed = !V.typed;
-        V.step = 0;
+        V.step = V.on_plane = 0;
+        cJSON_Delete(V.picture);
+        V.picture = NULL;
+        pthread_mutex_lock(&lock);
+        info.shown = 0;
+        pthread_mutex_unlock(&lock);
         if (!plane_open()) fail("Телевизор не отдаёт видеослой");
         else ask();
     } else {
@@ -424,8 +429,9 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         if (!strcmp(k, "currentTime")) {
             int ms = (int)deep_num(v, "currentTime", 0);
             if (ms > 0) V.heard = 1;
-            if (ms > 0 && V.live && !V.begun) {
-                say("video: it runs, though nothing said it was loaded, %.1f s", (SDL_GetTicks() - V.asked) / 1000.0);
+            if (ms > 0 && V.live && !V.sure) {
+                say("video: the channel runs, %.1f s", (SDL_GetTicks() - V.asked) / 1000.0);
+                V.sure = 1;
                 begin();
             }
             if (V.land && ms > 0 && info.state == VIDEO_PLAYING && V.on_plane && SDL_GetTicks() - V.sought > 700) {
@@ -438,8 +444,17 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             pthread_mutex_unlock(&lock);
             continue;
         }
-        if (!strcmp(k, "bufferRange")) continue;
+        if (!strcmp(k, "bufferRange")) {
+            /* webOS 4.5 fills a channel's buffer and waits, without a word that it's loaded */
+            if (V.live && !V.begun && deep_num(v, "percent", 0) >= 100) {
+                say("video: the buffer is full, %.1f s: play, and the plane", (SDL_GetTicks() - V.asked) / 1000.0);
+                command("play", "");
+                begin();
+            }
+            continue;
+        }
         if (!strcmp(k, "loadCompleted")) {
+            V.sure = 1;
             begin();
             if (V.from > 0) {
                 seek_to(V.from);
@@ -460,9 +475,14 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             pthread_mutex_lock(&lock);
             info.duration = (int)deep_num(v, "duration", 0);
             pthread_mutex_unlock(&lock);
+            if (V.live && !V.begun) {
+                if (!V.picture) V.picture = cJSON_Duplicate(v, 1); /* its size, until videoInfo comes */
+                command("play", ""); /* the one sent before may have been too early */
+            }
         } else if (!strcmp(k, "playing") || !strcmp(k, "paused")) {
             int playing = k[1] == 'l';
             V.heard = 1;
+            V.sure |= playing;
             set_state(playing ? VIDEO_PLAYING : VIDEO_PAUSED);
             if (V.on_plane) {
                 plane_state(playing ? PLAYING : PAUSED);
@@ -477,7 +497,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         } else if (!strcmp(k, "error") || (!strcmp(k, "errorCode") && v->valuedouble)) {
             const cJSON *t = deep(o, "errorText"), *c = deep(o, "errorCode");
             snprintf(why, sizeof why, "%.0f %.120s", cJSON_IsNumber(c) ? c->valuedouble : 0, cJSON_IsString(t) ? t->valuestring : "ошибка плеера");
-        } else if (!V.live) {
+        } else if (!V.live || !strcmp(k, "streamingInfo")) {
             continue;
         }
         say("video: %s, %.1f s", k, (SDL_GetTicks() - V.asked) / 1000.0);
@@ -539,7 +559,7 @@ static void ask(void)
     if (V.live) V.typed = ways[V.tries % WAYS].typed;
     int seekable = !V.live || ways[V.tries % WAYS].seekable, buffer = !V.live || ways[V.tries % WAYS].buffer;
     V.tries++;
-    V.heard = V.begun = 0;
+    V.heard = V.begun = V.sure = 0;
     V.asked = SDL_GetTicks();
     cJSON *o = cJSON_CreateObject(), *p = cJSON_AddObjectToObject(o, "payload"), *option = cJSON_AddObjectToObject(p, "option");
     cJSON_AddStringToObject(o, "uri", V.url);
@@ -554,7 +574,7 @@ static void ask(void)
     if (buffer) cJSON_AddBoolToObject(cJSON_AddObjectToObject(option, "bufferControl"), "userBufferCtrl", 0);
     if (V.typed) cJSON_AddStringToObject(p, "mediaTransportType", strstr(V.url, ".m3u8") ? "HLS" : "URI");
     char *text = cJSON_PrintUnformatted(o);
-    say("video: asked for %s, transport %s%s%s", strstr(V.url, ".m3u8") ? "HLS" : "a file", V.typed ? "named" : "left out", seekable ? "" : ", no seekable ranges", buffer ? "" : ", no buffer control");
+    say("video: way %d: asked for %s, transport %s%s%s", V.tries, strstr(V.url, ".m3u8") ? "HLS" : "a file", V.typed ? "named" : "left out", seekable ? "" : ", no seekable ranges", buffer ? "" : ", no buffer control");
     call("load", text, 0, on_load);
     free(text);
     cJSON_Delete(o);
@@ -634,7 +654,7 @@ static void *run(void *arg)
         if (B.ctx) while (B.Iteration(B.ctx, 0)) { }
         if (state != VIDEO_OFF && state != VIDEO_FAILED) {
             plane_step();
-            if (V.url && !(V.live ? V.begun : V.heard) && SDL_GetTicks() - V.asked > 10000) refused("Медиасервер молчит");
+            if (V.url && !(V.live ? V.sure : V.heard) && SDL_GetTicks() - V.asked > (V.live ? 14000u : 10000u)) refused("Медиасервер молчит");
         }
         usleep(state == VIDEO_OFF ? 50000 : 10000);
     }
