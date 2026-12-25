@@ -386,7 +386,8 @@ void grid_type(const char *s)
     if (!s) {
         while (n && (P.q[--n] & 0xc0) == 0x80) continue;
         P.q[n] = 0;
-    } else if (n + strlen(s) < 90) strcat(P.q, s);
+    } else if (!*s) P.q[0] = 0;
+    else if (n + strlen(s) < 90) strcat(P.q, s);
     P.typed = SDL_GetTicks() | 1;
 }
 

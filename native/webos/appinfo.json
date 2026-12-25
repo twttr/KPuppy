@@ -1,6 +1,6 @@
 {
   "id": "com.kpuppy.prototype",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "vendor": "KPuppy",
   "type": "native",
   "main": "kpuppy",

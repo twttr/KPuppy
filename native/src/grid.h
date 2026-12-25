@@ -20,7 +20,7 @@ void grid_take(Result *r);
 /* Arrows, Return (which may open a title's page), and Escape for Back. 0: the key leads out. */
 int grid_key(SDL_Keycode k);
 int grid_typing(void);           /* the TV's own keyboard types into the search */
-void grid_type(const char *s);   /* NULL: the last letter goes */
+void grid_type(const char *s);   /* NULL: the last letter goes; "": all of them */
 int grid_point(int x, int y);    /* 1: something takes a click there */
 void grid_red(void);             /* the red key: takes a title out of the folder that's shown */
 int grid_tick(Uint32 now);       /* asks once the typing rests; 1: to be drawn anew */
