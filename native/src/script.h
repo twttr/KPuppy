@@ -38,7 +38,9 @@ static void measure(void)
 static int script(Uint32 now)
 {
     static char text[2000], *at;
-    static Uint32 from, looked;
+    static Uint32 from, looked, before;
+    if (now - before > 150) from += now - before - 150; /* a slow computer gets its time: keys don't run ahead of the screens */
+    before = now;
     if (!looked || (!at && now - looked > 500)) {
         const char *s = looked ? NULL : getenv("KPUPPY_SCRIPT");
         FILE *f = s ? NULL : fopen("/tmp/kpuppy.do", "r");

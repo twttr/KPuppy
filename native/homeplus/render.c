@@ -1001,12 +1001,16 @@ void r_glass(const Glass *g)
 void r_glass_edge(const Glass *g, float edge)
 {
     float x = g->x + R.ox + R.tx, y = g->y + R.oy + R.ty, kx = (float)R.dw / R.lw, ky = (float)R.dh / R.lh;
-    float in = fmaxf(0, g->h - 2 * edge);
-    const float part[4][4] = { { x, y, g->w, edge }, { x, y + edge + in, g->w, edge }, { x, y + edge, edge, in }, { x + g->w - edge, y + edge, edge, in } };
+    /* the corners whole, and between them no more than FS_GLASS's bevel, 24 at most */
+    float in = fmaxf(0, g->h - 2 * edge), across = g->w - 2 * edge, thin = fminf(edge, 26), right = x + g->w, bottom = y + g->h;
+    const float part[8][4] = {
+        { x, y, edge, edge }, { right - edge, y, edge, edge }, { x, bottom - edge, edge, edge }, { right - edge, bottom - edge, edge, edge },
+        { x + edge, y, across, thin }, { x + edge, bottom - thin, across, thin }, { x, y + edge, thin, in }, { right - thin, y + edge, thin, in },
+    };
     Glass edge_only = *g;
     edge_only.legible = -1; /* bright places not dimmed either, or a step showed where the edge ends */
     gl.Enable(GL_SCISSOR_TEST);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 8; i++) {
         int x0 = (int)floorf(part[i][0] * kx), x1 = (int)floorf((part[i][0] + part[i][2]) * kx);
         int y0 = (int)floorf(part[i][1] * ky), y1 = (int)floorf((part[i][1] + part[i][3]) * ky);
         gl.Scissor(x0, R.dh - y1, x1 - x0, y1 - y0);
