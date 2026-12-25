@@ -19,7 +19,8 @@ interface works.
 |---|---|---|---|
 | Arrows | move | move | left and right seek by 15 seconds; down goes to the panel's buttons |
 | OK | open the page | press the button, play the episode, open the title | pause; press the button |
-| Back | quit | the page before | close the list, then the page |
+| Up from the first row | the menu | | |
+| Back | the first part of the menu, then quit | the page before | close the list, then the page |
 | Red, green | | | voices, subtitles |
 | Yellow | log and drawing speed | on an episode: watched or not; elsewhere the log | log |
 | 0 | log | log | log |
