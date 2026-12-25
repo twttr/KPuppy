@@ -708,15 +708,26 @@ Tex *r_tex(const unsigned char *rgba, int w, int h)
     t->id = new_texture(w, h, rgba);
     t->w = w;
     t->h = h;
+    t->held = 1;
     t->serial = ++R.serial;
     R.tex_bytes += (size_t)w * h * 4;
     R.textures++;
     return t;
 }
 
+Tex *r_tex_keep(Tex *t)
+{
+    if (t) t->held++;
+    return t;
+}
+
 void r_tex_free(Tex **t)
 {
     if (!*t) return;
+    if (--(*t)->held > 0) {
+        *t = NULL;
+        return;
+    }
     forget_tex((*t)->id);
     gl.DeleteTextures(1, &(*t)->id);
     R.tex_bytes -= (size_t)(*t)->w * (*t)->h * 4;

@@ -14,6 +14,7 @@
 typedef struct Tex {
     unsigned id;
     int w, h;
+    int held;        /* KPuppy: by how many (r_tex_keep) */
     unsigned serial; /* unique for the texture's life (a freed one's memory may come back as another) */
 } Tex;
 
@@ -35,6 +36,7 @@ void r_translate(float dx, float dy);
 /* RGBA8, straight alpha. */
 Tex *r_tex(const unsigned char *rgba, int w, int h);
 void r_tex_free(Tex **t);
+Tex *r_tex_keep(Tex *t); /* KPuppy: one more holds it, and lets go with r_tex_free */
 /* What the textures and the render targets hold (4 bytes a pixel; the driver adds its own), and how
  * many textures there are. */
 size_t r_texture_bytes(int *count);

@@ -245,7 +245,7 @@ void draw_about(const Item *it, float foot, float a)
     float y = foot - (plot - 1) * 38;
     if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, 1000, 4, 38, a * 0.86f, 0);
     else y += 38;
-    put(U.semi, 28, meta, LEFT, y - 52, 1300, 0, a);
+    put(U.semi, 28, meta, LEFT, y - 52, 1600, 0, a);
     int lines = put_lines(U.bold, 68, it->title, 0, 0, 1150, 2, 0, 0, 1);
     float top = y - 122 - (it->original[0] ? 48 : 0) - (lines - 1) * 78;
     if (it->original[0]) put(U.medium, 29, it->original, LEFT, y - 104, 1100, 0, a * 0.66f);
