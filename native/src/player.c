@@ -2,6 +2,7 @@
 #include "player.h"
 #include "cJSON.h"
 #include "log.h"
+#include "settings.h"
 #include "subs.h"
 #include "title.h"
 #include "ui.h"
@@ -194,6 +195,10 @@ static void start(void)
     P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, 0);
     take_subs(chosen(P.p.sub, P.p.subs, P.c.subs, -1));
     int i = of_quality(P.c.quality);
+    for (int q = 0, on = 0; i < 0 && q < 4; q++) { /* the one set for all, or the next lower */
+        on |= !strcmp(qualities[q], settings.quality);
+        if (on) i = of_quality(qualities[q]);
+    }
     play_address(i < 0 ? 0 : i);
 }
 

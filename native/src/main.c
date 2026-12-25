@@ -14,6 +14,7 @@
 #include "log.h"
 #include "net.h"
 #include "player.h"
+#include "settings.h"
 #include "title.h"
 #include "ui.h"
 #include "video.h"
@@ -21,7 +22,7 @@
 enum { SEEN = 7 };
 enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44, CARD_Y = PANEL_Y + 36 };
 enum { ROW_PITCH = PANEL_H + 68 };
-enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL }; /* (player.h and title.h have their own) */
+enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TAG_NOTIFY }; /* (player.h and title.h have their own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
 enum { KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
@@ -33,19 +34,43 @@ typedef struct {
     float x, xv;
 } Row;
 
-static Row rows[] = {
+static Row home_rows[] = {
     { "Продолжить просмотр", "/v1/watching/movies?subscribed=1" },
     { "Мои сериалы", "/v1/watching/serials?subscribed=1" },
     { "Популярные фильмы", "/v1/items?type=movie&sort=views&perpage=20" },
     { "Новые фильмы", "/v1/items?type=movie&sort=created-&perpage=20" },
     { "Популярные сериалы", "/v1/items?type=serial&sort=views&perpage=20" },
     { "Новые сериалы", "/v1/items?type=serial&sort=created-&perpage=20" },
-    { "Новые документальные", "/v1/items?type=documovie&sort=created-&perpage=20" },
-    { "Новые концерты", "/v1/items?type=concert&sort=created-&perpage=20" },
 };
-enum { ROWS = sizeof rows / sizeof *rows };
+static Row movie_rows[] = {
+    { "Новые", "/v1/items?type=movie&sort=created-&perpage=40" },
+    { "Популярные", "/v1/items?type=movie&sort=views&perpage=40" },
+    { "Сейчас смотрят", "/v1/items?type=movie&sort=watchers-&perpage=40" },
+    { "С высокой оценкой", "/v1/items?type=movie&sort=kinopoisk_rating-&perpage=40" },
+};
+static Row serial_rows[] = {
+    { "Новые", "/v1/items?type=serial&sort=created-&perpage=40" },
+    { "Популярные", "/v1/items?type=serial&sort=views&perpage=40" },
+    { "Сейчас смотрят", "/v1/items?type=serial&sort=watchers-&perpage=40" },
+    { "С высокой оценкой", "/v1/items?type=serial&sort=kinopoisk_rating-&perpage=40" },
+};
+static Row more_rows[] = {
+    { "Документальные фильмы", "/v1/items?type=documovie&sort=created-&perpage=40" },
+    { "Документальные сериалы", "/v1/items?type=docuserial&sort=created-&perpage=40" },
+    { "Концерты", "/v1/items?type=concert&sort=created-&perpage=40" },
+    { "ТВ-шоу", "/v1/items?type=tvshow&sort=created-&perpage=40" },
+    { "3D", "/v1/items?type=3D&sort=created-&perpage=40" },
+};
+/* The menu. A part with no rows is the settings. */
+#define PART(name, rows) { name, rows, sizeof rows / sizeof *rows }
+static const struct { const char *name; Row *rows; int n; } parts[] = {
+    PART("Главная", home_rows), PART("Фильмы", movie_rows), PART("Сериалы", serial_rows), PART("Ещё", more_rows), { "Настройки", NULL, 0 },
+};
+enum { PARTS = sizeof parts / sizeof *parts };
+static Row *rows = home_rows; /* the part's that's open */
+static int rows_n;
 
-typedef enum { LOGIN, LOADING, HOME, TITLE, PLAYER } Screen;
+typedef enum { LOGIN, LOADING, HOME, SETTINGS, TITLE, PLAYER } Screen;
 
 static struct {
     SDL_Window *win;
@@ -53,6 +78,8 @@ static struct {
     Screen screen;
     int gen;                  /* of the rows: an answer to an earlier sign-in's is dropped */
     int row;
+    int part, menu, pill;     /* the part that's open; whether the menu has the focus, and on which of the parts */
+    float pill_x[PARTS + 1];  /* where the menu's words lie */
     float y, yv;              /* the rows' scroll, in rows */
     Uint32 moved, key_at;     /* the focus's last move; the last key */
     Uint32 row_at;            /* the move to a row whose posters aren't all there yet */
@@ -73,6 +100,7 @@ static struct {
 
 static Item *focused(void)
 {
+    if (!rows_n) return NULL;
     Row *r = &rows[S.row];
     return r->state == 1 ? &r->items[r->focus] : NULL;
 }
@@ -99,10 +127,11 @@ void message(const char *s, Uint32 ms)
     S.dirty = 1;
 }
 
-static void ask_rows(void)
+/* Opens a part of the menu, or asks for the same one anew. */
+static void open_part(int part)
 {
     S.gen++;
-    for (int i = 0; i < ROWS; i++) {
+    for (int i = 0; i < rows_n; i++) {
         Row *r = &rows[i];
         for (int k = 0; k < r->n; k++) {
             kp_item_free(&r->items[k]);
@@ -112,16 +141,39 @@ static void ask_rows(void)
         free(r->cards);
         *r = (Row){ .title = r->title, .path = r->path };
     }
+    S.part = S.pill = part;
+    S.menu = 0;
+    S.message[0] = 0;
+    title_close();
+    if (!parts[part].rows) {
+        S.screen = SETTINGS;
+        rows_n = 0;
+        settings_open();
+        return;
+    }
+    rows = parts[part].rows;
+    rows_n = parts[part].n;
+    int from = 0;
+    if (part == 0 && !settings.watching) while (from < 2) rows[from++].state = 2; /* as though they were empty */
     /* the last asked goes first (net.c), so from the bottom up */
-    for (int i = ROWS - 1; i >= 0; i--) job_api(rows[i].path, NULL, TAG_ROW, i, S.gen);
+    for (int i = rows_n - 1; i >= from; i--) job_api(rows[i].path, NULL, TAG_ROW, i, S.gen);
     S.row = 0;
     S.y = S.yv = 0;
-    title_close();
     S.screen = LOADING;
+}
+
+static void ask_code(void);
+
+void sign_out(void)
+{
+    kp_sign_out();
+    S.gen++;
+    ask_code();
 }
 
 static void ask_code(void)
 {
+    S.menu = 0;
     title_close();
     S.screen = LOGIN;
     S.code_shown = S.code_failed = 0;
@@ -143,7 +195,7 @@ static void row_whole(void)
 static void keep_posters(void)
 {
     int here = place(S.row);
-    for (int i = 0; i < ROWS; i++) {
+    for (int i = 0; i < rows_n; i++) {
         Row *r = &rows[i];
         int rows_off = abs(place(i) - here), near_row = rows_off <= 3;
         for (int k = 0; k < r->n; k++) {
@@ -167,8 +219,8 @@ static void move(int dx, int dy)
     Row *r = &rows[S.row];
     if (dy) {
         int i = S.row + dy;
-        while (i >= 0 && i < ROWS && rows[i].state != 1) i += dy;
-        if (i < 0 || i >= ROWS) return;
+        while (i >= 0 && i < rows_n && rows[i].state != 1) i += dy;
+        if (i < 0 || i >= rows_n) return;
         S.row = i;
         S.row_at = SDL_GetTicks();
     } else {
@@ -214,12 +266,16 @@ static void take(Result *r)
 {
     S.dirty = 1;
     int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS) && r->b == S.gen;
-    if (r->status == 401 && (rows_ask || player_mine(r) || title_asked(r))) {
+    if (r->status == 401 && (rows_ask || player_mine(r) || title_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         kp_sign_out();
         S.gen++;
         player_forget();
         player_leave();
         ask_code();
+        return;
+    }
+    if (r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE) {
+        settings_take(r);
         return;
     }
     if (r->tag >= TAG_TITLE) {
@@ -240,17 +296,17 @@ static void take(Result *r)
         if (!w->n) say("row %d: nothing (status %d)", r->a, r->status);
         /* the first screen opens once the rows it starts with are known, so nothing moves under the focus */
         int known = 0, any = 0;
-        for (int i = 0; i < ROWS; i++) {
+        for (int i = 0; i < rows_n; i++) {
             if (rows[i].state && known == i) known++;
             any |= rows[i].state == 1;
         }
-        if (S.screen == LOADING && known >= 3 && any) {
-            for (S.row = 0; rows[S.row].state != 1 && S.row < ROWS - 1;) S.row++;
+        if (S.screen == LOADING && known >= (rows_n < 3 ? rows_n : 3) && any) {
+            for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
             if (rows[S.row].state == 1) {
                 S.screen = HOME;
                 S.moved = SDL_GetTicks() - 1000;
             }
-        } else if (S.screen == LOADING && known == ROWS) {
+        } else if (S.screen == LOADING && known == rows_n) {
             message("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз.", 3600000);
         }
         if (S.screen == HOME) keep_posters();
@@ -296,7 +352,11 @@ static void take(Result *r)
         S.poll_at = SDL_GetTicks() + (Uint32)(S.code_shown ? kp_code.interval : 10) * 1000;
         break;
     case TAG_POLL:
-        if (r->status == 200) ask_rows();
+        if (r->status == 200) {
+            /* how this TV is called among the account's devices */
+            job_api("/v1/device/notify", "{\"title\":\"LG webOS TV\",\"hardware\":\"webOS\",\"software\":\"KPuppy native\"}", TAG_NOTIFY, 0, 0);
+            open_part(0);
+        }
         else if (r->status == 202) S.poll_at = SDL_GetTicks() + (Uint32)kp_code.interval * 1000;
         else ask_code();
         break;
@@ -334,12 +394,12 @@ static void darken(Result *r)
 /* shade: 1, or less for a darker picture. */
 static void draw_behind(float shade, float in)
 {
-    if (!S.pic || S.screen == LOGIN || S.screen == LOADING || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
-    if (S.screen == LOGIN || S.screen == LOADING || !S.pic) {
+    if (!S.pic || S.screen == LOGIN || S.screen == SETTINGS || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
+    if (S.screen == LOGIN || S.screen == SETTINGS || !S.pic) {
         r_image(S.glow, -500, -700, 1700, 1500, 176, 34, 46, 120, 0);
         r_image(S.glow, 900, 300, 1500, 1300, 40, 60, 150, 110, 0);
     }
-    if (S.screen == LOGIN || S.screen == LOADING) return;
+    if (S.screen == LOGIN || S.screen == SETTINGS) return;
     if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, H, (Uint8)(255 * shade), 255);
     if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(255 * shade), (Uint8)(255 * in));
 }
@@ -355,10 +415,26 @@ static void draw_clock(void)
     put(U.semi, 28, s, W - 48 - 65, 80, 0, 1, 1);
 }
 
+/* The parts in one strip of glass; the open one is marked, the one in focus is white. */
+static void draw_menu(void)
+{
+    float x = LEFT;
+    for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += text_w(U.semi, 28, parts[i].name) + 56;
+    S.pill_x[PARTS] = x;
+    glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
+    for (int i = 0; i < PARTS; i++) {
+        float w = S.pill_x[i + 1] - S.pill_x[i];
+        int on = S.menu && i == S.pill;
+        if (on) r_shape(S.pill_x[i], 52, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
+        else if (i == S.part) r_shape(S.pill_x[i] + 4, 56, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
+        put_grey(U.semi, 28, parts[i].name, S.pill_x[i] + w / 2, 80, 0, 1, on || i == S.part ? 1 : 0.7f, on ? 20 : 255);
+    }
+}
+
 static void draw_hero(void)
 {
     Item *it = NULL;
-    for (int i = 0; i < ROWS && !it; i++)
+    for (int i = 0; i < rows_n && !it; i++)
         for (int k = 0; k < rows[i].n && !it; k++)
             if (rows[i].items[k].id == S.hero_id) it = &rows[i].items[k];
     /* the row it's in now may say more than the first one it's found in */
@@ -376,7 +452,7 @@ static void draw_card(Row *r, int k, float x, float y, float alpha)
 
 static void draw_rows(void)
 {
-    for (int i = 0; i < ROWS; i++) {
+    for (int i = 0; i < rows_n; i++) {
         Row *r = &rows[i];
         if (r->state == 2) continue;
         float d = place(i) - S.y, y = d * ROW_PITCH;
@@ -453,16 +529,17 @@ static void update(float dt, const VideoInfo *v)
     Item *it = focused();
     U.spin = fmodf(U.spin + dt, 1);
     spring(&S.y, &S.yv, (float)place(S.row), 0.5f, 1, dt);
-    for (int i = 0; i < ROWS; i++) {
+    for (int i = 0; i < rows_n; i++) {
         Row *r = &rows[i];
         spring(&r->x, &r->xv, (float)r->first, 0.45f, 1, dt);
         for (int k = 0; k < r->n; k++) {
-            int on = i == S.row && k == r->focus;
+            int on = i == S.row && k == r->focus && !S.menu;
             spring(&r->cards[k].s, &r->cards[k].sv, (float)on, on ? 0.4f : 0.35f, on ? 0.68f : 1, dt);
             if (r->cards[k].poster) fade(&r->cards[k].in, 1, 0.25f, dt);
         }
     }
     if (S.screen == TITLE) title_update(dt);
+    if (S.screen == SETTINGS) settings_update(dt);
     if (S.pic) fade(&S.pic_in, 1, 0.45f, dt);
     if (S.pic_in >= 1) r_tex_free(&S.pic_old);
     /* the words leave at once, and the next come when the focus rests */
@@ -512,6 +589,8 @@ static void render(float dt, const VideoInfo *v)
             if (S.screen == TITLE) {
                 title_draw();
             } else {
+                draw_menu();
+                part("menu");
                 draw_hero();
                 part("words");
                 r_glass_edge(&(Glass){ .x = PANEL_X, .y = PANEL_Y, .w = PANEL_W, .h = PANEL_H, .radius = 58, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = 1, .blurred = U.blurred }, 60);
@@ -525,7 +604,9 @@ static void render(float dt, const VideoInfo *v)
             }
         } else {
             draw_behind(1, S.pic_in);
+            if (S.screen != LOGIN) draw_clock(), draw_menu();
             if (S.screen == LOGIN) draw_login();
+            else if (S.screen == SETTINGS) settings_draw(!S.menu);
             else if (!S.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
     }
@@ -598,11 +679,32 @@ static int key(SDL_Keycode sym, int scancode)
         if (!title_item()) S.screen = HOME;
         return 1;
     }
-    if (is_back(k)) return 0;
-    if (S.screen == LOADING && k == SDLK_RETURN && S.message[0]) {
-        S.message[0] = 0;
-        ask_rows();
+    if (S.screen == LOGIN) return !is_back(k);
+    if (S.menu) {
+        if (k == SDLK_LEFT && S.pill > 0) S.pill--;
+        else if (k == SDLK_RIGHT && S.pill < PARTS - 1) S.pill++;
+        else if (k == SDLK_DOWN || (k == SDLK_RETURN && S.pill == S.part)) S.menu = 0, S.pill = S.part;
+        else if (k == SDLK_RETURN) open_part(S.pill);
+        else if (is_back(k) && !S.part) return 0;
+        else if (is_back(k)) open_part(0);
+        return 1;
     }
+    if (S.screen == SETTINGS) {
+        if (settings_key(is_back(k) ? SDLK_ESCAPE : k)) return 1;
+        if (k == SDLK_UP) S.menu = 1;
+        else open_part(0);
+        return 1;
+    }
+    if (is_back(k)) {
+        if (!S.part) return 0;
+        open_part(0);
+        return 1;
+    }
+    if (k == SDLK_UP && (S.screen == LOADING || !place(S.row))) {
+        S.menu = 1;
+        return 1;
+    }
+    if (S.screen == LOADING && k == SDLK_RETURN && S.message[0]) open_part(S.part);
     if (S.screen != HOME) return 1;
     if (k == SDLK_RETURN) {
         if (!focused()) return 1;
@@ -623,11 +725,27 @@ static int point(int x, int y)
         S.dirty = 1;
         return title_point(x, y);
     }
+    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING) && !player_asked() && y >= 40 && y < 120) {
+        for (int i = 0; i < PARTS; i++) {
+            if (x < S.pill_x[i] || x >= S.pill_x[i + 1]) continue;
+            S.menu = S.dirty = 1;
+            S.pill = i;
+            return 1;
+        }
+        return 0;
+    }
+    if (S.screen == SETTINGS) {
+        if (!settings_point(x, y)) return 0;
+        S.menu = 0;
+        S.dirty = 1;
+        return 1;
+    }
     if (S.screen != HOME || player_asked() || y < CARD_Y || y > CARD_Y + CARD_H) return 0;
     Row *r = &rows[S.row];
     float at = (x - CARD_X) / (float)PITCH + r->first;
     int k = (int)floorf(at);
     if (r->state != 1 || k < r->first || k >= r->first + SEEN || k >= r->n || (at - k) * PITCH > CARD_W) return 0;
+    if (S.menu) S.menu = 0, S.dirty = 1;
     if (k != r->focus) {
         r->focus = k; /* (the row stays put, or it would run away under the pointer) */
         S.moved = SDL_GetTicks();
@@ -722,11 +840,12 @@ int main(void)
     const char *data = data_dir(base);
     kp_init(data);
     player_init(data);
+    settings_init(data);
     net_decoded = darken;
     net_start(ca);
     video_see_through(S.win);
     video_start();
-    if (kp_signed_in()) ask_rows();
+    if (kp_signed_in()) open_part(0);
     else ask_code();
 
     Uint64 tick = SDL_GetPerformanceFrequency(), last = 0;
@@ -744,9 +863,9 @@ int main(void)
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                if ((S.screen != HOME && S.screen != TITLE && S.screen != PLAYER) || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
+                if (S.screen == LOGIN || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
                 break;
-            case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
+            case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == SETTINGS || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
             case SDL_APP_DIDENTERFOREGROUND: hide(0); break;
             case SDL_WINDOWEVENT:
@@ -791,7 +910,7 @@ int main(void)
         /* whole refreshes, so even motion is even however late the loop woke */
         render((float)fmin(0.1, fmax(1, floor(gap * 60 + 0.5)) / 60), &v);
         double work = (double)(SDL_GetPerformanceCounter() - t0) / tick * 1000;
-        static const char *const name[] = { "signing in", "loading", "home", "title", "player" };
+        static const char *const name[] = { "signing in", "loading", "home", "settings", "title", "player" };
         static int first;
         struct Pace *p = &pace[S.screen];
         p->frames++;

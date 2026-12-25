@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 /* ---- the system bus ---- */
@@ -86,7 +87,7 @@ static struct {
     char *url, media[128];
     char app[128];
     unsigned long subscription;
-    int typed, tries, heard, from, land, again, voice, want_paused, step, retried, on_plane, silence_from;
+    int typed, tries, heard, from, land, voice, want_paused, step, retried, on_plane, silence_from;
     int plane_state;
     Uint32 due, asked, loaded, sought;
     cJSON *picture;
@@ -279,29 +280,48 @@ static double deep_num(const cJSON *o, const char *key, double other)
     return d > 0 ? d : other;
 }
 
-/* What the plane is told of the picture. HDR isn't passed on: the prototype asks for 1080p, which is SDR. */
-static void describe(void)
+/* What the plane is told of the picture. With HDR go the light and colours the stream names. */
+static int describe_as(const char *hdr)
 {
-    char text[1500];
+    char text[2000];
+    int light = strcmp(hdr, "none") != 0;
+#define SEI(key) (light ? deep_num(V.picture, key, 0) : 0)
+#define VUI(key) (light ? deep_num(V.picture, key, 2) : 2)
     const cJSON *scan = deep(V.picture, "scanType");
     int laced = cJSON_IsString(scan) && (strstr(scan->valuestring, "nterlaced") || strstr(scan->valuestring, "INTERLACED"));
     double w = deep_num(V.picture, "width", 1920), h = deep_num(V.picture, "height", 1080), fps = deep_num(V.picture, "frameRate", 25);
     snprintf(text, sizeof text,
              "{\"content\":\"movie\",\"context\":\"%s\",\"video\":{\"adaptive\":false,\"bitRate\":%.0f,"
              "\"data3D\":{\"currentPattern\":\"2d\",\"originalPattern\":\"2d\",\"typeLR\":\"LR\"},"
-             "\"frameRate\":%.3f,\"hdrType\":\"none\",\"height\":%.0f,\"width\":%.0f,\"hfr\":false,\"path\":\"network\","
+             "\"frameRate\":%.3f,\"hdrType\":\"%s\",\"height\":%.0f,\"width\":%.0f,\"hfr\":false,\"path\":\"network\","
              "\"pixelAspectRatio\":{\"height\":1,\"width\":1},\"rotation\":\"0\",\"scanType\":\"%s\",\"specificRendering\":\"none\","
-             "\"mediaSei\":{\"displayPrimariesX0\":0,\"displayPrimariesX1\":0,\"displayPrimariesX2\":0,\"displayPrimariesY0\":0,"
-             "\"displayPrimariesY1\":0,\"displayPrimariesY2\":0,\"maxContentLightLevel\":0,\"maxDisplayMasteringLuminance\":0,"
-             "\"maxPicAverageLightLevel\":0,\"minDisplayMasteringLuminance\":0,\"whitePointX\":0,\"whitePointY\":0},"
-             "\"mediaVui\":{\"colorPrimaries\":2,\"matrixCoeffs\":2,\"transferCharacteristics\":2,\"videoFullRangeFlag\":false}}}",
-             V.media, deep_num(V.picture, "bitRate", 0), fps, h, w, laced ? "VIDEO_INTERLACED" : "VIDEO_PROGRESSIVE");
+             "\"mediaSei\":{\"displayPrimariesX0\":%.0f,\"displayPrimariesX1\":%.0f,\"displayPrimariesX2\":%.0f,\"displayPrimariesY0\":%.0f,"
+             "\"displayPrimariesY1\":%.0f,\"displayPrimariesY2\":%.0f,\"maxContentLightLevel\":%.0f,\"maxDisplayMasteringLuminance\":%.0f,"
+             "\"maxPicAverageLightLevel\":%.0f,\"minDisplayMasteringLuminance\":%.0f,\"whitePointX\":%.0f,\"whitePointY\":%.0f},"
+             "\"mediaVui\":{\"colorPrimaries\":%.0f,\"matrixCoeffs\":%.0f,\"transferCharacteristics\":%.0f,\"videoFullRangeFlag\":false}}}",
+             V.media, deep_num(V.picture, "bitRate", 0), fps, hdr, h, w, laced ? "VIDEO_INTERLACED" : "VIDEO_PROGRESSIVE",
+             SEI("displayPrimariesX0"), SEI("displayPrimariesX1"), SEI("displayPrimariesX2"), SEI("displayPrimariesY0"), SEI("displayPrimariesY1"), SEI("displayPrimariesY2"),
+             SEI("maxContentLightLevel"), SEI("maxDisplayMasteringLuminance"), SEI("maxPicAverageLightLevel"), SEI("minDisplayMasteringLuminance"),
+             SEI("whitePointX"), SEI("whitePointY"), VUI("colorPrimaries"), VUI("matrixCoeffs"), VUI("transferCharacteristics"));
+#undef SEI
+#undef VUI
     int picture = A.setMediaVideoData(A.id, text, &V.task), sound = -1;
     if (A.setMediaAudioData) {
         snprintf(text, sizeof text, "{\"context\":\"%s\",\"audio\":{\"immersive\":\"none\"}}", V.media);
         sound = A.setMediaAudioData(A.id, text, &V.task);
     }
-    say("plane: picture %.0fx%.0f %.2f fps -> %d, sound -> %d%s", w, h, fps, picture, sound, V.picture ? "" : " (the server told nothing)");
+    say("plane: picture %.0fx%.0f %.2f fps, HDR %s -> %d, sound -> %d%s", w, h, fps, hdr, picture, sound, V.picture ? "" : " (the server told nothing)");
+    return picture;
+}
+
+static void describe(void)
+{
+    const cJSON *v = deep(V.picture, "hdrType");
+    const char *said = cJSON_IsString(v) ? v->valuestring : "none", *hdr = "none";
+    if (!strcasecmp(said, "hdr10")) hdr = "HDR10";
+    else if (!strcasecmp(said, "hlg")) hdr = "HLG";
+    else if (*said && strcasecmp(said, "none") && strcasecmp(said, "sdr")) say("video: HDR of the kind %.40s is shown without it", said);
+    if (!describe_as(hdr) && strcmp(hdr, "none")) describe_as("none");
 }
 
 static void plane_state(int state)
@@ -394,10 +414,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             if (ms > 0) V.heard = 1;
             if (V.land && ms > 0 && info.state == VIDEO_PLAYING && V.on_plane && SDL_GetTicks() - V.sought > 700) {
                 say("video: at %.1f s %.1f s after a seek to %.1f", ms / 1000.0, (SDL_GetTicks() - V.sought) / 1000.0, V.land / 1000.0);
-                /* asked before the film plays, a seek ends at the beginning of a piece of the stream, up to 10 s early */
-                if (V.again && ms < V.land - 1500) seek_to(V.land);
-                else V.land = 0;
-                V.again = 0;
+                V.land = 0; /* (up to 10 s early: at the beginning of a piece of the stream, and asking again changes nothing) */
             }
             pthread_mutex_lock(&lock);
             info.position = ms;
@@ -413,7 +430,6 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             V.due = V.loaded;
             if (V.from > 0) {
                 seek_to(V.from);
-                V.again = 1;
                 V.from = 0;
             }
             if (V.voice >= 0) {
@@ -552,7 +568,7 @@ static void start(Order *o)
     o->url = NULL;
     V.from = o->ms;
     V.voice = o->voice;
-    V.land = V.again = 0;
+    V.land = 0;
     V.typed = V.tries = V.want_paused = V.retried = 0;
     pthread_mutex_lock(&lock);
     memset(&info, 0, sizeof info);
@@ -574,7 +590,6 @@ static int carry_out(Order *o)
     case DO_RESUME: V.want_paused = 0; command("play", ""); break;
     case DO_SEEK:
         seek_to(o->ms);
-        V.again = 0;
         break;
     case DO_STOP:
     case DO_QUIT:

@@ -8,7 +8,9 @@ It has sign-in by code, rows of posters, the picture and plot of the title in fo
 cast, seasons and episodes with what's been watched, bookmark folders, the watchlist, the trailer and similar titles. A film
 or an episode plays from where it was left, with pause and seeking, and the position is saved. The film's panel has voices,
 subtitles, quality (1080p until another is chosen) and the next episode, which also begins by itself 8 seconds after the end of
-one. What's chosen is kept for each title. It has no search, catalogue or settings yet. Video is written for webOS 3 and 4; on webOS 5 and later only the
+one. What's chosen is kept for each title. A menu at the top (Up from the first row) has films, series, the
+rest (documentaries, concerts, TV shows, 3D) and the settings: quality, a fixed or an adaptive stream, what KinoPub keeps for this TV
+(its server, 4K, HDR, HEVC, HTTPS, mixed playlists), and the account. It has no search or catalogue yet. Video is written for webOS 3 and 4; on webOS 5 and later only the
 interface works.
 
 ## Remote

@@ -293,9 +293,12 @@ void kp_item_free(Item *it)
  * hls4 (the web app's first) also has a playlist for each voice and subtitle, and one of them missing on KinoPub's side
  * ends the whole film.
  * 1080p at most first, as the prototype is to show that films play at all, then the best there is. */
+int kp_adaptive;
+
 static void addresses(Play *p, const cJSON *video)
 {
-    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *kind[] = { "hls", "hls2", "hls4", "http" };
+    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *fixed[] = { "hls", "hls2", "hls4", "http" }, *adaptive[] = { "hls2", "hls4", "hls", "http" };
+    const char **kind = kp_adaptive ? adaptive : fixed;
     const int most = sizeof p->from_where / sizeof *p->from_where;
     const cJSON *files = at(video, "files"), *f;
     for (int q = 0; q < 4; q++)

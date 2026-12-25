@@ -15,6 +15,11 @@ PLAYER = """1000 Right;1400 Return;2600 Return;6300 shot /dev/null;7000 Return;9
 13900 Return;15900 Right;16000 Return;18000 S;18100 Down;18200 Down;18300 Return;19000 Escape;19100 Escape;20000 quit"""
 # a film that doesn't play in any way
 FAILS = "1000 Right;1400 Return;2600 Return;9500 shot /dev/null;9700 Escape;10000 quit"
+# the menu, every part of it, each setting, and out of the account
+MENU = """500 Up;600 Right;700 Return;1500 Down;1600 Up;1700 Up;1800 Right;1900 Return;2700 Up;2800 Right;2900 Return;3700 Up;3800 Right;3900 Return;
+4500 Return;4600 Up;4700 Return;4800 Down;4900 Return;5000 Down;5100 Return;5200 Down;5300 Return;5400 Down;5500 Return;5600 Down;5700 Return;5900 shot /dev/null;
+6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7800 Return;
+8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8600 Down;8650 Down;8700 Return;8900 Return;10000 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
@@ -37,7 +42,8 @@ with tempfile.TemporaryDirectory() as d:
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
         for keys, wanted, more in ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
-                                   (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"})):
+                                   (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"}),
+                                   (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "sign-in code: status 200", "the end;"], {})):
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
             env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=script, ASAN_OPTIONS="detect_leaks=0", **more)
             run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,

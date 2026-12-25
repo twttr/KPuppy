@@ -1,0 +1,282 @@
+/* See settings.h. */
+#include "settings.h"
+#include "cJSON.h"
+#include "kinopub.h"
+#include "log.h"
+#include "title.h"
+#include "ui.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+enum { TAG_DEVICE = TAG_SETTINGS, TAG_USER, TAG_SAVED };
+enum { QUALITY, STREAM, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, LEAVE, ROWS };
+enum { TOP = 176, ROW_H = 78, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
+
+static const struct { const char *name, *key, *about; } rows[ROWS] = {
+    { "Качество видео", NULL, "С каким качеством начинать фильм. Если такого у фильма нет, берётся ближайшее. В плеере можно выбрать другое, и для этого фильма оно запомнится." },
+    { "Поток", NULL, "Фиксированный сразу идёт в выбранном качестве. Адаптивный начинает с худшего и подстраивается под скорость сети: пригодится, если фильмы останавливаются." },
+    { "Сервер", "serverLocation", "Откуда Кинопаб отдаёт видео. Попробуй другой, если фильмы грузятся медленно." },
+    { "4K", "support4k", "Показывать качество 2160p у фильмов, где оно есть." },
+    { "HDR", "supportHdr", "Расширенный диапазон яркости и цвета в фильмах 4K." },
+    { "HEVC", "supportHevc", "Более экономный формат видео. Нужен для большинства фильмов в 4K." },
+    { "Защищённое соединение", "supportSsl", "Загружать видео по HTTPS." },
+    { "Смешанный плейлист", "mixedPlaylist", "Собирать в одном потоке варианты HEVC и H.264." },
+    { "«Продолжить просмотр» на главной", NULL, "Ряды с начатыми фильмами и твоими сериалами на главном экране." },
+    { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится код на сайте Кинопаба." },
+};
+static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2160p)" }, { "1080p", "Full HD (1080p)" }, { "720p", "HD (720p)" }, { "480p", "SD (480p)" } };
+static const char *const streams[] = { "Фиксированный", "Адаптивный" };
+
+Settings settings = { .quality = "1080p", .watching = 1 };
+
+static struct {
+    char file[600];
+    int device, failed;                     /* its id at KinoPub; 0: not known yet */
+    int on[ROWS];                           /* the switches KinoPub keeps */
+    struct { int id; char name[80]; } server[MOST];
+    int servers, server_now;
+    char user[80], until[120];
+    int row, open, option, first, sure;     /* open: the options of the row; sure: leaving was pressed once */
+    float open_in;
+} P;
+
+static void save(void)
+{
+    char fresh[620];
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "quality", settings.quality);
+    cJSON_AddBoolToObject(o, "adaptive", settings.adaptive);
+    cJSON_AddBoolToObject(o, "watching", settings.watching);
+    char *text = cJSON_PrintUnformatted(o);
+    snprintf(fresh, sizeof fresh, "%s.new", P.file);
+    FILE *f = text ? fopen(fresh, "w") : NULL;
+    if (f) {
+        int whole = fputs(text, f) >= 0;
+        if (fclose(f) == 0 && whole) rename(fresh, P.file);
+    }
+    free(text);
+    cJSON_Delete(o);
+}
+
+void settings_init(const char *data_dir)
+{
+    char text[1000] = "";
+    snprintf(P.file, sizeof P.file, "%s/settings.json", data_dir);
+    FILE *f = fopen(P.file, "r");
+    if (f) {
+        text[fread(text, 1, sizeof text - 1, f)] = 0;
+        fclose(f);
+    }
+    cJSON *o = cJSON_Parse(text);
+    const cJSON *q = cJSON_GetObjectItemCaseSensitive(o, "quality");
+    for (int i = 0; i < 4; i++) if (cJSON_IsString(q) && !strcmp(q->valuestring, qualities[i].id)) strcpy(settings.quality, qualities[i].id);
+    settings.adaptive = kp_adaptive = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "adaptive"));
+    settings.watching = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(o, "watching"));
+    cJSON_Delete(o);
+}
+
+void settings_open(void)
+{
+    P.row = P.open = P.sure = P.failed = 0;
+    job_api("/v1/user", NULL, TAG_USER, 0, 0);
+    job_api("/v1/device/info", NULL, TAG_DEVICE, 0, 0);
+}
+
+static int number(const cJSON *v) { return cJSON_IsNumber(v) ? (int)v->valuedouble : cJSON_IsString(v) ? atoi(v->valuestring) : cJSON_IsTrue(v); }
+
+static void take_device(const char *json)
+{
+    cJSON *o = cJSON_Parse(json);
+    const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "device"), *s = cJSON_GetObjectItemCaseSensitive(d, "settings"), *v;
+    P.device = number(cJSON_GetObjectItemCaseSensitive(d, "id"));
+    P.failed = !P.device;
+    for (int i = 0; i < ROWS; i++)
+        if (rows[i].key && i != SERVER) P.on[i] = number(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(s, rows[i].key), "value")) != 0;
+    P.servers = P.server_now = 0;
+    cJSON_ArrayForEach(v, cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(s, "serverLocation"), "value")) {
+        const cJSON *name = cJSON_GetObjectItemCaseSensitive(v, "label");
+        if (P.servers == MOST || !cJSON_IsString(name)) continue;
+        P.server[P.servers].id = number(cJSON_GetObjectItemCaseSensitive(v, "id"));
+        snprintf(P.server[P.servers].name, sizeof P.server->name, "%s", name->valuestring);
+        if (number(cJSON_GetObjectItemCaseSensitive(v, "selected"))) P.server_now = P.servers;
+        P.servers++;
+    }
+    say("settings: 4K %d, HDR %d, HEVC %d, HTTPS %d, mixed %d, %d servers", P.on[UHD], P.on[HDR], P.on[HEVC], P.on[SSL_ON], P.on[MIXED], P.servers);
+    cJSON_Delete(o);
+}
+
+static void take_user(const char *json)
+{
+    static const char *const months[] = { "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря" };
+    cJSON *o = cJSON_Parse(json);
+    const cJSON *u = cJSON_GetObjectItemCaseSensitive(o, "user"), *s = cJSON_GetObjectItemCaseSensitive(u, "subscription"), *name = cJSON_GetObjectItemCaseSensitive(u, "username"),
+                *end = cJSON_GetObjectItemCaseSensitive(s, "end_time");
+    time_t t = cJSON_IsNumber(end) ? (time_t)end->valuedouble : 0;
+    struct tm tm;
+    if (cJSON_IsString(name)) snprintf(P.user, sizeof P.user, "%s", name->valuestring);
+    if (!number(cJSON_GetObjectItemCaseSensitive(s, "active"))) snprintf(P.until, sizeof P.until, "Подписка неактивна");
+    else if (t > 0 && localtime_r(&t, &tm)) snprintf(P.until, sizeof P.until, "Подписка до %d %s %d", tm.tm_mday, months[tm.tm_mon], tm.tm_year + 1900);
+    else snprintf(P.until, sizeof P.until, "Подписка активна");
+    cJSON_Delete(o);
+}
+
+void settings_take(Result *r)
+{
+    if (r->tag == TAG_USER) {
+        if (r->status == 200) take_user(r->body);
+    } else if (r->tag == TAG_DEVICE) {
+        if (r->status == 200) take_device(r->body);
+        else P.failed = 1;
+    } else if (r->status != 200) {
+        message("Кинопаб не сохранил настройку", 4000);
+        job_api("/v1/device/info", NULL, TAG_DEVICE, 0, 0);
+    }
+}
+
+static void tell(const char *key, int value)
+{
+    char path[60], body[80];
+    snprintf(path, sizeof path, "/v1/device/%d/settings", P.device);
+    snprintf(body, sizeof body, "{\"%s\":%d}", key, value);
+    job_api(path, body, TAG_SAVED, 0, 0);
+}
+
+/* ---- options ---- */
+
+static int options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == SERVER ? P.servers : 0; }
+
+static int option_now(void)
+{
+    if (P.row == STREAM) return settings.adaptive;
+    if (P.row == SERVER) return P.server_now;
+    for (int i = 0; i < 4; i++) if (!strcmp(settings.quality, qualities[i].id)) return i;
+    return 1;
+}
+
+static const char *option_name(int row, int k) { return row == QUALITY ? qualities[k].name : row == STREAM ? streams[k] : P.server[k].name; }
+
+static void choose(void)
+{
+    P.open = 0;
+    if (P.option == option_now()) return;
+    if (P.row == SERVER) {
+        P.server_now = P.option;
+        tell(rows[SERVER].key, P.server[P.option].id);
+        return;
+    }
+    if (P.row == QUALITY) strcpy(settings.quality, qualities[P.option].id);
+    else settings.adaptive = kp_adaptive = P.option;
+    save();
+}
+
+static void press(void)
+{
+    if (rows[P.row].key && !P.device) {
+        message(P.failed ? "Кинопаб не ответил, спрашиваю ещё раз" : "Жду ответа Кинопаба", 3000);
+        if (P.failed) settings_open();
+        return;
+    }
+    if (options(P.row)) {
+        P.open = 1;
+        P.option = option_now();
+        P.first = P.option > 6 ? P.option - 6 : 0;
+    } else if (P.row == WATCHING) {
+        settings.watching = !settings.watching;
+        save();
+    } else if (P.row == LEAVE) {
+        if (P.sure) sign_out();
+        else message("Нажми OK ещё раз, чтобы выйти", 4000);
+        P.sure = !P.sure;
+    } else if (rows[P.row].key && P.row != SERVER) {
+        P.on[P.row] = !P.on[P.row];
+        tell(rows[P.row].key, P.on[P.row]);
+    }
+}
+
+int settings_key(SDL_Keycode k)
+{
+    if (P.open) {
+        if (k == SDLK_RETURN) choose();
+        else if (k == SDLK_ESCAPE || k == SDLK_LEFT) P.open = 0;
+        else strip_move(options(P.row), &P.option, &P.first, 8, (k == SDLK_DOWN) - (k == SDLK_UP));
+        return 1;
+    }
+    if (k == SDLK_RETURN) {
+        press();
+        return 1;
+    }
+    P.sure = 0;
+    if (k == SDLK_ESCAPE || (k == SDLK_UP && !P.row)) return 0;
+    if (k == SDLK_UP) P.row--;
+    if (k == SDLK_DOWN && P.row < ROWS - 1) P.row++;
+    if (k == SDLK_RIGHT && options(P.row)) press();
+    return 1;
+}
+
+int settings_point(int x, int y)
+{
+    if (P.open && x >= SIDE_X && y >= TOP) {
+        int k = P.first + (y - TOP - 20) / OPTION_H;
+        if (y < TOP + 20 || k >= options(P.row) || k >= P.first + 8) return 0;
+        P.option = k;
+        return 1;
+    }
+    int k = (y - TOP) / ROW_H;
+    if (P.open || x < LEFT || x >= LEFT + LIST_W || y < TOP || k >= ROWS) return 0;
+    if (k != P.row) P.sure = 0;
+    P.row = k;
+    return 1;
+}
+
+void settings_update(float dt) { fade(&P.open_in, (float)P.open, 0.15f, dt); }
+
+/* ---- drawing ---- */
+
+static void draw_switch(float x, float y, int on, int lit)
+{
+    if (on) r_shape(x, y - 17, 62, 34, 17, 52, 199, 89, 255, 0, 1, 1);
+    else r_shape(x, y - 17, 62, 34, 17, lit ? 0 : 255, lit ? 0 : 255, lit ? 0 : 255, 60, 0, 1, 1);
+    r_shape(x + (on ? 31 : 3), y - 14, 28, 28, 14, 255, 255, 255, 255, 0, 1, 1);
+}
+
+void settings_draw(int focused)
+{
+    r_shape(LEFT, TOP - 12, LIST_W, ROWS * ROW_H + 24, 36, 255, 255, 255, 20, 0, 1, 1);
+    for (int i = 0; i < ROWS; i++) {
+        float y = TOP + i * ROW_H, mid = y + ROW_H / 2.0f;
+        int lit = focused && i == P.row, ink = lit ? 20 : 255;
+        if (lit) r_shape(LEFT + 12, y + 2, LIST_W - 24, ROW_H - 4, 26, 255, 255, 255, P.open ? 150 : 245, 0, 1, 1);
+        put_grey(U.semi, 30, rows[i].name, LEFT + 44, mid, 620, 0, 1, ink);
+        if (i == LEAVE) continue;
+        if (rows[i].key && !P.device) {
+            put_grey(U.medium, 28, "…", LEFT + LIST_W - 44, mid, 0, 2, 0.6f, ink);
+        } else if (i == WATCHING || (rows[i].key && i != SERVER)) {
+            draw_switch(LEFT + LIST_W - 106, mid, i == WATCHING ? settings.watching : P.on[i], lit);
+        } else {
+            int row = P.row;
+            P.row = i; /* (option_now() is about it) */
+            put_grey(U.medium, 28, i == SERVER && !P.servers ? "не указан" : option_name(i, option_now()), LEFT + LIST_W - 44, mid, 330, 2, 0.75f, ink);
+            P.row = row;
+        }
+    }
+    float a = P.open_in;
+    if (a < 1 && focused) put_lines(U.medium, 30, rows[P.row].about, SIDE_X, TOP + 30, SIDE_W, 7, 44, (1 - a) * 0.8f, 0);
+    int n = options(P.row), shown = n < 8 ? n : 8;
+    if (a > 0 && n) {
+        r_shape(SIDE_X, TOP, SIDE_W, shown * OPTION_H + 40, 36, 255, 255, 255, (Uint8)(24 * a), 0, 1, 1);
+        for (int k = P.first; k < n && k < P.first + shown; k++) {
+            float y = TOP + 20 + (k - P.first) * OPTION_H, mid = y + OPTION_H / 2.0f;
+            int ink = k == P.option ? 20 : 255;
+            if (k == P.option) r_shape(SIDE_X + 14, y + 2, SIDE_W - 28, OPTION_H - 4, 22, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
+            if (k == option_now()) put_grey(U.bold, 28, "✓", SIDE_X + 48, mid, 0, 1, a, ink);
+            put_grey(U.semi, 28, option_name(P.row, k), SIDE_X + 78, mid, SIDE_W - 120, 0, a, ink);
+        }
+    }
+    if (P.user[0]) {
+        put(U.bold, 36, P.user, SIDE_X, 890, SIDE_W, 0, 1);
+        put(U.medium, 28, P.until, SIDE_X, 938, SIDE_W, 0, 0.7f);
+    }
+}

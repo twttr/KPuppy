@@ -47,6 +47,7 @@ typedef struct {
     int from;             /* seconds */
 } Play;
 
+extern int kp_adaptive; /* streams that follow the network's speed go first */
 void kp_init(const char *data_dir);
 int kp_signed_in(void);
 void kp_sign_out(void);

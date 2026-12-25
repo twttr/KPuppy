@@ -9,7 +9,7 @@ titles = [l.rstrip("\n").split("\t") for l in open(os.path.join(root, "catalog.t
 plot = ("Экспедиция возвращается на Землю с грузом, о котором никто не решается говорить вслух. Пока власти ищут объяснение, "
         "в маленьком городке пропадают люди, а единственный свидетель уверен, что времени осталось до рассвета. "
         "Молодой журналист берётся за расследование и понимает, что искать придётся среди своих.")
-polls = 0
+polls, told = 0, []
 seen, followed = {(5, 1, 1), (5, 1, 2)}, {10}  # (title, season, episode); titles
 folders = [{"id": 1, "title": "Посмотреть вечером", "count": 12}, {"id": 2, "title": "Для всей семьи", "count": 3}, {"id": 3, "title": "Документальное", "count": 0}]
 inside = {(4, 1)}  # (title, folder)
@@ -70,6 +70,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             b = json.loads(body)
             (inside.add if self.path.endswith("/add") else inside.discard)((b["item"], b["folder"]))
             return self.answer(500 if b["folder"] == 3 else 200, {"status": 200})  # the third refuses
+        if self.path.startswith("/v1/device/"):
+            told.append(json.loads(body))
+            return self.answer(200, {"status": 200})
         form = urllib.parse.parse_qs(body)
         if form.get("grant_type") == ["device_code"]:
             return self.answer(200, {"code": "c", "user_code": "K7PX2", "verification_uri": "https://kino.watch/device", "interval": 3})
@@ -103,6 +106,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, {"status": 200})
         if p == "/v1/watching/marktime":
             return self.answer(200, {"status": 200})
+        if p == "/v1/user":
+            return self.answer(200, {"user": {"username": "kinoman", "subscription": {"active": True, "end_time": 1803859200, "days": 60}}})
+        if p == "/v1/device/info":
+            now = {}
+            for t in told:
+                now.update(t)
+            server = now.get("serverLocation", 2)
+            return self.answer(200, {"device": {"id": 77, "settings": dict(
+                {k: {"label": k, "value": now.get(k, d)} for k, d in (("support4k", 0), ("supportHdr", 0), ("supportHevc", 1), ("supportSsl", 1), ("mixedPlaylist", 0))},
+                serverLocation={"type": "list", "value": [{"id": i, "label": l, "selected": int(i == server)} for i, l in ((1, "Россия"), (2, "Нидерланды"), (3, "Германия"))]})}})
         if p == "/v1/bookmarks":
             return self.answer(200, {"items": folders})
         if p == "/v1/bookmarks/get-item-folders":
