@@ -20,4 +20,5 @@ float title_down(void);        /* 0 to 1: gone down from the title's words */
 
 /* main.c's */
 void message(const char *s, Uint32 ms);
+void rows_stale(void); /* what the account has watched or keeps has changed */
 #endif

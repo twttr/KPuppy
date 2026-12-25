@@ -41,7 +41,7 @@ static struct {
     char q[160];
     int looked_for;                   /* q's answer is here or on its way */
     Uint32 typed;
-    int changing, changed;            /* an answer to a change of the bookmarks is awaited; there was one */
+    int changing;                     /* an answer to a change of the bookmarks is awaited */
     int key_row, key_i, tv, found;    /* tv: the TV's own keyboard was asked for; found: to go on to what's found */
     float y, yv, down, downv;         /* the scroll in rows; from the keyboard to the posters */
 } P;
@@ -53,7 +53,6 @@ const char *grid_genres(const char *type)
 
 int grid_is_open(void) { return P.open; }
 int grid_is_part(void) { return P.open == SEARCH || P.open == CHANNELS; }
-int grid_changed(void) { return P.changed; }
 int grid_asked(const Result *r) { return (r->tag == TAG_PAGE || r->tag == TAG_CHANGE) && P.open && r->b == P.gen; }
 
 /* ---- what's asked for ---- */
@@ -137,7 +136,6 @@ static void open_as(int what)
 {
     grid_close();
     P.open = what;
-    P.changed = 0;
     P.list = P.pill = 0;
     P.list_in = 0;
 }
@@ -242,11 +240,12 @@ static void take_change(const Result *r)
     if (r->status != 200) {
         message(P.open == NAMING ? T("Не получилось создать папку") : T("Не получилось изменить закладки"), 4000);
     } else if (P.open == NAMING) {
-        part_again();
+        rows_stale();
+        grid_close();
     } else {
         int focus = P.focus;
         drop_items();
-        P.changed = 1;
+        rows_stale(); /* how many titles the folder has */
         P.focus = focus;
         P.y = (float)(focus / ACROSS);
         ask();

@@ -34,6 +34,7 @@ typedef struct {
     Item *items;
     Card *cards;
     int n, state, focus, first; /* state: 0 asked, 1 there, 2 empty or failed */
+    int times;               /* how often its titles were changed under it */
     float x, xv;
 } Row;
 
@@ -98,7 +99,7 @@ static struct {
     float pill_x[PARTS + 1];  /* where the menu's words lie */
     float y, yv;              /* the rows' scroll, in rows */
     Uint32 moved, key_at;     /* the focus's last move; the last key */
-    int back, back_focus;     /* the row and card to come back to once the rows are asked for anew; back 0: none, else the row + 1 */
+    int stale;                /* what the account has watched or keeps has changed: its rows are to be asked for anew */
     const Item *sure;         /* what the red key is to be pressed for once more */
     Uint32 sure_at;
     Uint32 row_at;            /* the move to a row whose posters aren't all there yet */
@@ -240,6 +241,7 @@ static void open_part(int part)
     S.menu = 0;
     S.message[0] = 0;
     S.sure = NULL;
+    S.stale = 0;
     title_close();
     grid_close();
     if (part == SEARCH_PART || part == LIVE_PART) {
@@ -270,12 +272,17 @@ static void open_part(int part)
     S.screen = LOADING;
 }
 
-void part_again(void)
+void rows_stale(void) { S.stale = 1; }
+
+/* The account's own rows; what's there stays till the answers come (row_anew). */
+static void rows_again(void)
 {
-    int row = S.row, focus = rows[row].focus;
-    open_part(S.part);
-    S.back = row + 1;
-    S.back_focus = focus;
+    S.stale = 0;
+    if (S.part == HOME_PART && !settings.watching) return;
+    for (int i = rows_n - 1; i >= 0; i--) {
+        const char *p = rows[i].path;
+        if (p && (!strncmp(p, "/v1/watching/", 13) || !strncmp(p, "/v1/history", 11) || !strncmp(p, "/v1/bookmarks", 13))) job_api(p, NULL, TAG_ROW, i, S.gen);
+    }
 }
 
 static int is_history(const Row *r) { return r->path && !strncmp(r->path, "/v1/history", 11); }
@@ -283,7 +290,7 @@ static int is_history(const Row *r) { return r->path && !strncmp(r->path, "/v1/h
 /* The red key: a folder goes, or a title from the history. Neither can be taken back, so it's pressed twice. */
 static void red(void)
 {
-    char s[220], body[60];
+    char s[220], path[60], body[40] = "";
     const Row *r = &rows[S.row];
     const Item *it = focused();
     if (!it || (r->kind == FOLDERS ? it->id == -1 : !is_history(r))) return;
@@ -296,8 +303,12 @@ static void red(void)
     }
     S.sure = NULL;
     S.message[0] = 0;
-    snprintf(body, sizeof body, r->kind == FOLDERS ? "{\"folder\":%d}" : "{\"id\":%d}", r->kind == FOLDERS ? -1 - it->id : it->id);
-    job_api(r->kind == FOLDERS ? "/v1/bookmarks/remove-folder" : "/v1/history/clear-for-item", body, TAG_CHANGED, 0, S.gen);
+    if (r->kind == FOLDERS) {
+        snprintf(path, sizeof path, "/v1/bookmarks/remove-folder");
+        snprintf(body, sizeof body, "{\"folder\":%d}", -1 - it->id);
+    } else
+        snprintf(path, sizeof path, "/v1/history/clear-for-item?id=%d", it->id);  /* in a body it's a 400 */
+    job_api(path, body, TAG_CHANGED, 0, S.gen);
 }
 
 static void ask_code(void);
@@ -331,6 +342,16 @@ static void row_whole(void)
 }
 
 /* Posters of the rows and cards near the focus are kept, the others let go. What still waits is asked for anew, the nearest first. */
+/* A card's number in the questions about it: an answer about a card that was there before says nothing of this one. */
+static int card_at(int row, int k) { return rows[row].times * 100000 + row * 1000 + k; }
+
+/* The card an answer is about, or NULL. */
+static Card *card_of(const Result *r)
+{
+    Row *w = &rows[r->a / 1000 % 100];
+    return r->b == S.gen && w->times == r->a / 100000 ? &w->cards[r->a % 1000] : NULL;
+}
+
 static void keep_posters(void)
 {
     int here = place(S.row);
@@ -339,11 +360,11 @@ static void keep_posters(void)
         int rows_off = abs(place(i) - here), near_row = rows_off <= 3;
         for (int k = 0; k < r->n; k++) {
             Card *c = &r->cards[k];
-            if (c->asked && !c->poster && job_drop(TAG_POSTER, i * 1000 + k, S.gen)) c->asked = 0;
+            if (c->asked && !c->poster && job_drop(TAG_POSTER, card_at(i, k), S.gen)) c->asked = 0;
             int near_card = near_row && k >= r->first - 3 && k < r->first + SEEN + 5;
             if (near_card && !c->asked && !c->failed && r->items[k].poster[0]) {
                 c->asked = 1;
-                job_image(r->items[k].poster, TAG_POSTER, i * 1000 + k, S.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, 2 + rows_off * 20 + abs(k - r->focus));
+                job_image(r->items[k].poster, TAG_POSTER, card_at(i, k), S.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, 2 + rows_off * 20 + abs(k - r->focus));
             } else if (!near_card && c->poster) {
                 r_tex_free(&c->poster);
                 c->asked = 0;
@@ -351,6 +372,56 @@ static void keep_posters(void)
             }
         }
     }
+}
+
+/* A row's newer titles in place of those shown: the focus stays on its title, and those that were there keep their pictures. */
+static void row_anew(Row *w, const char *json)
+{
+    int here = place(S.row), id = w->n ? w->items[w->focus].id : 0, focus = w->focus;
+    for (int k = 0; k < w->n; k++) if (w->cards[k].asked && !w->cards[k].poster) job_drop(TAG_POSTER, card_at((int)(w - rows), k), S.gen);
+    Row was = *w;
+    w->items = NULL;
+    w->n = 0;
+    fill_row(w, json);
+    w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
+    w->state = w->n ? 1 : 2;
+    w->times++;
+    for (int k = 0; k < w->n; k++) {
+        if (w->items[k].id == id && id != -1) focus = k; /* (-1: a new folder takes the place of the tile that made it) */
+        for (int i = 0; i < was.n; i++) {
+            if (was.items[i].id != w->items[k].id) continue;
+            if (was.cards[i].poster) {
+                w->cards[k] = was.cards[i];
+                was.cards[i].poster = NULL;
+            }
+            if (w->kind != TITLES) break;
+            Item old = was.items[i]; /* (it has its details) */
+            was.items[i] = w->items[k];
+            w->items[k] = old;
+            w->items[k].fresh = was.items[i].fresh;
+            break;
+        }
+    }
+    for (int i = 0; i < was.n; i++) {
+        kp_item_free(&was.items[i]);
+        r_tex_free(&was.cards[i].poster);
+    }
+    free(was.items);
+    free(was.cards);
+    w->focus = w->first = 0;
+    while (w->focus < focus && strip_move(w->n, &w->focus, &w->first, SEEN, 1)) continue;
+    w->x = (float)w->first;
+    if (rows[S.row].state != 1) { /* it was the last title of the row */
+        int i = S.row;
+        while (i < rows_n && rows[i].state != 1) i++;
+        if (i == rows_n) for (i = S.row; i > 0 && rows[i].state != 1;) i--;
+        S.row = i;
+    }
+    S.y += (float)(place(S.row) - here); /* what's looked at stays where it is */
+    S.sure = NULL;
+    if (S.pic_asked < 0) S.pic_asked = 0; /* its answer is about a card that was */
+    say("row %d: anew, %d", (int)(w - rows), w->n);
+    keep_posters();
 }
 
 static void move(int dx, int dy)
@@ -444,7 +515,7 @@ static void want_picture(Uint32 now)
         }
     } else S.pic_stood_in = 0;
     if (it->id < 0) return;
-    int at = S.row * 1000 + rows[S.row].focus;
+    int at = card_at(S.row, rows[S.row].focus);
     if (!it->detailed && (!it->wide[0] || !it->plot)) {
         if (S.screen == TITLE) return; /* the page asks by itself */
         if (S.pic_asked == -it->id) return;
@@ -493,6 +564,7 @@ static void take(Result *r)
     }
     if (r->tag >= TAG_GRID) {
         grid_take(r);
+        if (S.screen == GRID && !grid_is_open()) S.screen = HOME; /* the new folder is there */
         return;
     }
     if (r->tag >= TAG_PLAYER) {
@@ -503,6 +575,10 @@ static void take(Result *r)
     case TAG_ROW: {
         if (r->b != S.gen) return;
         Row *w = &rows[r->a];
+        if (w->state) {
+            if (r->status == 200) row_anew(w, r->body);
+            break;
+        }
         if (r->status == 200) fill_row(w, r->body);
         w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
         w->state = w->n ? 1 : 2;
@@ -515,13 +591,6 @@ static void take(Result *r)
         }
         if (S.screen == LOADING && known >= (rows_n < 3 ? rows_n : 3) && any) {
             for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
-            if (S.back && S.back <= rows_n && rows[S.back - 1].state == 1) {
-                Row *b = &rows[S.row = S.back - 1];
-                while (b->focus < S.back_focus && strip_move(b->n, &b->focus, &b->first, SEEN, 1)) continue;
-                b->x = (float)b->first;
-                S.y = (float)place(S.row);
-            }
-            S.back = 0;
             if (rows[S.row].state == 1) {
                 S.screen = HOME;
                 S.moved = SDL_GetTicks() - 1000;
@@ -533,8 +602,8 @@ static void take(Result *r)
         break;
     }
     case TAG_POSTER: {
-        if (r->b != S.gen) return;
-        Card *c = &rows[r->a / 1000].cards[r->a % 1000];
+        Card *c = card_of(r);
+        if (!c) return;
         if (r->rgba && !c->poster && c->asked) c->poster = r_tex(r->rgba, r->w, r->h);
         else if (!r->rgba) c->failed = 1;
         keep_posters(); /* (it may have come for a card the focus has left) */
@@ -542,8 +611,8 @@ static void take(Result *r)
         break;
     }
     case TAG_DETAILS: {
-        if (r->b != S.gen) return;
-        Item *it = &rows[r->a / 1000].items[r->a % 1000];
+        if (!card_of(r)) return;
+        Item *it = &rows[r->a / 1000 % 100].items[r->a % 1000];
         if (!kp_details(r->body, it)) it->detailed = 1; /* what there is will do */
         break;
     }
@@ -564,8 +633,8 @@ static void take(Result *r)
     }
     case TAG_CHANGED:
         if (r->b != S.gen) return;
-        if (r->status == 200 && S.screen == HOME) part_again();
-        else if (r->status != 200) message(T("Не получилось удалить"), 4000);
+        if (r->status == 200) S.stale = 1;
+        else message(T("Не получилось удалить"), 4000);
         break;
     case TAG_CODE:
         S.code_shown = r->status == 200;
@@ -998,8 +1067,6 @@ static int key(SDL_Keycode sym, int scancode)
             S.menu = 1;
         } else if (grid_is_part()) {
             open_part(HOME_PART);
-        } else if (grid_changed()) {
-            part_again(); /* how many titles the folder has */
         } else {
             grid_close();
             S.screen = HOME;
@@ -1201,6 +1268,7 @@ int main(void)
             if (S.code_shown) job_call(kp_poll_code, NULL, TAG_POLL, 0);
             else ask_code();
         }
+        if (S.stale && S.screen == HOME) rows_again();
         want_picture(now);
         if (S.screen == GRID && grid_tick(now)) S.dirty = 1;
         VideoInfo v = video_info();

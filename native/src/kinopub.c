@@ -181,6 +181,7 @@ Reply kp_call(const char *path, const char *post)
     }
     int n = (int)strcspn(path, "?");
     say("api %.*s: %d, %zu bytes", n, path, a.status, a.len);
+    if (a.status >= 400 && a.body) say("api says: %.120s", a.body);
     return a;
 }
 

@@ -221,8 +221,9 @@ static void take_page(Page *p, const Result *r)
 void title_take(Result *r)
 {
     Page *p = page_of(r->b);
-    if (!p) return;
     int failed = r->status != 200;
+    if (!failed && (r->tag == TAG_SEEN || r->tag == TAG_FOLLOW || r->tag == TAG_FOLDER)) rows_stale();
+    if (!p) return;
     switch (r->tag) {
     case TAG_THUMB: case TAG_LIKE_POSTER: {
         int n = r->tag == TAG_THUMB ? p->t.n : p->likes.n;
