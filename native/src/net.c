@@ -300,12 +300,54 @@ static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h
     return rgba;
 }
 
+/* JPEG, by the TV's own libjpeg-turbo: several times faster than stb_image, and it reads a picture at 1/2, 1/4 or 1/8 size
+   at once. KinoPub has wide ones of 3840 x 2160 and 5 MB. NULL: stb_image does it. */
+static unsigned char *jpeg(const unsigned char *file, size_t len, int *w, int *h, int fit_w, int fit_h)
+{
+    typedef void *(*Init)(void);
+    typedef int (*Header)(void *, unsigned char *, unsigned long, int *, int *, int *);
+    typedef int (*Read)(void *, unsigned char *, unsigned long, unsigned char *, int, int, int, int, int);
+    typedef int (*Destroy)(void *);
+    void *lib = dlopen("libturbojpeg.so.0", RTLD_NOW);
+    Init init = NULL;
+    Header header = NULL;
+    Read read_it = NULL;
+    Destroy destroy = NULL;
+    if (lib) {
+        *(void **)&init = dlsym(lib, "tjInitDecompress");
+        *(void **)&header = dlsym(lib, "tjDecompressHeader2");
+        *(void **)&read_it = dlsym(lib, "tjDecompress2");
+        *(void **)&destroy = dlsym(lib, "tjDestroy");
+    }
+    void *tj = init && header && read_it && destroy ? init() : NULL;
+    static SDL_atomic_t told;
+    if (!SDL_AtomicSet(&told, 1)) say("pictures: JPEG by %s", tj ? "the TV's library" : "stb_image");
+    if (!tj) return NULL;
+    int fw, fh, sub, d = 8;
+    unsigned char *in = (unsigned char *)file, *rgba = NULL;
+    if (!header(tj, in, len, &fw, &fh, &sub) && fw > 0 && fh > 0 && (long)fw * fh <= MAX_PIXELS) {
+        while (d > 1 && ((fw + d - 1) / d < fit_w || (fh + d - 1) / d < fit_h)) d /= 2;
+        *w = (fw + d - 1) / d;
+        *h = (fh + d - 1) / d;
+        rgba = malloc((size_t)*w * *h * 4);
+        if (rgba && read_it(tj, in, len, rgba, *w, *w * 4, *h, 7 /* RGBA */, 0)) {
+            free(rgba);
+            rgba = NULL;
+        }
+    }
+    destroy(tj);
+    return rgba;
+}
+
 static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
 {
+    Uint32 began = SDL_GetTicks();
     int n;
     const unsigned char *file = (const unsigned char *)a->body;
     if (a->len > 12 && !memcmp(file + 8, "WEBP", 4)) {
         r->rgba = webp(file, a->len, &r->w, &r->h);
+    } else if (a->len > 2 && file[0] == 0xff && file[1] == 0xd8 && (r->rgba = jpeg(file, a->len, &r->w, &r->h, fit_w, fit_h))) {
+        /* done */
     } else if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) {
         say("picture: %zu bytes, %d x %d, begins %.4s: %s", a->len, r->w, r->h, a->len > 12 ? a->body + 8 : "", stbi_failure_reason() ? stbi_failure_reason() : "too large");
         return;
@@ -313,6 +355,7 @@ static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
         r->rgba = stbi_load_from_memory(file, (int)a->len, &r->w, &r->h, &n, 4);
     }
     if (!r->rgba) return;
+    if (SDL_GetTicks() - began > 300) say("picture: %zu KB took %u ms to read", a->len / 1024, SDL_GetTicks() - began);
     float s = fmaxf((float)fit_w / r->w, (float)fit_h / r->h);
     if (s >= 1) return;
     int nw = (int)ceilf(r->w * s), nh = (int)ceilf(r->h * s);

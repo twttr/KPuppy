@@ -84,7 +84,7 @@ static struct {
     Uint32 moved, key_at;     /* the focus's last move; the last key */
     Uint32 row_at;            /* the move to a row whose posters aren't all there yet */
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
-    int pic_soft, pic_old_soft, pic_id, pic_asked;
+    int pic_soft, pic_old_soft, pic_id, pic_asked, pic_stood_in;
     float pic_in;
     int hero_id;              /* the title whose words are shown */
     float hero_in;
@@ -241,11 +241,25 @@ static void no_picture(int id)
     S.dirty = 1;
 }
 
+/* The next picture is late: the one of the title before goes out rather than pass for it. */
+static int picture_late(Uint32 now)
+{
+    const Item *it = S.screen == HOME || S.screen == TITLE ? about() : NULL;
+    return it && it->id != S.pic_id && now - S.moved > 600;
+}
+
 /* Once the focus rests, its picture: the wide frame, else the poster, blurred. */
 static void want_picture(Uint32 now)
 {
     const Item *it = about();
     if (!it || (S.screen != HOME && S.screen != TITLE) || now - S.moved < 280) return;
+    if (picture_late(now)) {
+        if (S.pic && S.pic_in > 0) S.dirty = 1;
+        if (S.pic_asked == it->id && it->wide[0] && it->poster[0] && S.pic_stood_in != it->id) { /* the poster, blurred, till the wide one is here */
+            S.pic_stood_in = it->id;
+            job_image(it->poster, TAG_PICTURE, it->id, 1, 480, 270, 1);
+        }
+    }
     int at = S.row * 1000 + rows[S.row].focus;
     if (!it->detailed && (!it->wide[0] || !it->plot)) {
         if (S.screen == TITLE) return; /* the page asks by itself */
@@ -341,15 +355,17 @@ static void take(Result *r)
     case TAG_PICTURE: {
         const Item *it = about();
         if (!it || it->id != r->a) {
-            if (S.pic_asked == r->a) S.pic_asked = 0; /* to be asked for again when the focus is back */
+            if (S.pic_asked == r->a) S.pic_asked = S.pic_stood_in = 0; /* to be asked for again when the focus is back */
             return;
         }
+        if (r->b && S.pic_id == r->a && S.pic) return; /* the wide one was faster */
         if (!r->rgba) {
             if (!r->b) ((Item *)it)->wide[0] = 0, S.pic_asked = 0; /* the poster will do */
             else no_picture(r->a);
             return;
         }
         r_tex_free(&S.pic_old);
+        if (S.pic_in < 0.5f) r_tex_free(&S.pic); /* it was going out */
         S.pic_old = S.pic;
         S.pic_old_soft = S.pic_soft;
         S.pic = r_tex(r->rgba, r->w, r->h);
@@ -552,7 +568,9 @@ static void update(float dt, const VideoInfo *v)
     }
     if (S.screen == TITLE) title_update(dt);
     if (S.screen == SETTINGS) settings_update(dt);
-    if (S.pic) fade(&S.pic_in, 1, 0.45f, dt);
+    int late = picture_late(now);
+    if (late) r_tex_free(&S.pic_old);
+    if (S.pic) fade(&S.pic_in, late ? 0 : 1, late ? 0.3f : 0.45f, dt);
     if (S.pic_in >= 1) r_tex_free(&S.pic_old);
     /* the words leave at once, and the next come when the focus rests */
     if (it && it->id != S.hero_id) {
