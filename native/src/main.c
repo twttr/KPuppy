@@ -231,6 +231,16 @@ static void move(int dx, int dy)
     row_whole();
 }
 
+/* A title without a picture: better none than the one before it. */
+static void no_picture(int id)
+{
+    r_tex_free(&S.pic);
+    r_tex_free(&S.pic_old);
+    S.pic_soft = S.pic_old_soft = 0;
+    S.pic_id = id;
+    S.dirty = 1;
+}
+
 /* Once the focus rests, its picture: the wide frame, else the poster, blurred. */
 static void want_picture(Uint32 now)
 {
@@ -248,6 +258,7 @@ static void want_picture(Uint32 now)
         const char *url = it->wide[0] ? it->wide : it->big[0] ? it->big : it->poster;
         S.pic_asked = it->id;
         if (*url) job_image(url, TAG_PICTURE, it->id, !it->wide[0], it->wide[0] ? 1280 : 480, it->wide[0] ? 720 : 270, 1);
+        else no_picture(it->id);
     }
 }
 
@@ -335,6 +346,7 @@ static void take(Result *r)
         }
         if (!r->rgba) {
             if (!r->b) ((Item *)it)->wide[0] = 0, S.pic_asked = 0; /* the poster will do */
+            else no_picture(r->a);
             return;
         }
         r_tex_free(&S.pic_old);
