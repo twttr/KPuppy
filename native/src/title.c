@@ -297,6 +297,12 @@ void title_take(Result *r)
         }
         drop_likes(p);
         p->like = kp_items(r->body, &p->likes.n);
+        for (int k = 0; k < p->likes.n; k++) { /* a person's titles have this one among them */
+            if (p->like[k].id != p->t.it.id) continue;
+            kp_item_free(&p->like[k]);
+            memmove(&p->like[k], &p->like[k + 1], (size_t)(--p->likes.n - k) * sizeof *p->like);
+            break;
+        }
         strcpy(p->who, r->a ? p->person[r->a % 100].name : "");
         if (p->like_asked) p->zone = p->likes.n ? LIKE : BUTTONS;
         if (p->like_asked && !p->likes.n) message(T("Ничего не нашлось"), 4000);
