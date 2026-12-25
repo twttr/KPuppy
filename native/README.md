@@ -1,45 +1,51 @@
-# KPuppy, нативный прототип
+# KPuppy, the native prototype
 
-Проверка идеи: главный экран KPuppy, нарисованный видеочипом телевизора, как в [Home+](https://github.com/pbalazaar/home-plus),
-и фильм, который запускается с него. Ставится рядом с обычным KPuppy (`com.kpuppy.prototype`) и ничего в нём не трогает.
+A test of an idea: KPuppy's home screen drawn by the TV's GPU, in the style of
+[Home+](https://github.com/pbalazaar/home-plus), and a film that starts from it. It installs beside the regular KPuppy
+as `com.kpuppy.prototype` and changes nothing in it.
 
-Умеет: вход по коду, ряды с постерами, кадр и описание выбранного названия, запуск фильма или первой несмотренной серии
-с места остановки, паузу, перемотку, отметку просмотренного. Не умеет: поиск, страницу фильма, выбор серии, дорожки,
-субтитры, выбор качества (берёт 1080p). Видео рассчитано на webOS 3 и 4; на webOS 5 и новее работает только интерфейс.
+It has sign-in by code, rows of posters, the picture and plot of the title in focus, playing a film or the first unwatched
+episode from where it was left, pause, seeking, and saving the position. It has no search, title page, episode list, audio
+tracks, subtitles or choice of quality (it takes 1080p). Video is written for webOS 3 and 4; on webOS 5 and later only the
+interface works.
 
-## Пульт
+## Remote
 
-| Кнопка | Главная | Фильм |
+| Button | Home | Film |
 |---|---|---|
-| Стрелки | выбор | влево и вправо: перемотка по 15 секунд |
-| OK | запустить | пауза |
-| Назад | выйти | вернуться к главной |
-| Жёлтая или 0 | журнал и скорость отрисовки | то же |
+| Arrows | move | left and right seek by 15 seconds |
+| OK | play | pause |
+| Back | quit | back to the home screen |
+| Yellow or 0 | log and drawing speed | the same |
 
-Тот же журнал лежит в `/tmp/kpuppy.log` (внутри песочницы приложения).
+The same log is in `/tmp/kpuppy.log`, inside the app's sandbox.
 
-## Сборка
+## Building
 
-    make test                                                     # разбор ответов Кинопаба
-    make preview && python3 test/fake_kinopub.py <папка> &        # экран на компьютере (Linux)
+    make test                                                     # reading KinoPub's answers
+    make preview && python3 test/fake_kinopub.py <folder> &       # the screen on a computer (Linux)
     KPUPPY_API=http://127.0.0.1:8099 KPUPPY_DATA=/tmp/kp build/host/kpuppy
-    KPUPPY_CLIENT_SECRET=... make ipk WEBOS_SDK=...               # пакет для телевизора
+    KPUPPY_CLIENT_SECRET=... make ipk WEBOS_SDK=...               # the package for the TV
 
-`WEBOS_SDK` это тулчейн [openlgtv/buildroot-nc4](https://github.com/openlgtv/buildroot-nc4/releases), после распаковки нужен его
-`relocate-sdk.sh`. Готовый пакет собирает `.github/workflows/native.yml`: он лежит в артефактах запуска.
+`WEBOS_SDK` is the [openlgtv/buildroot-nc4](https://github.com/openlgtv/buildroot-nc4/releases) toolchain; run its
+`relocate-sdk.sh` once after unpacking. `.github/workflows/native.yml` builds the package too: it's in the run's artifacts.
 
-## Видео
+## Video
 
-До webOS 5 картинка лежит на единственном видеослое под окном приложения, поэтому окно над фильмом прозрачное.
-Поток ведёт медиасервер телевизора (`luna://com.webos.media`), а слой включает `libAcbAPI.so.1`. Порядок важен:
-поток, загрузка, соединение, описание картинки, окно. Между шагами паузы 200–300 мс: слишком ранний шаг теряется,
-и у фильма есть звук, но нет картинки. Слой надо отдать при выходе и при падении, иначе его не получит следующий запуск.
+Before webOS 5 the picture is on a single video plane under the app's window, so the window over a film is transparent.
+The TV's media server (`luna://com.webos.media`) runs the stream, and `libAcbAPI.so.1` turns the plane on. The order
+matters: stream, load, connect, describe the picture, window. There are pauses of 200 to 300 ms in between: a step that
+comes too early is lost, and the film has sound but no picture. The plane has to be given back on exit and after a crash,
+or the next run doesn't get it.
 
-На настоящем телевизоре это пока не проверено.
+This hasn't been tried on a real TV yet.
 
-## Чужая работа
+## Other people's work
 
-- `homeplus/` это отрисовка из Home+, © Paolo Miraka, MIT (`homeplus/LICENSE`). Изменено в `render.c`: окно с альфа-каналом и прозрачный кадр.
-- Порядок вызовов видеослоя сверен по форку [darkpal/KPuppy](https://github.com/darkpal/KPuppy) (MIT), по замерам
-  [nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) и примерам [webosbrew](https://github.com/webosbrew/samples). Код оттуда не взят.
-- `third_party/`: SDL2 (заголовки), cJSON, stb, OpenSSL; шрифт Inter. Лицензии рядом и в пакете.
+- `homeplus/` is Home+'s renderer, © Paolo Miraka, MIT (`homeplus/LICENSE`). Changed in `render.c`: a window with alpha,
+  and a transparent frame.
+- The order of the video plane's calls was checked against the fork [darkpal/KPuppy](https://github.com/darkpal/KPuppy)
+  (MIT), the measurements of [nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) and the
+  [webosbrew samples](https://github.com/webosbrew/samples). No code was taken from them.
+- `third_party/` has SDL2 (headers), cJSON, stb and OpenSSL's licence; the font is Inter. The licences are beside them and
+  in the package.

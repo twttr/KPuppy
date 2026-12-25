@@ -1,5 +1,5 @@
 /* See video.h. The order of libAcbAPI's calls and the pauses between them follow what others have measured on webOS 3
- * and 4 (native/README.md, "Видео"): one that comes too soon is lost, and the film has sound and no picture. */
+ * and 4 (native/README.md, "Video"): one that comes too soon is lost, and the film has sound and no picture. */
 #include "video.h"
 #include "cJSON.h"
 #include "log.h"
