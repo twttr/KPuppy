@@ -15,7 +15,7 @@
 enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK };
 enum { VOICE, SUBS, QUALITY, NEXT, PILLS };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 440 };
-enum { TRY_FOR = 20000 }; /* ms: no other address is tried after that */
+enum { TRY_FOR = 20000, CHANNEL_FOR = 60000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
 enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
 static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
 
@@ -30,7 +30,7 @@ static struct {
     Choice c;
     int voice, subs, address; /* subs -1: off */
     int seek_to, mark_at, length;
-    Uint32 seek_at, key_at, next_at, tried_at; /* tried_at: when the first address was */
+    Uint32 seek_at, key_at, next_at, tried_at, again_at; /* tried_at: when the first address was; again_at: when a channel is */
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
     float bar;
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
@@ -147,7 +147,7 @@ static void play_address(int i)
     int by_address = kp_voice_address(P.p.from_where[i].url, P.voice, url, sizeof url);
     P.address = i;
     say("play: %s %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, P.p.from_where[i].codec, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
-    video_play(url, P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
+    video_play(url, P.live ? VIDEO_LIVE : P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
 }
 
 static int now_at(const VideoInfo *v) { return P.seek_to >= 0 ? P.seek_to : v->shown && v->position > 0 ? v->position : P.p.from * 1000; }
@@ -184,7 +184,7 @@ static void start(void)
     if (!P.on) player_screen(1, 0);
     P.on = 1;
     P.seek_to = P.list = -1;
-    P.seek_at = P.next_at = 0;
+    P.seek_at = P.next_at = P.again_at = 0;
     P.zone = P.pill = P.length = 0;
     P.list_in = 0;
     P.mark_at = P.p.from;
@@ -483,6 +483,10 @@ void player_tick(Uint32 now, const VideoInfo *v)
         if (!P.looked) job_call(stream_look, P.p.from_where[P.address].url, TAG_LOOK, P.look_serial);
         P.looked = 1;
         if (P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR) play_address(P.address + 1);
+        if (P.live && now - P.tried_at < CHANNEL_FOR) {
+            if (!P.again_at) P.again_at = now + 2000;
+            else if ((Sint32)(now - P.again_at) >= 0) P.again_at = 0, play_address(0);
+        }
     } else if (v->state == VIDEO_ENDED) {
         if (!P.p.next_video) {
             player_leave();
@@ -596,7 +600,9 @@ void player_draw(const VideoInfo *v)
         put(U.medium, 28, "OK включит её сразу, Назад закроет плеер.", W / 2.0f, 590, 0, 1, 0.6f);
         return;
     }
-    if (v->state == VIDEO_FAILED && !P.asked) {
+    if (P.live && !v->shown && SDL_GetTicks() - P.tried_at < CHANNEL_FOR) {
+        if (SDL_GetTicks() - P.tried_at > 6000) put(U.medium, 30, "Канал запускается, это может занять до минуты", W / 2.0f, 640, 0, 1, 0.7f);
+    } else if (v->state == VIDEO_FAILED && !P.asked) {
         put(U.bold, 48, "Видео не запустилось", W / 2.0f, 440, 0, 1, 1);
         /* the TV says the same of a file that isn't there and of one it can't play */
         if (P.look_status == 403 || P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, "У Кинопаба сейчас нет этого файла (%d)", P.look_status);

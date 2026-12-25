@@ -87,7 +87,7 @@ static struct {
     char *url, media[128];
     char app[128];
     unsigned long subscription;
-    int typed, tries, heard, from, land, voice, want_paused, step, retried, on_plane, silence_from;
+    int live, begun, typed, tries, heard, from, land, voice, want_paused, step, retried, on_plane, silence_from;
     int plane_state;
     Uint32 due, asked, loaded, sought;
     cJSON *picture;
@@ -385,11 +385,23 @@ static void plane_step(void)
 
 static void ask(void);
 
+/* A channel is asked for in these ways in turn, as the media server may take one, begin to load it and never say more. */
+static const struct { int typed, seekable, buffer; } ways[] = { { 1, 1, 1 }, { 1, 0, 1 }, { 0, 0, 1 }, { 1, 0, 0 } };
+enum { WAYS = sizeof ways / sizeof *ways };
+
+/* The stream is there: the plane may be given its picture. */
+static void begin(void)
+{
+    if (V.begun) return;
+    V.begun = V.heard = V.step = 1;
+    V.loaded = V.due = SDL_GetTicks();
+}
+
 /* Not everyone's webOS 4 takes the kind of transport named, nor left out: the other way, once. */
 static void refused(const char *why)
 {
     say("video: %s (transport %s)", why, V.typed ? "named" : "left out");
-    if (V.tries < 2) {
+    if (V.tries < (V.live ? (int)WAYS : 2)) {
         command("unload", "");
         V.media[0] = 0;
         V.typed = !V.typed;
@@ -412,6 +424,10 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         if (!strcmp(k, "currentTime")) {
             int ms = (int)deep_num(v, "currentTime", 0);
             if (ms > 0) V.heard = 1;
+            if (ms > 0 && V.live && !V.begun) {
+                say("video: it runs, though nothing said it was loaded, %.1f s", (SDL_GetTicks() - V.asked) / 1000.0);
+                begin();
+            }
             if (V.land && ms > 0 && info.state == VIDEO_PLAYING && V.on_plane && SDL_GetTicks() - V.sought > 700) {
                 say("video: at %.1f s %.1f s after a seek to %.1f", ms / 1000.0, (SDL_GetTicks() - V.sought) / 1000.0, V.land / 1000.0);
                 V.land = 0; /* (up to 10 s early: at the beginning of a piece of the stream, and asking again changes nothing) */
@@ -424,10 +440,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         }
         if (!strcmp(k, "bufferRange")) continue;
         if (!strcmp(k, "loadCompleted")) {
-            V.heard = 1;
-            V.loaded = SDL_GetTicks();
-            V.step = 1;
-            V.due = V.loaded;
+            begin();
             if (V.from > 0) {
                 seek_to(V.from);
                 V.from = 0;
@@ -464,7 +477,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         } else if (!strcmp(k, "error") || (!strcmp(k, "errorCode") && v->valuedouble)) {
             const cJSON *t = deep(o, "errorText"), *c = deep(o, "errorCode");
             snprintf(why, sizeof why, "%.0f %.120s", cJSON_IsNumber(c) ? c->valuedouble : 0, cJSON_IsString(t) ? t->valuestring : "ошибка плеера");
-        } else {
+        } else if (!V.live) {
             continue;
         }
         say("video: %s, %.1f s", k, (SDL_GetTicks() - V.asked) / 1000.0);
@@ -473,7 +486,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
     if (why[0]) {
         if (V.on_plane) fail(why);
         else {
-            if (strstr(why, "Not Found")) V.tries = 2; /* the address is bad, whatever the transport */
+            if (strstr(why, "Not Found")) V.tries = WAYS; /* the address is bad, whatever the transport */
             refused(why);
         }
     }
@@ -523,23 +536,25 @@ static void ask(void)
 {
     unsubscribe();
     V.number++;
+    if (V.live) V.typed = ways[V.tries % WAYS].typed;
+    int seekable = !V.live || ways[V.tries % WAYS].seekable, buffer = !V.live || ways[V.tries % WAYS].buffer;
     V.tries++;
-    V.heard = 0;
+    V.heard = V.begun = 0;
     V.asked = SDL_GetTicks();
     cJSON *o = cJSON_CreateObject(), *p = cJSON_AddObjectToObject(o, "payload"), *option = cJSON_AddObjectToObject(p, "option");
     cJSON_AddStringToObject(o, "uri", V.url);
     cJSON_AddStringToObject(o, "type", "media");
-    cJSON_AddBoolToObject(option, "useSeekableRanges", 1);
+    if (seekable) cJSON_AddBoolToObject(option, "useSeekableRanges", 1);
     cJSON_AddStringToObject(option, "appId", V.app);
     cJSON_AddStringToObject(option, "windowId", "window_id_dummy"); /* with none, the stream is named and never fetched */
     cJSON *head = cJSON_AddObjectToObject(cJSON_AddObjectToObject(option, "transmission"), "httpHeader");
     cJSON_AddStringToObject(head, "referer", "");
     cJSON_AddStringToObject(head, "cookies", "");
     cJSON_AddStringToObject(head, "userAgent", "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 WebAppManager");
-    cJSON_AddBoolToObject(cJSON_AddObjectToObject(option, "bufferControl"), "userBufferCtrl", 0);
+    if (buffer) cJSON_AddBoolToObject(cJSON_AddObjectToObject(option, "bufferControl"), "userBufferCtrl", 0);
     if (V.typed) cJSON_AddStringToObject(p, "mediaTransportType", strstr(V.url, ".m3u8") ? "HLS" : "URI");
     char *text = cJSON_PrintUnformatted(o);
-    say("video: asked for %s, transport %s", strstr(V.url, ".m3u8") ? "HLS" : "a file", V.typed ? "named" : "left out");
+    say("video: asked for %s, transport %s%s%s", strstr(V.url, ".m3u8") ? "HLS" : "a file", V.typed ? "named" : "left out", seekable ? "" : ", no seekable ranges", buffer ? "" : ", no buffer control");
     call("load", text, 0, on_load);
     free(text);
     cJSON_Delete(o);
@@ -566,7 +581,8 @@ static void start(Order *o)
     stop();
     V.url = o->url;
     o->url = NULL;
-    V.from = o->ms;
+    V.live = o->ms == VIDEO_LIVE;
+    V.from = V.live ? 0 : o->ms;
     V.voice = o->voice;
     V.land = 0;
     V.typed = V.tries = V.want_paused = V.retried = 0;
@@ -618,7 +634,7 @@ static void *run(void *arg)
         if (B.ctx) while (B.Iteration(B.ctx, 0)) { }
         if (state != VIDEO_OFF && state != VIDEO_FAILED) {
             plane_step();
-            if (V.url && !V.heard && SDL_GetTicks() - V.asked > 10000) refused("Медиасервер молчит");
+            if (V.url && !(V.live ? V.begun : V.heard) && SDL_GetTicks() - V.asked > 10000) refused("Медиасервер молчит");
         }
         usleep(state == VIDEO_OFF ? 50000 : 10000);
     }
