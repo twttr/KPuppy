@@ -40,7 +40,7 @@ static struct {
     char q[160];
     int looked_for;                   /* q's answer is here or on its way */
     Uint32 typed;
-    int key_row, key_i;
+    int key_row, key_i, tv, found;    /* tv: the TV's own keyboard was asked for; found: to go on to what's found */
     float y, yv, down, downv;         /* the scroll in rows; from the keyboard to the posters */
 } P;
 
@@ -180,6 +180,8 @@ void grid_search(void)
 
 void grid_close(void)
 {
+    if (P.tv) SDL_StopTextInput();
+    P.tv = 0;
     drop_items();
     P.open = 0;
 }
@@ -203,7 +205,9 @@ static void take_page(Result *r)
     }
     free(items);
     P.page = r->a;
-    P.more = n >= PER_PAGE && P.open != CHANNELS;
+    if (P.found && P.n) P.area = CARDS;
+    P.found = 0;
+    P.more = kp_more(r->body);
     if (P.failed) P.page--, P.more = P.n > 0;
     keep_posters();
 }
@@ -274,15 +278,15 @@ static void choose(void)
 /* ---- the keyboard: both alphabets in three rows, so no switching, and a row of digits ---- */
 
 enum { KEY_ROWS = 4 };
-static int keys_in(int row) { return row < 3 ? 20 : 13; }
+static int keys_in(int row) { return row < 3 ? 20 : 14; }
 
 /* Its place, and what it types; NULL: it isn't a letter. */
 static const char *key_at(int row, int i, float *x, float *w)
 {
     static const char *const cyrillic[] = { "А", "Б", "В", "Г", "Д", "Е", "Ё", "Ж", "З", "И", "Й", "К", "Л", "М", "Н", "О", "П", "Р", "С", "Т", "У", "Ф", "Х",
                                             "Ц", "Ч", "Ш", "Щ", "Ъ", "Ы", "Ь", "Э", "Ю", "Я" };
-    static const char *const others[] = { "Пробел", "Стереть", "Очистить" };
-    static const int from[] = { 11, 14, 17, 20 };
+    static const char *const others[] = { "Пробел", "Стереть", "Очистить", "Клавиатура ТВ" };
+    static const int from[] = { 11, 13, 15, 17, 20 };
     static char one[2];
     int col = i, span = 1;
     const char *s = one;
@@ -295,20 +299,38 @@ static const char *key_at(int row, int i, float *x, float *w)
     return s;
 }
 
+/* The TV's own keyboard is shown by SDL's text input, and answers with SDL_TEXTINPUT. */
+static void tv_keyboard(int on)
+{
+    if (P.tv == on) return;
+    P.tv = on;
+    say("the TV's keyboard: %s", on ? "asked for" : "let go");
+    if (on) SDL_StartTextInput();
+    else SDL_StopTextInput();
+}
+
+int grid_typing(void) { return P.tv; }
+
+void grid_type(const char *s)
+{
+    size_t n = strlen(P.q);
+    if (!s) {
+        while (n && (P.q[--n] & 0xc0) == 0x80) continue;
+        P.q[n] = 0;
+    } else if (n + strlen(s) < 90) strcat(P.q, s);
+    P.typed = SDL_GetTicks() | 1;
+}
+
 static void type_key(void)
 {
     float x, w;
     const char *s = key_at(P.key_row, P.key_i, &x, &w);
-    size_t n = strlen(P.q);
-    if (P.key_row == 3 && P.key_i >= 10) {
-        if (P.key_i == 10) s = " ";
-        if (P.key_i == 11) while (n && (P.q[--n] & 0xc0) == 0x80) continue;
-        if (P.key_i == 11) P.q[n] = 0;
-        if (P.key_i == 12) P.q[0] = 0;
-        if (P.key_i > 10) s = "";
+    if (P.key_row == 3 && P.key_i == 13) {
+        tv_keyboard(1);
+        return;
     }
-    if (n + strlen(s) < 90) strcat(P.q, s);
-    P.typed = SDL_GetTicks() | 1;
+    if (P.key_row == 3 && P.key_i == 12) P.q[0] = 0;
+    grid_type(P.key_row < 3 || P.key_i < 10 ? s : P.key_i == 10 ? " " : P.key_i == 11 ? NULL : "");
 }
 
 static void key_row(int to)
@@ -356,6 +378,13 @@ static int card_key(SDL_Keycode k)
 
 int grid_key(SDL_Keycode k)
 {
+    if (P.tv) { /* a key that reaches the app while it's up closes it; OK goes on to what was found */
+        tv_keyboard(0);
+        P.found = k == SDLK_RETURN;
+        if (P.found && !P.typed) to_cards();
+        return 1;
+    }
+    P.found = 0;
     if (P.list) {
         if (k == SDLK_RETURN) choose();
         else if (k == SDLK_ESCAPE || k == SDLK_LEFT) P.list = 0;
@@ -365,6 +394,8 @@ int grid_key(SDL_Keycode k)
     if (k == SDLK_ESCAPE) {
         if (P.open != SEARCH || P.area == KEYS) return 0;
         P.area = KEYS;
+        P.focus = 0;
+        keep_posters();
         return 1;
     }
     if (P.area == CARDS) {
@@ -553,9 +584,11 @@ void grid_draw(int focused)
             draw_picture(c->poster, c->failed || !P.items[i].poster[0] ? P.items[i].title : NULL, LEFT + (float)(i % ACROSS) * PITCH, y, CARD_W, CARD_H, 0.12f, c->s, c->in, a);
         }
     }
+    part("posters");
     if (P.open == CATALOGUE) draw_bar(focused);
     else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, 1500, 0, 1);
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
+    part("over the posters");
     float middle = (CARDS_Y + lower + H) / 2;
     if (P.n) {
         if (P.area != KEYS) draw_info(INFO_Y + lower);

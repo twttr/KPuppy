@@ -792,14 +792,39 @@ static void cover(const Tex *t, float x, float y, float w, float h, Uint8 shade,
     image_uv(t, x, y, w, h, x0 / t->w, y0 / t->h, (x0 + sw) / t->w, (y0 + sh) / t->h, shade, shade, shade, a, radius);
 }
 
+/* KPuppy: an opaque picture replaces what's under it, so a tiled GPU needn't draw that. Pictures are JPEGs.
+ * shortcut: a poster with an alpha of its own would let the film through, until Tex knows whether it has one. */
+static void solid(const Tex *t, float x, float y, float w, float h, Uint8 shade)
+{
+    gl.Disable(GL_BLEND);
+    cover(t, x, y, w, h, shade, 255, 0);
+    gl.Enable(GL_BLEND);
+}
+
 void r_cover(const Tex *t, float x, float y, float w, float h, Uint8 a, float radius)
 {
-    cover(t, x, y, w, h, 255, a, radius);
+    /* inside its corners' arcs (0.3 r in), on whole pixels, it's solid; the bands around are cut round */
+    float kx = (float)R.dw / R.lw, ky = (float)R.dh / R.lh, in = radius * 0.3f + 1, ox = x + R.ox + R.tx, oy = y + R.oy + R.ty;
+    int x0 = (int)ceilf((ox + in) * kx), x1 = (int)floorf((ox + w - in) * kx), y0 = (int)ceilf((oy + in) * ky), y1 = (int)floorf((oy + h - in) * ky);
+    if (H.on || R.cur_fbo || a < 255 || radius <= 0 || x1 - x0 < 60 || y1 - y0 < 60) {
+        cover(t, x, y, w, h, 255, a, radius);
+        return;
+    }
+    int left = (int)floorf(ox * kx), right = (int)ceilf((ox + w) * kx), top = (int)floorf(oy * ky), bottom = (int)ceilf((oy + h) * ky);
+    const int part[5][4] = { { x0, y0, x1, y1 }, { left, top, right, y0 }, { left, y1, right, bottom }, { left, y0, x0, y1 }, { x1, y0, right, y1 } };
+    gl.Enable(GL_SCISSOR_TEST);
+    for (int i = 0; i < 5; i++) {
+        gl.Scissor(part[i][0], R.dh - part[i][3], part[i][2] - part[i][0], part[i][3] - part[i][1]);
+        if (i) cover(t, x, y, w, h, 255, 255, radius);
+        else solid(t, x, y, w, h, 255);
+    }
+    gl.Disable(GL_SCISSOR_TEST);
 }
 
 void r_cover_shaded(const Tex *t, float x, float y, float w, float h, Uint8 shade, Uint8 a)
 {
-    cover(t, x, y, w, h, shade, a, 0);
+    if (a == 255 && !H.on) solid(t, x, y, w, h, shade);
+    else cover(t, x, y, w, h, shade, a, 0);
 }
 
 void r_shape(float x, float y, float w, float h, float radius, Uint8 r, Uint8 g, Uint8 b, Uint8 a,
@@ -943,7 +968,9 @@ void r_backdrop_image(int blurred, Uint8 alpha, Uint8 dim)
     set_uv(&R.tex, 0, 1, 1, 0); /* FBO textures are bottom-up */
     gl.Uniform4f(R.tex.color, k, k, k, alpha / 255.0f);
     gl.Uniform1f(R.tex.radius, 0);
+    if (alpha == 255) gl.Disable(GL_BLEND);
     quad(&R.tex, 0, 0, (float)R.lw, (float)R.lh);
+    if (alpha == 255) gl.Enable(GL_BLEND);
     if (alpha < 255 && dim) r_fill(0, 0, 0, dim);
 }
 

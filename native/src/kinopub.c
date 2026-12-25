@@ -240,7 +240,7 @@ static void fill(Item *it, const cJSON *o)
     const char *type = str(o, "type");
     if (*type) it->serial = !strcmp(type, "serial") || !strcmp(type, "docuserial") || !strcmp(type, "tvshow");
     if (at(o, "genres")) names(at(o, "genres"), it->genres, sizeof it->genres, 3);
-    if (at(o, "countries")) names(at(o, "countries"), it->countries, sizeof it->countries, 2);
+    if (at(o, "countries")) names(at(o, "countries"), it->countries, sizeof it->countries, 3);
     if (*str(o, "plot")) {
         free(it->plot);
         it->plot = strdup(str(o, "plot"));
@@ -272,6 +272,16 @@ Item *kp_items(const char *json, int *n)
     }
     cJSON_Delete(o);
     return items;
+}
+
+int kp_more(const char *json)
+{
+    /* only that part is read again: a collection's answer can be a megabyte. In a text the quotes would be escaped */
+    const char *p = json ? strstr(json, "\"pagination\"") : NULL;
+    cJSON *o = p && (p = strchr(p, '{')) ? cJSON_Parse(p) : NULL;
+    int more = num(o, "current") < num(o, "total");
+    cJSON_Delete(o);
+    return more;
 }
 
 Item *kp_channels(const char *json, int *n)

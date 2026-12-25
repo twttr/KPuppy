@@ -132,7 +132,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p == "/v1/history":
             return self.answer(200, {"history": [{"time": 1, "item": item(k // 2 + 8, False), "media": {"number": k}} for k in range(20)]})
         if p.startswith("/v1/bookmarks/") or p == "/v1/collections/view":
-            return self.answer(200, {"items": [item(k + 30, False) for k in range(0 if p.endswith("/3") else 12)] if q.get("page", 1) == 1 else []})
+            return self.answer(200, {"items": [item(k + 30, False) for k in range(0 if p.endswith("/3") else 60)]})  # all at once, whatever the page
         if p == "/v1/collections":
             return self.answer(200, {"items": [dict(id=k + 1, title="Подборка %d" % (k + 1), posters=item(k + 20, False)["posters"]) for k in range(12)]})
         if p == "/v1/tv":
@@ -141,7 +141,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             page, words = q["page"], urllib.parse.parse_qs(url.query).get("q", [""])[0]
             if "Ъ" in words:
                 return self.answer(500 if "ЪЪ" in words else 200, {"items": []})
-            return self.answer(200, {"items": [item(k + 48 * page, False) for k in range(48 if page < 3 else 5)]})
+            return self.answer(200, {"items": [item(k + 48 * page, False) for k in range(48 if page < 3 else 5)], "pagination": {"total": 3, "current": page, "perpage": 48}})
         if p.startswith("/v1/items/"):
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
         start = {"/v1/watching/movies": 3}.get(p, sum(url.query.encode()) % 40)

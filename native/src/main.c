@@ -766,12 +766,13 @@ static void render(float dt, const VideoInfo *v)
                 draw_spinner(W / 2.0f, 400, 34, 1);
             }
         } else {
-            draw_behind(1, S.pic_in);
+            r_backdrop_image(0, 255, 0); /* the same as draw_behind(), in one layer */
+            part("behind");
             if (S.screen == GRID) grid_draw(!S.menu);
             if (S.screen != LOGIN) draw_clock();
             if (S.screen != LOGIN && (!grid_is_open() || grid_is_part())) draw_menu();
             if (S.screen == LOGIN) draw_login();
-            else if (S.screen == GRID) part("catalogue");
+            else if (S.screen == GRID) part("the rest of the catalogue");
             else if (S.screen == SETTINGS) settings_draw(!S.menu);
             else if (!S.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
@@ -808,11 +809,21 @@ static SDL_Keycode remote_key(SDL_Keycode k)
     }
 }
 
+/* While the TV's keyboard is up: 1, if the key is about the text. A letter comes as SDL_TEXTINPUT too. */
+static int typing_key(SDL_Keycode k)
+{
+    int erase = k == SDLK_BACKSPACE || k == SDL_SCANCODE_BACKSPACE, to = remote_key(k);
+    say("the TV's keyboard: a key%s", erase ? ", backspace" : is_back(to) ? ", back" : to == SDLK_RETURN ? ", return" : "");
+    if (erase) grid_type(NULL);
+    return erase || !(is_back(to) || to == SDLK_RETURN || to == SDLK_LEFT || to == SDLK_RIGHT || to == SDLK_UP || to == SDLK_DOWN);
+}
+
 /* 0: the app ends. */
 static int key(SDL_Keycode sym, int scancode)
 {
     SDL_Keycode k = remote_key(sym);
     S.dirty = 1;
+    if (S.screen == GRID && grid_typing() && typing_key(sym)) return 1;
     if (k == SDLK_0 || ((k == KEY_YELLOW || k == SDLK_y) && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
         S.diagnostics = !S.diagnostics;
         return 1;
@@ -1036,6 +1047,12 @@ int main(void)
         for (; got; got = SDL_PollEvent(&e)) {
             switch (e.type) {
             case SDL_QUIT: running = 0; break;
+            case SDL_TEXTINPUT:
+                if (S.screen != GRID || !grid_typing()) break; /* a computer's SDL sends it with every key */
+                say("the TV's keyboard: %d bytes", (int)strlen(e.text.text));
+                grid_type(e.text.text);
+                S.dirty = 1;
+                break;
             case SDL_KEYDOWN:
                 if (!key(e.key.keysym.sym, (int)e.key.keysym.scancode)) running = 0;
                 break;

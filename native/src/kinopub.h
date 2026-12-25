@@ -67,6 +67,7 @@ void kp_poll_code(Result *r);       /* status 200: signed in; 202: not yet; else
 
 /* Items of a list (malloc'd array, *n of them); of the history each title once. */
 Item *kp_items(const char *json, int *n);
+int kp_more(const char *json); /* its pagination has a next page (no pagination: it's all there) */
 /* TV channels: ids below 0, the logo for a poster, the stream's address in plot. */
 Item *kp_channels(const char *json, int *n);
 /* Fills in what the list left out. 0 when it isn't an item. */

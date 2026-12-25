@@ -25,6 +25,8 @@ CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1250 Right;1300 Return;1900
 2950 Right;3000 Return;3050 Down;3100 Return;3500 Down;3550 Down;3600 Down;3650 Down;3700 Down;3750 Down;3800 Down;3850 Down;3900 Down;3950 Down;4000 Down;4050 Down;4100 Down;4150 Down;4200 Down;4250 Down;
 4300 Down;4350 Down;4400 Down;4450 Down;4500 Return;5200 Escape;5300 Escape;5500 Escape;5600 Up;5700 Left;5800 Return;6000 Return;6050 Down;6100 Return;7300 shot /dev/null;
 7400 Down;7450 Down;7500 Down;7550 Down;7600 Return;8200 Escape;8300 Escape;8400 Up;8450 Right;8500 Right;8550 Right;8600 Right;8630 Right;8650 Return;9500 Return;10500 Up;11000 quit"""
+# the TV's keyboard: its key is the last of the digits' row
+TV_KEYS = """200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;1000 type Тьма;1200 Backspace;1250 y;1300 Return;2700 shot /dev/null;2800 Return;3800 quit"""
 # TV channels, the history, a folder, a collection
 REST = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1350 Down;1400 Return;2200 Return;2400 Escape;2500 Up;2550 Up;2600 Right;2650 Return;
 3400 Right;3500 Return;4100 Escape;4200 Down;4250 Down;4300 Return;5000 Right;5050 Down;5100 shot /dev/null;5200 Return;5800 Escape;5900 Escape;6000 Right;6050 Right;6100 Return;
@@ -69,7 +71,8 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"}),
         (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "sign-in code: status 200", "the end;"], {}),
         (CATALOGUE, ["catalogue: movie, genre 1", "/v1/countries: 200", "/v1/items/search: 200", "page of title", "/v1/items/search: 500", "the end;"], {}),
-        (REST, ["/v1/tv: 200", "play: channel", "/v1/history: 200", "page of title", "/v1/bookmarks/1: 200", "/v1/collections/view: 200", "the end;"], {}))
+        (REST, ["/v1/tv: 200", "play: channel", "/v1/history: 200", "page of title", "/v1/bookmarks/1: 200", "/v1/collections/view: 200", "the end;"], {}),
+        (TV_KEYS, ["the TV's keyboard: asked for", "the TV's keyboard: 8 bytes", "backspace", "the TV's keyboard: let go", "/v1/items/search: 200", "page of title", "the end;"], {}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

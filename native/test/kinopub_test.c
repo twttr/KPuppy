@@ -88,6 +88,8 @@ int main(void)
     kp_item_free(&t.it);
     free(t.ep);
     /* the history: a title once, however many of its episodes there are */
+    assert(kp_more("{\"items\":[{\"title\":\"\\\"pagination\\\"\"}],\"pagination\":{\"total\":3,\"current\":2}}"));
+    assert(!kp_more("{\"pagination\":{\"total\":3,\"current\":3}}") && !kp_more("{\"items\":[]}") && !kp_more(NULL));
     l = kp_items("{\"history\":[{\"item\":{\"id\":5,\"title\":\"A\",\"new\":2}},{\"item\":{\"id\":5,\"title\":\"A\",\"plot\":\"p\"}},{\"item\":{\"id\":6,\"title\":\"B\"}}]}", &n);
     assert(n == 2 && l[0].fresh == 2 && l[1].id == 6 && !l[1].plot);
     free(l);

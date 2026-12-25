@@ -1,6 +1,6 @@
 /* Keys and pictures of the screen by a script, for a look at the app from a computer: KPUPPY_SCRIPT, or on the TV the file
  * /tmp/kpuppy.do (in the app's sandbox), taken once it's there. "1500 Right;2000 measure;2500 shot /tmp/home.ppm;3000 quit": what
- * happens when, ms from then. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
+ * happens when, ms from then. "type" is a text from the TV's keyboard. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
 static void shot(const char *to)
 {
     VideoInfo v = video_info();
@@ -67,7 +67,11 @@ static int script(Uint32 now)
         if (!strcmp(what, "quit")) return 0;
         if (!strcmp(what, "shot")) shot(arg);
         else if (!strcmp(what, "measure")) measure();
-        else if (!key(SDL_GetKeyFromName(what), 0)) return 0;
+        else if (!strcmp(what, "type")) {
+            SDL_Event e = { .type = SDL_TEXTINPUT };
+            snprintf(e.text.text, sizeof e.text.text, "%s", arg);
+            SDL_PushEvent(&e);
+        } else if (!key(SDL_GetKeyFromName(what), 0)) return 0;
     }
     return 1;
 }
