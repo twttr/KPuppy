@@ -78,7 +78,7 @@ static int script(Uint32 now)
         else if (!strcmp(what, "measure")) measure();
         else if (!strcmp(what, "type")) {
             SDL_Event e = { .type = SDL_TEXTINPUT };
-            snprintf(e.text.text, sizeof e.text.text, "%s", arg);
+            snprintf(typed(&e), sizeof e.text.text, "%s", arg);
             SDL_PushEvent(&e);
         } else if (!key(SDL_GetKeyFromName(what), 0)) return 0;
     }

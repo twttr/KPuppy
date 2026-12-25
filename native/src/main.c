@@ -993,10 +993,26 @@ static SDL_Keycode remote_key(SDL_Keycode k)
     }
 }
 
+/* The letters of an SDL_TEXTINPUT. LG's SDL has one more number before them (where the input came from: 0, so the text would
+ * seem empty), as it has in a key's event, which is why remote_key() finds a scancode. */
+static char *typed(SDL_Event *e)
+{
+#ifdef __arm__
+    return e->text.text + 4;
+#else
+    return e->text.text;
+#endif
+}
+
 /* While the TV's keyboard is up: 1, if the key is about the text. A letter comes as SDL_TEXTINPUT too. */
 static int typing_key(SDL_Keycode k)
 {
     int erase = k == SDLK_BACKSPACE || k == SDL_SCANCODE_BACKSPACE, to = remote_key(k);
+    if (k == SDL_SCANCODE_CLEAR || k == SDLK_CLEAR) { /* its "Clear all" */
+        say("the TV's keyboard: cleared");
+        grid_type("");
+        return 1;
+    }
     say("the TV's keyboard: a key%s", erase ? ", backspace" : is_back(to) ? ", back" : to == SDLK_RETURN ? ", return" : "");
     if (erase) grid_type(NULL);
     return erase || !(is_back(to) || to == SDLK_RETURN || to == SDLK_LEFT || to == SDLK_RIGHT || to == SDLK_UP || to == SDLK_DOWN);
@@ -1239,8 +1255,8 @@ int main(void)
             case SDL_QUIT: running = 0; break;
             case SDL_TEXTINPUT:
                 if (S.screen != GRID || !grid_typing()) break; /* a computer's SDL sends it with every key */
-                say("the TV's keyboard: %d bytes", (int)strlen(e.text.text));
-                grid_type(e.text.text);
+                say("the TV's keyboard: %d bytes", (int)strlen(typed(&e)));
+                if (*typed(&e)) grid_type(typed(&e)); /* (an empty one comes too, for its own bookkeeping) */
                 S.dirty = 1;
                 break;
             case SDL_KEYDOWN:
