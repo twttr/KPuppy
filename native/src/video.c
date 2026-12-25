@@ -497,9 +497,6 @@ static void ask(void)
     cJSON_AddStringToObject(head, "cookies", "");
     cJSON_AddStringToObject(head, "userAgent", "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 WebAppManager");
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(option, "bufferControl"), "userBufferCtrl", 0);
-    /* else an adaptive stream begins at its worst and takes some ten seconds to get better (seen on webOS 4.5) */
-    if (strstr(V.url, ".m3u8"))
-        cJSON_AddNumberToObject(cJSON_AddObjectToObject(cJSON_AddObjectToObject(option, "adaptiveStreaming"), "bps"), "start", 10000000);
     if (V.typed) cJSON_AddStringToObject(p, "mediaTransportType", strstr(V.url, ".m3u8") ? "HLS" : "URI");
     char *text = cJSON_PrintUnformatted(o);
     say("video: asked for %s, transport %s", strstr(V.url, ".m3u8") ? "HLS" : "a file", V.typed ? "named" : "left out");

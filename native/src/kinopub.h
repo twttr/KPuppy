@@ -12,6 +12,22 @@ typedef struct {
     char poster[300], big[300], wide[300];
 } Item;
 
+typedef struct {
+    int number, season;      /* season 0: a part of a film */
+    int seconds, time, seen; /* its length, where it was left, watched to the end */
+    char title[160], thumb[300];
+} Episode;
+
+/* A title with all its page says. */
+typedef struct {
+    Item it;
+    char director[160], cast[400], trailer[600];
+    Episode *ep; /* the episodes of all seasons in their order, or a film's video or parts */
+    int n;
+} Title;
+
+typedef struct { int id, count, has; char title[120]; } Folder; /* of bookmarks; has: the title is in it */
+
 /* What OK on a title plays. */
 typedef struct {
     struct { char kind[24], url[2048]; } from_where[8]; /* the same video's addresses, in the order to try them */
@@ -25,8 +41,8 @@ void kp_init(const char *data_dir);
 int kp_signed_in(void);
 void kp_sign_out(void);
 
-/* Blocking, on a worker. kp_get renews the token when it has run out. */
-Reply kp_get(const char *path);
+/* Blocking, on a worker. kp_call renews the token when it has run out. */
+Reply kp_call(const char *path, const char *post);
 
 /* Signing in with a code: ask for one, show it, then poll until it's entered. */
 typedef struct {
@@ -41,6 +57,13 @@ void kp_poll_code(Result *r);       /* status 200: signed in; 202: not yet; else
 Item *kp_items(const char *json, int *n);
 /* Fills in what the list left out. 0 when it isn't an item. */
 int kp_details(const char *json, Item *it);
-int kp_play(const char *json, Play *p);
+/* Keeps what t had when it isn't an item (0). */
+int kp_title(const char *json, Title *t);
+/* The first episode not watched yet; all are: the first. -1: there's none. */
+int kp_next(const Title *t);
+/* video 0: the one kp_next() gives. */
+int kp_play(const char *json, int season, int video, Play *p);
+/* The folders at key (malloc'd array, *n of them). */
+Folder *kp_folders(const char *json, const char *key, int *n);
 void kp_item_free(Item *it);
 #endif

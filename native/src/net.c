@@ -227,7 +227,8 @@ Reply http(const char *url, const char *post, const char *bearer)
         int n = snprintf(req, cap, "%s %s%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: KPuppy/prototype\r\nAccept: application/json, image/jpeg, image/png\r\n",
                          post ? "POST" : "GET", path && *path == '/' ? "" : "/", path ? path : "", host);
         if (bearer) n += snprintf(req + n, cap - n, "Authorization: Bearer %s\r\n", bearer);
-        if (post) n += snprintf(req + n, cap - n, "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %zu\r\n", strlen(post));
+        if (post) n += snprintf(req + n, cap - n, "Content-Type: application/%s\r\nContent-Length: %zu\r\n",
+                                *post == '{' ? "json" : "x-www-form-urlencoded", strlen(post));
         n += snprintf(req + n, cap - n, "\r\n%s", post ? post : "");
 
         Conn *c = &conn;
@@ -327,7 +328,7 @@ static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
 
 typedef struct Job {
     Result *r;
-    char *url;
+    char *url, *post;
     int fit_w, fit_h; /* a picture, when set */
     void (*fn)(Result *);
     struct Job *next;
@@ -359,11 +360,12 @@ static int worker(void *arg)
             free(a.body);
             if (!r->rgba) say("picture: status %d, not shown", a.status);
         } else {
-            Reply a = kp_get(j->url);
+            Reply a = kp_call(j->url, j->post);
             r->status = a.status;
             r->body = a.body;
         }
         free(j->url);
+        free(j->post);
         free(j);
         SDL_LockMutex(lock);
         *done_tail = r;
@@ -390,10 +392,11 @@ static void add(Job *j, int tag, int a, int b, int first)
     SDL_UnlockMutex(lock);
 }
 
-void job_api(const char *path, int tag, int a, int b)
+void job_api(const char *path, const char *post, int tag, int a, int b)
 {
     Job *j = calloc(1, sizeof *j);
     j->url = strdup(path);
+    if (post) j->post = strdup(post);
     add(j, tag, a, b, 1);
 }
 

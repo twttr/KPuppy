@@ -13,21 +13,16 @@
 #include "kinopub.h"
 #include "log.h"
 #include "net.h"
+#include "title.h"
+#include "ui.h"
 #include "video.h"
 
-enum { W = 1920, H = 1080 };
-enum { CARD_W = 212, CARD_H = 318, GAP = 42, PITCH = CARD_W + GAP, SEEN = 7 };
+enum { SEEN = 7 };
 enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44, CARD_Y = PANEL_Y + 36 };
-enum { ROW_PITCH = PANEL_H + 68, LEFT = 92 };
-enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_PLAY, TAG_CODE, TAG_POLL, TAG_MARK };
+enum { ROW_PITCH = PANEL_H + 68 };
+enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_PLAY, TAG_CODE, TAG_POLL, TAG_MARK }; /* (title.h has its own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
 enum { KEY_BACK = 482, KEY_YELLOW = 488 };
-
-typedef struct {
-    Tex *poster;
-    int asked, failed;
-    float s, sv, in; /* grown when focused; faded in */
-} Card;
 
 typedef struct {
     const char *title, *path;
@@ -49,11 +44,10 @@ static Row rows[] = {
 };
 enum { ROWS = sizeof rows / sizeof *rows };
 
-typedef enum { LOGIN, LOADING, HOME, PLAYER } Screen;
+typedef enum { LOGIN, LOADING, HOME, TITLE, PLAYER } Screen;
 
 static struct {
     SDL_Window *win;
-    Font *medium, *semi, *bold;
     Tex *scrim_left, *scrim_down, *scrim_top, *glow;
     Screen screen;
     int gen;                  /* of the rows: an answer to an earlier sign-in's is dropped */
@@ -71,94 +65,13 @@ static struct {
     Uint32 poll_at;
     /* playing */
     Play play;
-    int play_id, play_asked, seek_to, mark_at, address;
+    char play_title[160];
+    int play_id, play_asked, play_season, play_video, seek_to, mark_at, address;
     Uint32 seek_at;
-    float bar, spin;
+    float bar;
     char message[220];
     Uint32 message_until;
 } S;
-
-/* ---- words ---- */
-
-typedef struct {
-    Tex *t;
-    Font *f;
-    int px, max, w, h;
-    Uint32 used; /* when: those nobody draws any more go */
-    char *s;
-} Word;
-static Word words[160];
-
-/* A text's texture, made once and kept while it's in use. */
-static Word *word(Font *f, int px, const char *s, int max)
-{
-    Word *old = &words[0];
-    if (!s || !*s) return NULL;
-    for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
-        Word *w = &words[i];
-        if (w->s && w->f == f && w->px == px && w->max == max && !strcmp(w->s, s)) {
-            w->used = SDL_GetTicks();
-            return w;
-        }
-        if (w->used < old->used) old = w;
-    }
-    r_tex_free(&old->t);
-    free(old->s);
-    *old = (Word){ .f = f, .px = px, .max = max, .used = SDL_GetTicks(), .s = strdup(s) };
-    old->t = text_render(f, (float)px, s, max, &old->w, &old->h);
-    return old;
-}
-
-/* Draws it from x (align 0), about x (1) or up to x (2), its middle at y. Returns its width. */
-static int put(Font *f, int px, const char *s, float x, float y, int max, int align, float alpha)
-{
-    Word *w = alpha > 0.004f ? word(f, px, s, max) : NULL;
-    if (!w || !w->t) return 0;
-    r_image(w->t, roundf(x - align * w->w / 2.0f), roundf(y - w->h / 2.0f), (float)w->w, (float)w->h, 255, 255, 255, (Uint8)(alpha * 255), 0);
-    return w->w;
-}
-
-static int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lines, float step, float alpha, int measure)
-{
-    char line[600];
-    int n = 0;
-    while (s && *s && n < lines) {
-        s = text_wrap(f, (float)px, max, s, line, sizeof line, n == lines - 1);
-        if (!measure) put(f, px, line, x, y + n * step, max, 0, alpha);
-        n++;
-    }
-    return n;
-}
-
-/* ---- motion ---- */
-
-static int moving;
-
-static void spring(float *x, float *v, float to, float response, float damping, float dt)
-{
-    if (*x == to && *v == 0) return;
-    float k = 2 * (float)M_PI / response, c = 2 * damping * k;
-    k *= k;
-    int n = (int)ceilf(dt * 240);
-    for (int i = 0; i < n; i++) {
-        *v += (-k * (*x - to) - c * *v) * dt / n;
-        *x += *v * dt / n;
-    }
-    if (fabsf(*x - to) < 0.0005f && fabsf(*v) < 0.005f) {
-        *x = to;
-        *v = 0;
-    } else {
-        moving = 1;
-    }
-}
-
-static void fade(float *x, float to, float seconds, float dt)
-{
-    if (*x == to) return;
-    float step = dt / seconds;
-    *x = *x < to ? fminf(to, *x + step) : fmaxf(to, *x - step);
-    if (*x != to) moving = 1;
-}
 
 /* ---- the rows ---- */
 
@@ -166,6 +79,13 @@ static Item *focused(void)
 {
     Row *r = &rows[S.row];
     return r->state == 1 ? &r->items[r->focus] : NULL;
+}
+
+/* What the screen is about. */
+static const Item *about(void)
+{
+    const Item *it = title_item();
+    return it ? it : focused();
 }
 
 /* Where a row is among those shown. */
@@ -176,7 +96,7 @@ static int place(int row)
     return n;
 }
 
-static void message(const char *s, Uint32 ms)
+void message(const char *s, Uint32 ms)
 {
     snprintf(S.message, sizeof S.message, "%s", s);
     S.message_until = SDL_GetTicks() + ms;
@@ -197,14 +117,16 @@ static void ask_rows(void)
         *r = (Row){ .title = r->title, .path = r->path };
     }
     /* the last asked goes first (net.c), so from the bottom up */
-    for (int i = ROWS - 1; i >= 0; i--) job_api(rows[i].path, TAG_ROW, i, S.gen);
+    for (int i = ROWS - 1; i >= 0; i--) job_api(rows[i].path, NULL, TAG_ROW, i, S.gen);
     S.row = 0;
     S.y = S.yv = 0;
+    title_close();
     S.screen = LOADING;
 }
 
 static void ask_code(void)
 {
+    title_close();
     S.screen = LOGIN;
     S.code_shown = S.code_failed = 0;
     S.poll_at = 0;
@@ -242,14 +164,7 @@ static void move(int dx, int dy)
         if (i < 0 || i >= ROWS) return;
         S.row = i;
     } else {
-        int f = r->focus + dx;
-        if (f < 0 || f >= r->n) return;
-        r->focus = f;
-        /* one more card stays in sight on the side it moves to */
-        int most = r->n > SEEN ? r->n - SEEN : 0;
-        if (f <= r->first) r->first = f > 0 ? f - 1 : 0;
-        if (f >= r->first + SEEN - 1) r->first = f - SEEN + 2;
-        if (r->first > most) r->first = most;
+        if (!strip_move(r->n, &r->focus, &r->first, SEEN, dx)) return;
     }
     S.moved = SDL_GetTicks();
     keep_posters();
@@ -258,15 +173,16 @@ static void move(int dx, int dy)
 /* Once the focus rests, its picture: the wide frame, else the poster, blurred. */
 static void want_picture(Uint32 now)
 {
-    Item *it = focused();
-    if (!it || S.screen != HOME || now - S.moved < 180) return;
+    const Item *it = about();
+    if (!it || (S.screen != HOME && S.screen != TITLE) || now - S.moved < 180) return;
     int at = S.row * 1000 + rows[S.row].focus;
     if (!it->detailed && (!it->wide[0] || !it->plot)) {
+        if (S.screen == TITLE) return; /* the page asks by itself */
         if (S.pic_asked == -it->id) return;
         S.pic_asked = -it->id;
         char path[64];
         snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", it->id);
-        job_api(path, TAG_DETAILS, at, S.gen);
+        job_api(path, NULL, TAG_DETAILS, at, S.gen);
     } else if (S.pic_id != it->id && S.pic_asked != it->id) {
         const char *url = it->wide[0] ? it->wide : it->big[0] ? it->big : it->poster;
         S.pic_asked = it->id;
@@ -276,27 +192,43 @@ static void want_picture(Uint32 now)
 
 /* ---- playing ---- */
 
-static void open_title(void)
+void play_title(const Item *it, int season, int video)
 {
-    Item *it = focused();
-    if (!it || S.play_asked) return;
+    if (S.play_asked) return;
     char path[64];
     S.play_asked = S.play_id = it->id;
+    S.play_season = season;
+    S.play_video = video;
+    snprintf(S.play_title, sizeof S.play_title, "%s", it->title);
     snprintf(path, sizeof path, "/v1/items/%d", it->id);
-    job_api(path, TAG_PLAY, it->id, S.gen);
+    job_api(path, NULL, TAG_PLAY, it->id, S.gen);
     S.dirty = 1;
 }
 
-static void mark(void)
+static void start_player(void);
+
+void play_trailer(const Item *it, const char *url)
+{
+    S.play_id = 0;
+    snprintf(S.play_title, sizeof S.play_title, "%s", it->title);
+    S.play = (Play){ .n = 1, .label = "Трейлер" };
+    strcpy(S.play.from_where[0].kind, "trailer");
+    snprintf(S.play.from_where[0].url, sizeof S.play.from_where->url, "%s", url);
+    start_player();
+}
+
+/* 0: there was nothing new to tell. */
+static int mark(void)
 {
     VideoInfo v = video_info();
     int s = v.position / 1000;
-    if (s < 5 || abs(s - S.mark_at) < 3) return;
+    if (!S.play_id || s < 5 || abs(s - S.mark_at) < 3) return 0;
     S.mark_at = s;
     char path[160];
     int n = snprintf(path, sizeof path, "/v1/watching/marktime?id=%d&time=%d&video=%d", S.play_id, s, S.play.video);
     if (S.play.season) snprintf(path + n, sizeof path - (size_t)n, "&season=%d", S.play.season);
-    job_api(path, TAG_MARK, 0, 0);
+    job_api(path, NULL, TAG_MARK, 0, 0);
+    return 1;
 }
 
 static void play_address(int i)
@@ -306,12 +238,24 @@ static void play_address(int i)
     video_play(S.play.from_where[i].url, S.play.from * 1000);
 }
 
+static void start_player(void)
+{
+    S.screen = PLAYER;
+    S.seek_to = -1;
+    S.mark_at = S.play.from;
+    S.key_at = SDL_GetTicks();
+    S.bar = 1;
+    S.dirty = 1;
+    play_address(0);
+}
+
 static void leave_player(void)
 {
     if (S.screen != PLAYER) return;
-    mark();
+    int told = mark();
     video_stop();
-    S.screen = HOME;
+    S.screen = title_item() ? TITLE : HOME;
+    if (!told && S.play_id) title_refresh(); /* (else once the answer is there) */
     S.dirty = 1;
 }
 
@@ -336,11 +280,16 @@ static void player_key(SDL_Keycode k)
 static void take(Result *r)
 {
     S.dirty = 1;
-    if (r->status == 401 && (r->tag == TAG_ROW || r->tag == TAG_DETAILS || r->tag == TAG_PLAY) && r->b == S.gen) {
+    int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS || r->tag == TAG_PLAY) && r->b == S.gen;
+    if (r->status == 401 && (rows_ask || title_asked(r))) {
         kp_sign_out();
         S.gen++;
         S.play_asked = 0;
         ask_code();
+        return;
+    }
+    if (r->tag >= TAG_TITLE) {
+        title_take(r);
         return;
     }
     switch (r->tag) {
@@ -384,13 +333,13 @@ static void take(Result *r)
         break;
     }
     case TAG_PICTURE: {
-        Item *it = focused();
+        const Item *it = about();
         if (!it || it->id != r->a) {
             if (S.pic_asked == r->a) S.pic_asked = 0; /* to be asked for again when the focus is back */
             return;
         }
         if (!r->rgba) {
-            if (!r->b) it->wide[0] = 0, S.pic_asked = 0; /* the poster will do */
+            if (!r->b) ((Item *)it)->wide[0] = 0, S.pic_asked = 0; /* the poster will do */
             return;
         }
         r_tex_free(&S.pic_old);
@@ -405,16 +354,14 @@ static void take(Result *r)
     case TAG_PLAY:
         if (r->a != S.play_asked) return;
         S.play_asked = 0;
-        if (!kp_play(r->body, &S.play)) {
+        if (!kp_play(r->body, S.play_season, S.play_video, &S.play)) {
             message(r->status == 200 ? "У этого названия нет видео" : "Кинопаб не отвечает", 5000);
             return;
         }
-        S.screen = PLAYER;
-        S.seek_to = -1;
-        S.mark_at = S.play.from;
-        S.key_at = SDL_GetTicks();
-        S.bar = 1;
-        play_address(0);
+        start_player();
+        break;
+    case TAG_MARK:
+        if (S.screen == TITLE) title_refresh();
         break;
     case TAG_CODE:
         S.code_shown = r->status == 200;
@@ -446,12 +393,6 @@ static void draw_behind(void)
     r_image(S.scrim_top, 0, 0, W, 200, 255, 255, 255, 255, 0);
 }
 
-static void glass(float x, float y, float w, float h, float radius, float legible, float alpha)
-{
-    Glass g = { .x = x, .y = y, .w = w, .h = h, .radius = radius, .legible = legible, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = alpha };
-    r_glass(&g);
-}
-
 static void draw_clock(void)
 {
     char s[8];
@@ -460,7 +401,7 @@ static void draw_clock(void)
     if (!localtime_r(&t, &tm)) return;
     strftime(s, sizeof s, "%H:%M", &tm);
     glass(W - 48 - 130, 52, 130, 57, 28.5f, 1, 1);
-    put(S.semi, 28, s, W - 48 - 65, 80, 0, 1, 1);
+    put(U.semi, 28, s, W - 48 - 65, 80, 0, 1, 1);
 }
 
 static void draw_hero(void)
@@ -473,47 +414,13 @@ static void draw_hero(void)
     Item *f = focused();
     if (f && f->id == S.hero_id) it = f;
     if (!it) return;
-    float a = S.hero_in;
-    char meta[420] = "", part[60];
-#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
-    if (it->year) ADD("%d", it->year);
-    size_t n = strlen(meta);
-    if (it->genres[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->genres);
-    n = strlen(meta);
-    if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
-    if (it->minutes >= 60) ADD("%d ч %02d мин", it->minutes / 60, it->minutes % 60);
-    else if (it->minutes) ADD("%d мин", it->minutes);
-    if (it->kinopoisk > 0) ADD("КП %.1f", it->kinopoisk);
-    if (it->imdb > 0) ADD("IMDb %.1f", it->imdb);
-#undef ADD
-    /* from the bottom up, so its foot stays where it is */
-    int plot = put_lines(S.medium, 27, it->plot, 0, 0, 1000, 4, 0, 0, 1);
-    float y = 520 - (plot - 1) * 38;
-    if (plot) put_lines(S.medium, 27, it->plot, LEFT, y, 1000, 4, 38, a * 0.86f, 0);
-    else y += 38;
-    put(S.semi, 28, meta, LEFT, y - 52, 1300, 0, a);
-    int lines = put_lines(S.bold, 68, it->title, 0, 0, 1150, 2, 0, 0, 1);
-    float top = y - 122 - (it->original[0] ? 48 : 0) - (lines - 1) * 78;
-    if (it->original[0]) put(S.medium, 29, it->original, LEFT, y - 104, 1100, 0, a * 0.66f);
-    put_lines(S.bold, 68, it->title, LEFT, top, 1150, 2, 78, a, 0);
+    draw_about(it, 520, S.hero_in);
 }
 
 static void draw_card(Row *r, int k, float x, float y, float alpha)
 {
     Card *c = &r->cards[k];
-    float grow = 1 + 0.12f * c->s, w = CARD_W * grow, h = CARD_H * grow, radius = 16 * grow;
-    x -= (w - CARD_W) / 2;
-    y -= (h - CARD_H) / 2;
-    if (c->s > 0.01f) r_shadow_under(x, y, w, h, radius, 44, 20, 0.55f * c->s * alpha);
-    if (!c->poster || c->in < 1) {
-        r_shape(x, y, w, h, radius, 58, 58, 66, (Uint8)(150 * alpha), 0, 1, 1);
-        if (c->failed || !r->items[k].poster[0]) put_lines(S.semi, 24, r->items[k].title, x + 16, y + 40, (int)w - 32, 5, 31, alpha, 0);
-    }
-    if (c->poster) r_cover(c->poster, x, y, w, h, (Uint8)(255 * alpha * c->in), radius);
-    if (c->s > 0.01f) {
-        r_sheen(x, y, w, h, radius, -0.6f, -0.8f, c->s * alpha);
-        r_rim(x, y, w, h, radius, 2, (Uint8)(190 * c->s * alpha), -0.6f, -0.8f);
-    }
+    draw_picture(c->poster, c->failed || !r->items[k].poster[0] ? r->items[k].title : NULL, x, y, CARD_W, CARD_H, 0.12f, c->s, c->in, alpha);
 }
 
 static void draw_rows(void)
@@ -525,7 +432,7 @@ static void draw_rows(void)
         /* a row that has gone up clears the way for the words above */
         float alpha = d < 0 ? fmaxf(0, 1 + d * 2.2f) : 1;
         if (alpha <= 0 || PANEL_Y + y - 60 > H) continue;
-        put(S.semi, 30, r->title, LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
+        put(U.semi, 30, r->title, LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
                 float x = CARD_X + k * PITCH - r->x * PITCH;
@@ -544,55 +451,38 @@ static void draw_rows(void)
     }
 }
 
-static void draw_spinner(float x, float y, float size, float alpha)
-{
-    for (int i = 0; i < 10; i++) {
-        float a = i * 2 * (float)M_PI / 10, lit = fmodf(S.spin * 10 + 10 - i, 10) / 10;
-        r_shape(x + cosf(a) * size - 4, y + sinf(a) * size - 4, 8, 8, 4, 255, 255, 255, (Uint8)(255 * alpha * (1 - 0.85f * lit)), 0, 1, 1);
-    }
-    moving = 1;
-}
-
 static void draw_login(void)
 {
-    put(S.bold, 60, "Вход в Кинопаб", W / 2.0f, 250, 0, 1, 1);
+    put(U.bold, 60, "Вход в Кинопаб", W / 2.0f, 250, 0, 1, 1);
     if (S.code_failed) {
-        put(S.medium, 32, "Кинопаб не отвечает. Пробую ещё раз.", W / 2.0f, 520, 0, 1, 0.8f);
+        put(U.medium, 32, "Кинопаб не отвечает. Пробую ещё раз.", W / 2.0f, 520, 0, 1, 0.8f);
         return;
     }
     if (!S.code_shown) {
         draw_spinner(W / 2.0f, 540, 30, 1);
         return;
     }
-    put(S.medium, 32, "Открой на телефоне или компьютере", W / 2.0f, 350, 0, 1, 0.75f);
-    put(S.semi, 40, kp_code.address, W / 2.0f, 410, 1600, 1, 1);
+    put(U.medium, 32, "Открой на телефоне или компьютере", W / 2.0f, 350, 0, 1, 0.75f);
+    put(U.semi, 40, kp_code.address, W / 2.0f, 410, 1600, 1, 1);
     glass(W / 2.0f - 420, 490, 840, 230, 60, 0.6f, 1);
-    put(S.bold, 120, kp_code.user_code, W / 2.0f, 605, 780, 1, 1);
-    put(S.medium, 32, "и введи этот код. Дальше всё произойдёт само.", W / 2.0f, 800, 0, 1, 0.75f);
-}
-
-static void clock_text(char *s, size_t cap, int ms)
-{
-    int t = ms / 1000;
-    if (t >= 3600) snprintf(s, cap, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
-    else snprintf(s, cap, "%d:%02d", t / 60, t % 60);
+    put(U.bold, 120, kp_code.user_code, W / 2.0f, 605, 780, 1, 1);
+    put(U.medium, 32, "и введи этот код. Дальше всё произойдёт само.", W / 2.0f, 800, 0, 1, 0.75f);
 }
 
 static void draw_player(const VideoInfo *v)
 {
-    Item *it = focused();
     float a = S.bar;
     if (v->state == VIDEO_FAILED) {
-        put(S.bold, 48, "Видео не запустилось", W / 2.0f, 440, 0, 1, 1);
-        put(S.medium, 30, v->error, W / 2.0f, 520, 1500, 1, 0.8f);
-        put(S.medium, 28, "Жёлтая кнопка или 0 покажет журнал. Назад вернёт к фильмам.", W / 2.0f, 600, 0, 1, 0.6f);
+        put(U.bold, 48, "Видео не запустилось", W / 2.0f, 440, 0, 1, 1);
+        put(U.medium, 30, v->error, W / 2.0f, 520, 1500, 1, 0.8f);
+        put(U.medium, 28, "Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер.", W / 2.0f, 600, 0, 1, 0.6f);
         return;
     }
     if (!v->shown || v->buffering) draw_spinner(W / 2.0f, 540, 34, 1);
     if (a <= 0) return;
     r_image(S.scrim_down, 0, 620, W, H - 620, 255, 255, 255, (Uint8)(255 * a), 0);
-    if (it) put(S.bold, 46, it->title, LEFT, 880, 1500, 0, a);
-    put(S.medium, 28, S.play.label, LEFT, 826, 1500, 0, a * 0.8f);
+    put(U.bold, 46, S.play_title, LEFT, 880, 1500, 0, a);
+    put(U.medium, 28, S.play.label, LEFT, 826, 1500, 0, a * 0.8f);
     int at = S.seek_to >= 0 ? S.seek_to : v->position;
     float part = v->duration > 0 ? fminf(1, (float)at / v->duration) : 0, x = LEFT, w = W - 2 * LEFT;
     r_shape(x, 946, w, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
@@ -600,12 +490,12 @@ static void draw_player(const VideoInfo *v)
     r_shape(x + w * part - 13, 938, 26, 26, 13, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
     char s[24];
     clock_text(s, sizeof s, at);
-    put(S.semi, 26, s, x, 996, 0, 0, a);
+    put(U.semi, 26, s, x, 996, 0, 0, a);
     if (v->duration > 0) {
         clock_text(s, sizeof s, v->duration);
-        put(S.semi, 26, s, x + w, 996, 0, 2, a * 0.8f);
+        put(U.semi, 26, s, x + w, 996, 0, 2, a * 0.8f);
     }
-    put(S.semi, 26, v->state == VIDEO_PAUSED ? "Пауза" : "", W / 2.0f, 996, 0, 1, a);
+    put(U.semi, 26, v->state == VIDEO_PAUSED ? "Пауза" : "", W / 2.0f, 996, 0, 1, a);
 }
 
 static struct {
@@ -630,15 +520,15 @@ static void draw_diagnostics(void)
     r_shape(40, 40, W - 80, H - 80, 30, 0, 0, 0, 243, 0, 1, 1);
     snprintf(s, sizeof s, "Кадров: %u, опоздало: %u, работа на кадр: %.1f мс, худший: %.1f мс, память: %d МБ, картинки: %d МБ", P.frames, P.late,
              P.work, P.worst, resident_mb(), (int)(r_texture_bytes(NULL) >> 20));
-    put(S.semi, 27, s, 80, 90, W - 160, 0, 1);
-    for (int i = 0; log_line(i, s, sizeof s); i++) put(S.medium, 23, s, 80, 145 + i * 36, W - 160, 0, 0.85f);
+    put(U.semi, 27, s, 80, 90, W - 160, 0, 1);
+    for (int i = 0; log_line(i, s, sizeof s); i++) put(U.medium, 23, s, 80, 145 + i * 36, W - 160, 0, 0.85f);
 }
 
 static void update(float dt, const VideoInfo *v)
 {
     Uint32 now = SDL_GetTicks();
     Item *it = focused();
-    S.spin = fmodf(S.spin + dt, 1);
+    U.spin = fmodf(U.spin + dt, 1);
     spring(&S.y, &S.yv, (float)place(S.row), 0.5f, 1, dt);
     for (int i = 0; i < ROWS; i++) {
         Row *r = &rows[i];
@@ -649,6 +539,7 @@ static void update(float dt, const VideoInfo *v)
             if (r->cards[k].poster) fade(&r->cards[k].in, 1, 0.25f, dt);
         }
     }
+    if (S.screen == TITLE) title_update(dt);
     if (S.pic) fade(&S.pic_in, 1, 0.45f, dt);
     if (S.pic_in >= 1) r_tex_free(&S.pic_old);
     /* the words leave at once, and the next come when the focus rests */
@@ -685,13 +576,17 @@ static void render(float dt, const VideoInfo *v)
         if (S.screen == PLAYER) {
             r_backdrop_image(1, 255, 90);
             draw_player(v);
-        } else if (S.screen == HOME) {
+        } else if (S.screen == HOME || S.screen == TITLE) {
             if (soft < 1) draw_behind();
             if (soft > 0) r_backdrop_image(1, (Uint8)(255 * fminf(1, soft)), 0);
             draw_clock();
-            draw_hero();
-            glass(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 58, 0.25f, 1);
-            draw_rows();
+            if (S.screen == TITLE) {
+                title_draw();
+            } else {
+                draw_hero();
+                glass(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 58, 0.25f, 1);
+                draw_rows();
+            }
             if (S.play_asked) {
                 glass(W / 2.0f - 70, 330, 140, 140, 40, 1, 1);
                 draw_spinner(W / 2.0f, 400, 34, 1);
@@ -706,19 +601,13 @@ static void render(float dt, const VideoInfo *v)
         if ((Sint32)(S.message_until - SDL_GetTicks()) <= 0) {
             S.message[0] = 0;
         } else {
-            Word *w = word(S.semi, 30, S.message, 1500);
-            float half = w ? w->w / 2.0f + 40 : 0;
+            float half = fminf(1500, (float)text_w(U.semi, 30, S.message)) / 2 + 40;
             r_shape(W / 2.0f - half, 505, 2 * half, 74, 37, 20, 20, 24, 235, 0, 1, 1);
-            put(S.semi, 30, S.message, W / 2.0f, 542, 1500, 1, 1);
+            put(U.semi, 30, S.message, W / 2.0f, 542, 1500, 1, 1);
         }
     }
     if (S.diagnostics) draw_diagnostics();
-    for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
-        if (!words[i].s || SDL_GetTicks() - words[i].used < 3000) continue;
-        r_tex_free(&words[i].t);
-        free(words[i].s);
-        words[i] = (Word){ 0 };
-    }
+    ui_words_clean();
 }
 
 /* ---- keys ---- */
@@ -745,10 +634,11 @@ static int key(SDL_Keycode sym, int scancode)
 {
     SDL_Keycode k = remote_key(sym);
     S.dirty = 1;
-    if (k == KEY_YELLOW || k == SDLK_0 || k == SDLK_y) {
+    if (k == SDLK_0 || ((k == KEY_YELLOW || k == SDLK_y) && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
         S.diagnostics = !S.diagnostics;
         return 1;
     }
+    if (k == KEY_YELLOW || k == SDLK_y) return 1;
     if (S.diagnostics && is_back(k)) {
         S.diagnostics = 0;
         return 1;
@@ -763,24 +653,36 @@ static int key(SDL_Keycode sym, int scancode)
         else player_key(k);
         return 1;
     }
-    if (is_back(k)) {
-        if (!S.play_asked) return 0;
-        S.play_asked = 0;
+    if (S.play_asked) {
+        if (is_back(k)) S.play_asked = 0;
         return 1;
     }
+    if (S.screen == TITLE) {
+        title_key(is_back(k) ? SDLK_ESCAPE : k);
+        if (!title_item()) S.screen = HOME;
+        return 1;
+    }
+    if (is_back(k)) return 0;
     if (S.screen == LOADING && k == SDLK_RETURN && S.message[0]) {
         S.message[0] = 0;
         ask_rows();
     }
     if (S.screen != HOME) return 1;
-    if (k == SDLK_RETURN) open_title();
-    else if (!S.play_asked) move((k == SDLK_RIGHT) - (k == SDLK_LEFT), (k == SDLK_DOWN) - (k == SDLK_UP));
+    if (k == SDLK_RETURN) {
+        if (!focused()) return 1;
+        title_open(focused());
+        S.screen = TITLE;
+    } else move((k == SDLK_RIGHT) - (k == SDLK_LEFT), (k == SDLK_DOWN) - (k == SDLK_UP));
     return 1;
 }
 
 /* The pointer: the card under it takes the focus. */
 static int point(int x, int y)
 {
+    if (S.screen == TITLE && !S.play_asked) {
+        S.dirty = 1;
+        return title_point(x, y);
+    }
     if (S.screen != HOME || S.play_asked || y < CARD_Y || y > CARD_Y + CARD_H) return 0;
     Row *r = &rows[S.row];
     float at = (x - CARD_X) / (float)PITCH + r->first;
@@ -868,10 +770,10 @@ int main(void)
     char *found = SDL_GetBasePath(), base[400], ca[460];
     snprintf(base, sizeof base, "%s", found ? found : "./");
     SDL_free(found);
-    S.medium = font(base, "Medium");
-    S.semi = font(base, "SemiBold");
-    S.bold = font(base, "Bold");
-    if (!S.medium || !S.semi || !S.bold) {
+    U.medium = font(base, "Medium");
+    U.semi = font(base, "SemiBold");
+    U.bold = font(base, "Bold");
+    if (!U.medium || !U.semi || !U.bold) {
         say("fonts are missing");
         return 1;
     }
@@ -902,9 +804,9 @@ int main(void)
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                if (S.screen != HOME || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
+                if ((S.screen != HOME && S.screen != TITLE) || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
                 break;
-            case SDL_MOUSEWHEEL: if (S.screen == HOME && !S.play_asked && e.wheel.y) move(0, e.wheel.y < 0 ? 1 : -1); break;
+            case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
             case SDL_APP_DIDENTERFOREGROUND: hide(0); break;
             case SDL_WINDOWEVENT:

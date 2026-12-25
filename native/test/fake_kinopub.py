@@ -10,6 +10,9 @@ plot = ("Экспедиция возвращается на Землю с гру
         "в маленьком городке пропадают люди, а единственный свидетель уверен, что времени осталось до рассвета. "
         "Молодой журналист берётся за расследование и понимает, что искать придётся среди своих.")
 polls = 0
+seen, followed = {(5, 1, 1), (5, 1, 2)}, {10}  # (title, season, episode); titles
+folders = [{"id": 1, "title": "Посмотреть вечером", "count": 12}, {"id": 2, "title": "Для всей семьи", "count": 3}, {"id": 3, "title": "Документальное", "count": 0}]
+inside = {(4, 1)}  # (title, folder)
 
 
 def item(i, full):
@@ -24,12 +27,19 @@ def item(i, full):
         it["plot"] = plot
         if i % 2 == 0:
             it["posters"]["wide"] = "http://127.0.0.1:%d/wide.jpg" % port
+        it["director"], it["cast"] = "Дени Вильнёв", "Эми Адамс, Джереми Реннер, Форест Уитакер, Майкл Стулбарг, Марк О’Брайен"
+        if i % 3 == 0:
+            it["trailer"] = {"id": 1, "url": "http://127.0.0.1:%d/trailer.mp4" % port}
         video = {"id": i, "number": 1, "title": "", "watching": {"status": 0, "time": 1834},
                  "files": [{"quality": "1080p", "url": {"hls4": "http://127.0.0.1:%d/film.m3u8" % port}}]}
         if it["type"] == "serial":
-            it["seasons"] = [{"number": 1, "episodes": [dict(video, title="Начало", watching={"status": 1}), dict(video, number=2, title="Ночная смена")]}]
+            names = ["Начало", "Ночная смена", "Тот, кто ждёт на берегу, пока не погаснет маяк", "", "Обратный отсчёт", "Рассвет"]
+            it["seasons"] = [{"number": s, "episodes": [
+                dict(video, number=e, title=names[(e - 1) % 6], duration=2900 + e * 60, thumbnail="http://127.0.0.1:%d/%s" % (port, "wide.jpg" if e % 4 else "none.jpg"),
+                     watching={"status": 1 if (i + 1, s, e) in seen else 0 if (s, e) == (1, 3) else -1, "time": 1834 if (s, e) == (1, 3) else 0})
+                for e in range(1, 11)]} for s in range(1, 4 + i)]
         else:
-            it["videos"] = [video]
+            it["videos"] = [dict(video, watching={"status": 1 if (i + 1, 0, 1) in seen else 0, "time": 1834})]
     return it
 
 
@@ -46,7 +56,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         global polls
-        form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        if self.path.startswith("/v1/bookmarks/"):
+            if not self.headers.get("Authorization") or self.headers.get("Content-Type") != "application/json":
+                return self.answer(400, {})
+            b = json.loads(body)
+            (inside.add if self.path.endswith("/add") else inside.discard)((b["item"], b["folder"]))
+            return self.answer(500 if b["folder"] == 3 else 200, {"status": 200})  # the third refuses
+        form = urllib.parse.parse_qs(body)
         if form.get("grant_type") == ["device_code"]:
             return self.answer(200, {"code": "c", "user_code": "K7PX2", "verification_uri": "https://kino.watch/device", "interval": 3})
         polls += 1
@@ -61,9 +78,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, open(os.path.join(root, p.lstrip("/")), "rb").read(), "image/jpeg")
         if not self.headers.get("Authorization"):
             return self.answer(401, {})
+        q = {k: int(v[0]) for k, v in urllib.parse.parse_qs(url.query).items() if v[0].isdigit()}
+        if p == "/v1/watching/toggle":
+            seen.symmetric_difference_update({(q["id"], q.get("season", 0), q["video"])})
+            return self.answer(200, {"status": 200})
+        if p == "/v1/watching/togglewatchlist":
+            followed.symmetric_difference_update({q["id"]})
+            return self.answer(200, {"status": 200})
+        if p == "/v1/watching/marktime":
+            return self.answer(200, {"status": 200})
+        if p == "/v1/bookmarks":
+            return self.answer(200, {"items": folders})
+        if p == "/v1/bookmarks/get-item-folders":
+            return self.answer(200, {"folders": [f for f in folders if (q["item"], f["id"]) in inside]})
+        if p == "/v1/items/similar":
+            return self.answer(200, {"items": [item(q["id"] + k, False) for k in range(1, 12)]})
+        if p == "/v1/watching/serials":
+            return self.answer(200, {"items": [item(i - 1, False) for i in sorted(followed)]})
         if p.startswith("/v1/items/"):
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
-        start = {"/v1/watching/movies": 3, "/v1/watching/serials": -1}.get(p, sum(url.query.encode()) % 40)
+        start = {"/v1/watching/movies": 3}.get(p, sum(url.query.encode()) % 40)
         n = 4 if "movies" in p else 20
         self.answer(200, {"items": [] if start < 0 else [item(start + k, False) for k in range(n)]})
 

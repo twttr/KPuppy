@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""The whole app, built with CHECK=1, walked through its screens by a script on a stand-in KinoPub: an error with memory fails it.
+Needs xvfb-run and Mesa."""
+import os, struct, subprocess, sys, tempfile, zlib
+
+here = os.path.dirname(os.path.abspath(__file__))
+KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;3500 Return;3900 Escape;4000 Right;4100 Return;4400 Return;
+4600 Left;4700 Left;4800 Return;5400 Right;5500 Return;6300 Escape;6500 Down;6600 Right;6700 Return;6750 Down;7200 Return;7500 Escape;
+7600 Escape;7650 Escape;8000 Down;8100 Return;8800 Down;8900 Right;8950 Right;9000 Down;9100 Right;9200 y;9500 y;9600 Right;
+9700 Return;10500 Escape;10700 Down;10800 Right;10900 Return;10950 Escape;11000 Return;11010 Return;11020 Escape;11030 Escape;11500 0;
+11800 Escape;12000 Escape;12400 Down;12500 Down;12600 Down;13000 shot /dev/null;13500 quit"""
+WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "the end;"]
+
+
+def png(w, h, colour):
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + bytes(colour) * w) * h)) + chunk(b"IEND", b""))
+
+
+with tempfile.TemporaryDirectory() as d:
+    os.mkdir(d + "/posters")
+    open(d + "/posters/p.jpg", "wb").write(png(300, 450, (150, 60, 40)))
+    open(d + "/wide.jpg", "wb").write(png(1280, 720, (40, 60, 150)))
+    open(d + "/catalog.tsv", "w").write("".join("p\t%d\tНазвание %d / Title %d\n" % (1950 + i, i, i) for i in range(24)))
+    server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, "8097"])
+    try:
+        # signed in already: the sign-in has its own test
+        open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
+        env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=KEYS.replace("\n", ""), ASAN_OPTIONS="detect_leaks=0")
+        run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    finally:
+        server.kill()
+missing = [w for w in WANTED if w not in run.stdout]
+if run.returncode or missing:
+    print(run.stdout)
+    sys.exit("walk: exit status %d, not in the log: %s" % (run.returncode, missing))
+print("walk: ok,", run.stdout.count(": 200"), "answers")

@@ -157,7 +157,7 @@ static int renew(void)
     return ok ? 1 : refused ? -1 : 0;
 }
 
-Reply kp_get(const char *path)
+Reply kp_call(const char *path, const char *post)
 {
     Reply a = { 0 };
     char url[1024], token[512];
@@ -174,7 +174,7 @@ Reply kp_get(const char *path)
             return a;
         }
         free(a.body);
-        a = http(url, NULL, token);
+        a = http(url, post, token);
         if (a.status != 401) break;
     }
     int n = (int)strcspn(path, "?");
@@ -288,12 +288,13 @@ void kp_item_free(Item *it)
     memset(it, 0, sizeof *it);
 }
 
-/* hls2 before the web app's hls4: that has a playlist for each voice and subtitle, takes the TV 7 s to start instead of 3,
- * and one of them missing on KinoPub's side ends the whole film. It'll be needed once voices can be chosen.
+/* hls first: it's of one quality. The others are adaptive, and the TV begins them at their worst for some ten seconds.
+ * hls4 (the web app's first) also has a playlist for each voice and subtitle, and one of them missing on KinoPub's side
+ * ends the whole film.
  * 1080p at most first, as the prototype is to show that films play at all, then the best there is. */
 static void addresses(Play *p, const cJSON *video)
 {
-    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *kind[] = { "hls2", "hls4", "hls", "http" };
+    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *kind[] = { "hls", "hls2", "hls4", "http" };
     const int most = sizeof p->from_where / sizeof *p->from_where;
     const cJSON *files = at(video, "files"), *f;
     for (int q = 0; q < 4; q++)
@@ -308,40 +309,102 @@ static void addresses(Play *p, const cJSON *video)
         }
 }
 
-static int take_video(Play *p, const cJSON *v, int season)
+static int add_episode(Title *t, const cJSON *v, int season)
 {
-    const cJSON *watching = at(v, "watching");
-    addresses(p, v);
-    if (!p->n) return 0;
-    p->video = (int)num(v, "number");
-    if (!p->video) p->video = 1;
-    p->season = season;
-    /* status 1: watched to the end, so from the start again */
-    p->from = num(watching, "status") == 1 ? 0 : (int)num(watching, "time");
-    if (season) {
-        const char *t = str(v, "title");
-        snprintf(p->label, sizeof p->label, "Сезон %d, серия %d%s%.120s", season, p->video, *t ? ": " : "", t);
-    }
+    Episode *more = realloc(t->ep, (size_t)(t->n + 1) * sizeof *more);
+    if (!more) return 0;
+    t->ep = more;
+    Episode *e = &t->ep[t->n++];
+    const cJSON *w = at(v, "watching");
+    const char *title = str(v, "title"), *thumb = str(v, "thumbnail");
+    *e = (Episode){ .number = (int)num(v, "number"), .season = season, .seconds = (int)num(v, "duration"), .time = (int)num(w, "time") };
+    if (!e->number) e->number = 1;
+    e->seen = num(w, "status") == 1 || num(v, "watched") == 1;
+    if (e->seen) e->time = 0; /* from the start again */
+    copy(e->title, sizeof e->title, title, strlen(title));
+    if (strlen(thumb) < sizeof e->thumb) strcpy(e->thumb, thumb);
     return 1;
 }
 
-int kp_play(const char *json, Play *p)
+int kp_title(const char *json, Title *t)
 {
-    memset(p, 0, sizeof *p);
     cJSON *o = json ? cJSON_Parse(json) : NULL;
-    const cJSON *item = at(o, "item"), *s, *e, *first = NULL, *next = NULL;
-    int first_season = 0, next_season = 0;
-    cJSON_ArrayForEach(s, at(item, "seasons")) {
-        cJSON_ArrayForEach(e, at(s, "episodes")) {
-            int number = (int)num(s, "number");
-            if (!first) first = e, first_season = number;
-            if (!next && num(at(e, "watching"), "status") != 1) next = e, next_season = number;
-        }
+    const cJSON *item = at(o, "item"), *s, *e;
+    int ok = cJSON_IsObject(item);
+    if (ok) {
+        const char *director = str(item, "director"), *cast = str(item, "cast"), *trailer = str(at(item, "trailer"), "url");
+        fill(&t->it, item);
+        t->it.detailed = 1;
+        copy(t->director, sizeof t->director, director, strlen(director));
+        copy(t->cast, sizeof t->cast, cast, strlen(cast));
+        /* (some are only a page of YouTube's) */
+        int plays = !strncmp(trailer, "http", 4) && !strstr(trailer, "youtu") && strlen(trailer) < sizeof t->trailer;
+        strcpy(t->trailer, plays ? trailer : "");
+        free(t->ep);
+        t->ep = NULL;
+        t->n = 0;
+        cJSON_ArrayForEach(s, at(item, "seasons")) cJSON_ArrayForEach(e, at(s, "episodes")) add_episode(t, e, (int)num(s, "number"));
+        if (!t->n) cJSON_ArrayForEach(e, at(item, "videos")) add_episode(t, e, 0);
     }
-    int ok;
-    if (next) ok = take_video(p, next, next_season);
-    else if (first) ok = take_video(p, first, first_season);
-    else ok = take_video(p, cJSON_GetArrayItem(at(item, "videos"), 0), 0);
     cJSON_Delete(o);
     return ok;
+}
+
+int kp_next(const Title *t)
+{
+    for (int i = 0; i < t->n; i++) if (!t->ep[i].seen) return i;
+    return t->n ? 0 : -1;
+}
+
+int kp_play(const char *json, int season, int video, Play *p)
+{
+    memset(p, 0, sizeof *p);
+    Title t = { 0 };
+    kp_title(json, &t);
+    int k = kp_next(&t);
+    if (video)
+        for (k = t.n - 1; k >= 0 && (t.ep[k].season != season || t.ep[k].number != video);) k--;
+    if (k >= 0) {
+        const Episode *e = &t.ep[k];
+        cJSON *o = cJSON_Parse(json);
+        const cJSON *item = at(o, "item"), *s, *v = NULL;
+        int left = k; /* the k-th, counted as kp_title() does */
+        cJSON_ArrayForEach(s, at(item, "seasons")) {
+            int here = cJSON_GetArraySize(at(s, "episodes"));
+            if (left < here) {
+                v = cJSON_GetArrayItem(at(s, "episodes"), left);
+                break;
+            }
+            left -= here;
+        }
+        addresses(p, v ? v : cJSON_GetArrayItem(at(item, "videos"), k));
+        cJSON_Delete(o);
+        p->video = e->number;
+        p->season = e->season;
+        p->from = e->time;
+        if (e->season) snprintf(p->label, sizeof p->label, "Сезон %d, серия %d%s%.120s", e->season, e->number, *e->title ? ": " : "", e->title);
+        else if (t.n > 1) snprintf(p->label, sizeof p->label, "%.180s", e->title);
+    }
+    kp_item_free(&t.it);
+    free(t.ep);
+    return p->n > 0;
+}
+
+Folder *kp_folders(const char *json, const char *key, int *n)
+{
+    *n = 0;
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *list = at(o, key), *v;
+    int count = cJSON_GetArraySize(list);
+    Folder *f = count ? calloc((size_t)count, sizeof *f) : NULL;
+    if (f) cJSON_ArrayForEach(v, list) {
+        const char *t = str(v, "title");
+        if (!num(v, "id")) continue;
+        f[*n].id = (int)num(v, "id");
+        f[*n].count = (int)num(v, "count");
+        copy(f[*n].title, sizeof f->title, t, strlen(t));
+        ++*n;
+    }
+    cJSON_Delete(o);
+    return f;
 }

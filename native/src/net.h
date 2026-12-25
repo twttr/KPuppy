@@ -10,7 +10,7 @@ typedef struct {
     size_t len;
 } Reply;
 
-/* Blocking. post NULL: GET. bearer may be NULL. */
+/* Blocking. post NULL: GET; a form, or JSON when it begins with a brace. bearer may be NULL. */
 Reply http(const char *url, const char *post, const char *bearer);
 
 typedef struct Result {
@@ -25,8 +25,8 @@ typedef struct Result {
 extern Uint32 net_event; /* pushed when a result is ready */
 
 void net_start(const char *ca_file);
-/* An API call, with the token kept in kinopub.c. */
-void job_api(const char *path, int tag, int a, int b);
+/* An API call, with the token kept in kinopub.c; post as http() takes it. */
+void job_api(const char *path, const char *post, int tag, int a, int b);
 /* Any blocking work: fn fills r. */
 void job_call(void (*fn)(Result *r), int tag);
 /* A picture, shrunk to cover fit_w x fit_h. soon: ahead of the others. */

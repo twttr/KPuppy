@@ -1,0 +1,191 @@
+#include "ui.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+struct Ui U;
+
+/* ---- words ---- */
+
+typedef struct {
+    Tex *t;
+    Font *f;
+    int px, max, w, h;
+    Uint32 used; /* when: those nobody draws any more go */
+    char *s;
+} Word;
+static Word words[160];
+
+/* A text's texture, made once and kept while it's in use. */
+static Word *word(Font *f, int px, const char *s, int max)
+{
+    Word *old = &words[0];
+    if (!s || !*s) return NULL;
+    for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
+        Word *w = &words[i];
+        if (w->s && w->f == f && w->px == px && w->max == max && !strcmp(w->s, s)) {
+            w->used = SDL_GetTicks();
+            return w;
+        }
+        if (w->used < old->used) old = w;
+    }
+    r_tex_free(&old->t);
+    free(old->s);
+    *old = (Word){ .f = f, .px = px, .max = max, .used = SDL_GetTicks(), .s = strdup(s) };
+    old->t = text_render(f, (float)px, s, max, &old->w, &old->h);
+    return old;
+}
+
+/* Draws it from x (align 0), about x (1) or up to x (2), its middle at y. Returns its width. */
+int put(Font *f, int px, const char *s, float x, float y, int max, int align, float alpha)
+{
+    return put_grey(f, px, s, x, y, max, align, alpha, 255);
+}
+
+int text_w(Font *f, int px, const char *s)
+{
+    Word *w = word(f, px, s, 0);
+    return w ? w->w : 0;
+}
+
+int put_grey(Font *f, int px, const char *s, float x, float y, int max, int align, float alpha, int grey)
+{
+    Word *w = alpha > 0.004f ? word(f, px, s, max) : NULL;
+    if (!w || !w->t) return 0;
+    r_image(w->t, roundf(x - align * w->w / 2.0f), roundf(y - w->h / 2.0f), (float)w->w, (float)w->h, (Uint8)grey, (Uint8)grey, (Uint8)grey, (Uint8)(alpha * 255), 0);
+    return w->w;
+}
+
+int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lines, float step, float alpha, int measure)
+{
+    char line[600];
+    int n = 0;
+    while (s && *s && n < lines) {
+        s = text_wrap(f, (float)px, max, s, line, sizeof line, n == lines - 1);
+        if (!measure) put(f, px, line, x, y + n * step, max, 0, alpha);
+        n++;
+    }
+    return n;
+}
+
+/* Lets go of the words nobody draws any more. */
+void ui_words_clean(void)
+{
+    for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
+        if (!words[i].s || SDL_GetTicks() - words[i].used < 3000) continue;
+        r_tex_free(&words[i].t);
+        free(words[i].s);
+        words[i] = (Word){ 0 };
+    }
+}
+
+/* ---- motion ---- */
+
+int moving;
+
+void spring(float *x, float *v, float to, float response, float damping, float dt)
+{
+    if (*x == to && *v == 0) return;
+    float k = 2 * (float)M_PI / response, c = 2 * damping * k;
+    k *= k;
+    int n = (int)ceilf(dt * 240);
+    for (int i = 0; i < n; i++) {
+        *v += (-k * (*x - to) - c * *v) * dt / n;
+        *x += *v * dt / n;
+    }
+    if (fabsf(*x - to) < 0.0005f && fabsf(*v) < 0.005f) {
+        *x = to;
+        *v = 0;
+    } else {
+        moving = 1;
+    }
+}
+
+void fade(float *x, float to, float seconds, float dt)
+{
+    if (*x == to) return;
+    float step = dt / seconds;
+    *x = *x < to ? fminf(to, *x + step) : fmaxf(to, *x - step);
+    if (*x != to) moving = 1;
+}
+
+/* ---- pieces ---- */
+
+int strip_move(int n, int *focus, int *first, int seen, int dx)
+{
+    int f = *focus + dx, most = n > seen ? n - seen : 0;
+    if (f < 0 || f >= n) return 0;
+    *focus = f;
+    /* one more card stays in sight on the side it moves to */
+    if (f <= *first) *first = f > 0 ? f - 1 : 0;
+    if (f >= *first + seen - 1) *first = f - seen + 2;
+    if (*first > most) *first = most;
+    return 1;
+}
+
+void glass(float x, float y, float w, float h, float radius, float legible, float alpha)
+{
+    Glass g = { .x = x, .y = y, .w = w, .h = h, .radius = radius, .legible = legible, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = alpha };
+    r_glass(&g);
+}
+
+void draw_spinner(float x, float y, float size, float alpha)
+{
+    for (int i = 0; i < 10; i++) {
+        float a = i * 2 * (float)M_PI / 10, lit = fmodf(U.spin * 10 + 10 - i, 10) / 10;
+        r_shape(x + cosf(a) * size - 4, y + sinf(a) * size - 4, 8, 8, 4, 255, 255, 255, (Uint8)(255 * alpha * (1 - 0.85f * lit)), 0, 1, 1);
+    }
+    moving = 1;
+}
+
+void clock_text(char *s, size_t cap, int ms)
+{
+    int t = ms / 1000;
+    if (t >= 3600) snprintf(s, cap, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+    else snprintf(s, cap, "%d:%02d", t / 60, t % 60);
+}
+
+void draw_about(const Item *it, float foot, float a)
+{
+    char meta[420] = "", part[60];
+#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
+    if (it->year) ADD("%d", it->year);
+    size_t n = strlen(meta);
+    if (it->genres[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->genres);
+    n = strlen(meta);
+    if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
+    if (it->minutes >= 60) ADD("%d ч %02d мин", it->minutes / 60, it->minutes % 60);
+    else if (it->minutes) ADD("%d мин", it->minutes);
+    if (it->kinopoisk > 0) ADD("КП %.1f", it->kinopoisk);
+    if (it->imdb > 0) ADD("IMDb %.1f", it->imdb);
+#undef ADD
+    /* from the bottom up, so its foot stays where it is */
+    int plot = put_lines(U.medium, 27, it->plot, 0, 0, 1000, 4, 0, 0, 1);
+    float y = foot - (plot - 1) * 38;
+    if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, 1000, 4, 38, a * 0.86f, 0);
+    else y += 38;
+    put(U.semi, 28, meta, LEFT, y - 52, 1300, 0, a);
+    int lines = put_lines(U.bold, 68, it->title, 0, 0, 1150, 2, 0, 0, 1);
+    float top = y - 122 - (it->original[0] ? 48 : 0) - (lines - 1) * 78;
+    if (it->original[0]) put(U.medium, 29, it->original, LEFT, y - 104, 1100, 0, a * 0.66f);
+    put_lines(U.bold, 68, it->title, LEFT, top, 1150, 2, 78, a, 0);
+}
+
+void draw_picture(const Tex *t, const char *title, float x, float y, float cw, float ch, float most, float s, float in, float alpha)
+{
+    float grow = 1 + most * s, w = cw * grow, h = ch * grow, radius = 16 * grow;
+    x -= (w - cw) / 2;
+    y -= (h - ch) / 2;
+    if (s > 0.01f) r_shadow_under(x, y, w, h, radius, 44, 20, 0.55f * s * alpha);
+    if (!t || in < 1) {
+        r_shape(x, y, w, h, radius, 58, 58, 66, (Uint8)(150 * alpha), 0, 1, 1);
+        if (title) put_lines(U.semi, 24, title, x + 16, y + 40, (int)cw - 32, 5, 31, alpha, 0);
+    }
+    if (t) r_cover(t, x, y, w, h, (Uint8)(255 * alpha * in), radius);
+    if (s > 0.01f) {
+        r_sheen(x, y, w, h, radius, -0.6f, -0.8f, s * alpha);
+        r_rim(x, y, w, h, radius, 2, (Uint8)(190 * s * alpha), -0.6f, -0.8f);
+    }
+}

@@ -40,13 +40,31 @@ int main(void)
     /* the first episode not watched, at its place, in 1080p */
     assert(kp_play("{\"item\":{\"id\":7,\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":9}},"
                    "{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61},\"files\":["
-                   "{\"quality\":\"2160p\",\"url\":{\"hls4\":\"http://a/4k\"}},{\"quality\":\"1080p\",\"url\":{\"hls4\":\"http://a/hd\"}}]}]}]}}", &p));
+                   "{\"quality\":\"2160p\",\"url\":{\"hls4\":\"http://a/4k\"}},{\"quality\":\"1080p\",\"url\":{\"hls4\":\"http://a/hd\"}}]}]}]}}", 0, 0, &p));
     assert(p.n == 2 && !strcmp(p.from_where[0].url, "http://a/hd") && !strcmp(p.from_where[1].kind, "2160p hls4") && p.season == 1 && p.video == 2 && p.from == 61 && strstr(p.label, "Ложь"));
     /* a film seen to its end starts over */
     assert(kp_play("{\"item\":{\"id\":8,\"videos\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":5000},"
-                   "\"files\":[{\"quality\":\"720p\",\"url\":{\"http\":\"http://a/f.mp4\"}}]}]}}", &p));
+                   "\"files\":[{\"quality\":\"720p\",\"url\":{\"http\":\"http://a/f.mp4\"}}]}]}}", 0, 0, &p));
     assert(p.n == 1 && !strcmp(p.from_where[0].url, "http://a/f.mp4") && p.season == 0 && p.from == 0);
-    assert(!kp_play("{\"item\":{\"id\":9,\"videos\":[]}}", &p) && !kp_play("", &p));
+    assert(!kp_play("{\"item\":{\"id\":9,\"videos\":[]}}", 0, 0, &p) && !kp_play("", 0, 0, &p));
+
+    /* a title's page: two seasons, a trailer that is only YouTube's page; and one episode of it chosen */
+    const char *series = "{\"item\":{\"id\":7,\"director\":\"Баран бо Одар\",\"cast\":\"Луис Хофманн\",\"trailer\":{\"url\":\"https://youtu.be/x\"},\"seasons\":["
+        "{\"number\":1,\"episodes\":[{\"number\":1,\"watched\":1,\"duration\":3000},{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61}}]},"
+        "{\"number\":2,\"episodes\":[{\"number\":1,\"watching\":{\"status\":-1},\"files\":[{\"quality\":\"720p\",\"url\":{\"hls\":\"http://a/s2e1\"}}]}]}]}}";
+    Title t = { 0 };
+    assert(kp_title(series, &t) && t.n == 3 && t.ep[0].seen && t.ep[1].time == 61 && !t.ep[1].seen && t.ep[2].season == 2 && kp_next(&t) == 1);
+    assert(!t.trailer[0] && !strcmp(t.director, "Баран бо Одар") && t.ep[0].seconds == 3000);
+    assert(!kp_title("<html>", &t) && t.n == 3);
+    assert(kp_play(series, 2, 1, &p) && !strcmp(p.from_where[0].url, "http://a/s2e1") && p.season == 2 && p.video == 1);
+    assert(!kp_play(series, 2, 9, &p) && !kp_play(series, 1, 2, &p));
+    assert(kp_title("{\"item\":{\"id\":8,\"videos\":[]}}", &t) && t.n == 0 && kp_next(&t) == -1);
+    kp_item_free(&t.it);
+    free(t.ep);
+    Folder *f = kp_folders("{\"items\":[{\"id\":3,\"title\":\"Вечером\",\"count\":\"4\"},{\"title\":\"no id\"}]}", "items", &n);
+    assert(n == 1 && f[0].id == 3 && f[0].count == 4 && !strcmp(f[0].title, "Вечером"));
+    free(f);
+    assert(!kp_folders("{\"items\":{}}", "folders", &n) && n == 0);
 
     char dir[] = "/tmp/kpuppy-test-XXXXXX", file[100];
     assert(mkdtemp(dir));
@@ -59,12 +77,12 @@ int main(void)
     /* a renewal the network lost leaves the sign-in; one KinoPub refuses ends it */
     asked = 0;
     next[0].status = 401, next[1].status = 0, next[1].body = NULL;
-    Reply a = kp_get("/v1/items");
+    Reply a = kp_call("/v1/items", NULL);
     assert(a.status == 0 && kp_signed_in());
     free(a.body);
     asked = 0;
     next[1].status = 400;
-    a = kp_get("/v1/items");
+    a = kp_call("/v1/items", NULL);
     assert(a.status == 401);
     free(a.body);
     kp_sign_out();

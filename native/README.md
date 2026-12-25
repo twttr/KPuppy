@@ -1,22 +1,24 @@
 # KPuppy, the native prototype
 
-A test of an idea: KPuppy's home screen drawn by the TV's GPU, in the style of
-[Home+](https://github.com/pbalazaar/home-plus), and a film that starts from it. It installs beside the regular KPuppy
+A test of an idea: KPuppy drawn by the TV's GPU, in the style of
+[Home+](https://github.com/pbalazaar/home-plus). It installs beside the regular KPuppy
 as `com.kpuppy.prototype` and changes nothing in it.
 
-It has sign-in by code, rows of posters, the picture and plot of the title in focus, playing a film or the first unwatched
-episode from where it was left, pause, seeking, and saving the position. It has no search, title page, episode list, audio
-tracks, subtitles or choice of quality (it takes 1080p). Video is written for webOS 3 and 4; on webOS 5 and later only the
+It has sign-in by code, rows of posters, the picture and plot of the title in focus, and a page for each title: director and
+cast, seasons and episodes with what's been watched, bookmark folders, the watchlist, the trailer and similar titles. A film
+or an episode plays from where it was left, with pause and seeking, and the position is saved. It has no search, settings,
+audio tracks, subtitles or choice of quality (it takes 1080p). Video is written for webOS 3 and 4; on webOS 5 and later only the
 interface works.
 
 ## Remote
 
-| Button | Home | Film |
-|---|---|---|
-| Arrows | move | left and right seek by 15 seconds |
-| OK | play | pause |
-| Back | quit | back to the home screen |
-| Yellow or 0 | log and drawing speed | the same |
+| Button | Home | Title page | Film |
+|---|---|---|---|
+| Arrows | move | move | left and right seek by 15 seconds |
+| OK | open the page | press the button, play the episode, open the title | pause |
+| Back | quit | the page before | back to the page |
+| Yellow | log and drawing speed | on an episode: watched or not; elsewhere the log | log |
+| 0 | log | log | log |
 
 The same log is in `/tmp/kpuppy.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.prototype/`). The app also
 takes key presses and pictures of its screen from a file there, `/tmp/kpuppy.do` (`src/script.h`):
@@ -26,6 +28,7 @@ takes key presses and pictures of its screen from a file there, `/tmp/kpuppy.do`
 ## Building
 
     make test                                                     # reading KinoPub's answers
+    make walk                                                     # the whole app under ASan and UBSan, through its screens
     make preview && python3 test/fake_kinopub.py <folder> &       # the screen on a computer (Linux)
     KPUPPY_API=http://127.0.0.1:8099 KPUPPY_DATA=/tmp/kp build/host/kpuppy
     KPUPPY_CLIENT_SECRET=... make ipk WEBOS_SDK=...               # the package for the TV
@@ -41,9 +44,10 @@ matters: stream, load, connect, describe the picture, window. There are pauses o
 comes too early is lost, and the film has sound but no picture. The plane has to be given back on exit and after a crash,
 or the next run doesn't get it.
 
-Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound, seeking, pause and resume work. A film's `hls4`
-address has a playlist for each voice and subtitle, and the TV gives up on all of it when one of them is missing on
-KinoPub's side (404). So the app asks for `hls2` first, and tries the film's other addresses when one fails.
+Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound, seeking, pause and resume work. The app asks for a
+film's `hls` address first, which is of one quality: the TV begins the adaptive ones (`hls2`, `hls4`) at their worst, and
+gives up on all of `hls4` when a single voice's or subtitle's playlist is missing on KinoPub's side (404). When an address
+fails, the next one is tried.
 
 ## Other people's work
 
