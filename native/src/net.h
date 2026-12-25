@@ -26,6 +26,8 @@ extern Uint32 net_event; /* pushed when a result is ready */
 
 void net_start(const char *ca_file);
 /* An API call, with the token kept in kinopub.c; post as http() takes it. */
+/* Set before net_start(): called on the worker with each picture once it's decoded. */
+extern void (*net_decoded)(Result *r);
 void job_api(const char *path, const char *post, int tag, int a, int b);
 /* Any blocking work: fn fills r. */
 void job_call(void (*fn)(Result *r), int tag);

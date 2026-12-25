@@ -10,6 +10,7 @@ enum { CARD_W = 212, CARD_H = 318, PITCH = CARD_W + 42 };
 extern struct Ui {
     Font *medium, *semi, *bold;
     float spin; /* the spinners' turn, 0 to 1 */
+    float blurred; /* how blurred the picture under the glass is shown */
     int measure; /* part() counts */
 } U;
 extern int moving; /* set by whatever isn't at rest yet: there will be another frame */

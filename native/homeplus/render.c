@@ -23,7 +23,7 @@
     X(EnableVertexAttribArray) X(FramebufferTexture2D) X(GenBuffers) X(GenFramebuffers) X(GenTextures)       \
     X(GetIntegerv) X(GetProgramInfoLog) X(GetProgramiv) X(GetShaderInfoLog) X(GetShaderiv) X(GetString)     \
     X(GetUniformLocation)                                                                                   \
-    X(LinkProgram) X(PixelStorei) X(ReadPixels) X(ShaderSource) X(TexImage2D) X(TexParameteri) X(Uniform1f)  \
+    X(LinkProgram) X(PixelStorei) X(ReadPixels) X(Scissor) X(ShaderSource) X(TexImage2D) X(TexParameteri) X(Uniform1f)  \
     X(Uniform1i) X(Uniform2f) X(Uniform4f) X(UseProgram) X(VertexAttribPointer) X(Viewport)
 
 static struct {
@@ -968,6 +968,22 @@ void r_glass(const Glass *g)
     gl.Uniform1f(R.glass.alpha, g->alpha);
     gl.Uniform2f(R.glass.behind, g->blurred, 1 - g->dimmed);
     quad(&R.glass, g->x, g->y, g->w, g->h);
+}
+
+/* KPuppy: only the glass's edge, past which it's clear and nothing is drawn (a big panel's middle is a third of the screen). */
+void r_glass_edge(const Glass *g, float edge)
+{
+    float x = g->x + R.ox + R.tx, y = g->y + R.oy + R.ty, kx = (float)R.dw / R.lw, ky = (float)R.dh / R.lh;
+    float in = fmaxf(0, g->h - 2 * edge);
+    const float part[4][4] = { { x, y, g->w, edge }, { x, y + edge + in, g->w, edge }, { x, y + edge, edge, in }, { x + g->w - edge, y + edge, edge, in } };
+    gl.Enable(GL_SCISSOR_TEST);
+    for (int i = 0; i < 4; i++) {
+        int x0 = (int)floorf(part[i][0] * kx), x1 = (int)floorf((part[i][0] + part[i][2]) * kx);
+        int y0 = (int)floorf(part[i][1] * ky), y1 = (int)floorf((part[i][1] + part[i][3]) * ky);
+        gl.Scissor(x0, R.dh - y1, x1 - x0, y1 - y0);
+        r_glass(g);
+    }
+    gl.Disable(GL_SCISSOR_TEST);
 }
 
 /* ------------------------------------------------------------------ GPU timing */

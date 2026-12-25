@@ -192,7 +192,7 @@ int strip_move(int n, int *focus, int *first, int seen, int dx)
 
 void glass(float x, float y, float w, float h, float radius, float legible, float alpha)
 {
-    Glass g = { .x = x, .y = y, .w = w, .h = h, .radius = radius, .legible = legible, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = alpha };
+    Glass g = { .x = x, .y = y, .w = w, .h = h, .radius = radius, .legible = legible, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = alpha, .blurred = U.blurred };
     r_glass(&g);
 }
 

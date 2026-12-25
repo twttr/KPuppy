@@ -31,7 +31,7 @@ typedef struct Page {
     Zone zone;
     Button button;
     float lit[BUTTON_KINDS], litv[BUTTON_KINDS], chip[100], chipv[100];
-    float in, y, yv;
+    float in, y, yv; /* y: 0 at the buttons, 1 below them */
     int touched; /* by the keys, so the page no longer chooses the focus */
     int followed, in_folder, busy;
     Folder *folders;
@@ -458,7 +458,7 @@ void title_update(float dt)
     fade(&p->in, 1, 0.25f, dt);
     fade(&p->folders_in, (float)p->folders_open, 0.18f, dt);
     /* one step down shows the episodes and what's like it together; without episodes the step is shorter */
-    spring(&p->y, &p->yv, rest ? rest_y(p) : 0, 0.5f, 1, dt);
+    spring(&p->y, &p->yv, (float)rest, 0.5f, 1, dt);
     spring(&p->season.x, &p->season.xv, (float)p->season.first, 0.45f, 1, dt);
     spring(&p->episode.x, &p->episode.xv, (float)p->episode.first, 0.45f, 1, dt);
     spring(&p->likes.x, &p->likes.xv, (float)p->likes.first, 0.45f, 1, dt);
@@ -577,7 +577,7 @@ static void draw_folders(const Page *p, float a)
     }
 }
 
-float title_down(void) { return top ? fmaxf(0, fminf(1, top->y / rest_y(top))) : 0; }
+float title_down(void) { return top ? fmaxf(0, fminf(1, top->y)) : 0; }
 
 void title_draw(void)
 {
@@ -585,14 +585,14 @@ void title_draw(void)
     hits_n = 0;
     if (!p) return;
     const Title *t = &p->t;
-    float a = p->in, y = -p->y, down = title_down(), hero = a * fmaxf(0, 1 - down * 2), small = a * fmaxf(0, down * 2 - 1);
+    float a = p->in, y = -p->y * rest_y(p), down = title_down(), hero = a * fmaxf(0, 1 - down * 2), small = a * fmaxf(0, down * 2 - 1);
     char s[500];
     if (hero > 0) {
         draw_about(&t->it, 500 + y, hero);
         if (t->director[0]) snprintf(s, sizeof s, "Режиссёр: %s", t->director), put(U.medium, 24, s, LEFT, 556 + y, 1000, 0, hero * 0.66f);
         if (t->cast[0]) snprintf(s, sizeof s, "В ролях: %s", t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1000, 0, hero * 0.66f);
         part("words");
-        draw_buttons(p, BUTTON_Y + y, hero);
+        draw_buttons(p, BUTTON_Y + y, hero * (1 - p->folders_in)); /* (the list of folders lies over them) */
         part("buttons");
     }
     if (small > 0) {

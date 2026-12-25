@@ -54,7 +54,7 @@ fails, the next one is tried.
 ## Other people's work
 
 - `homeplus/` is Home+'s renderer, © Paolo Miraka, MIT (`homeplus/LICENSE`). Changed in `render.c`: a window with alpha,
-  and a transparent frame.
+  a transparent frame, and glass with only its edge drawn.
 - The order of the video plane's calls was checked against the fork [darkpal/KPuppy](https://github.com/darkpal/KPuppy)
   (MIT), the measurements of [nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) and the
   [webosbrew samples](https://github.com/webosbrew/samples). No code was taken from them.

@@ -48,7 +48,7 @@ typedef enum { LOGIN, LOADING, HOME, TITLE, PLAYER } Screen;
 
 static struct {
     SDL_Window *win;
-    Tex *scrim, *scrim_down, *glow;
+    Tex *scrim_down, *glow;
     Screen screen;
     int gen;                  /* of the rows: an answer to an earlier sign-in's is dropped */
     int row;
@@ -174,7 +174,7 @@ static void move(int dx, int dy)
 static void want_picture(Uint32 now)
 {
     const Item *it = about();
-    if (!it || (S.screen != HOME && S.screen != TITLE) || now - S.moved < 180) return;
+    if (!it || (S.screen != HOME && S.screen != TITLE) || now - S.moved < 280) return;
     int at = S.row * 1000 + rows[S.row].focus;
     if (!it->detailed && (!it->wide[0] || !it->plot)) {
         if (S.screen == TITLE) return; /* the page asks by itself */
@@ -387,27 +387,29 @@ static float soft_step(float t)
     return t * t * (3 - 2 * t);
 }
 
-/* The darkening for the words: from the left, the foot and the top, in one picture, as each layer over the whole screen
- * costs the TV's GPU. */
-static Tex *make_scrim(void)
+/* Darkens the picture behind everything where the words go: from the left, the foot and the top. Done to the picture itself, on
+ * the worker, as a layer over the whole screen takes the TV's GPU 4 ms of a frame's 16. */
+static void darken(Result *r)
 {
-    enum { w = 240, h = 135 };
-    unsigned char *px = calloc(w * h, 4);
-    for (int y = 0; px && y < h; y++)
-        for (int x = 0; x < w; x++) {
-            float at_x = x * 8 / 1750.0f, at_y = y * 8.0f;
-            float left = 0.9f * soft_step(1 - at_x), foot = 0.82f * soft_step((at_y - 330) / (H - 330)), head = 0.4f * soft_step(1 - at_y / 200);
-            px[(y * w + x) * 4 + 3] = (unsigned char)(255 * (1 - (1 - left) * (1 - foot) * (1 - head)) + 0.5f);
-        }
-    Tex *t = r_tex(px, w, h);
-    free(px);
-    return t;
+    if (r->tag != TAG_PICTURE) return;
+    float s = fmaxf((float)W / r->w, (float)H / r->h); /* where r_cover() puts it */
+    float x0 = (r->w - W / s) / 2, y0 = (r->h - H / s) / 4;
+    float *left = malloc((size_t)r->w * sizeof *left);
+    if (!left) return;
+    for (int x = 0; x < r->w; x++) left[x] = 1 - 0.9f * soft_step(1 - (x - x0) * s / 1750);
+    for (int y = 0; y < r->h; y++) {
+        float at = (y - y0) * s, keep = (1 - 0.82f * soft_step((at - 330) / (H - 330))) * (1 - 0.4f * soft_step(1 - at / 200));
+        unsigned char *p = r->rgba + (size_t)y * r->w * 4;
+        for (int x = 0; x < r->w; x++, p += 4)
+            for (int k = 0; k < 3; k++) p[k] = (unsigned char)(p[k] * keep * left[x] + 0.5f);
+    }
+    free(left);
 }
 
 /* shade: 1, or less for a darker picture. */
 static void draw_behind(float shade)
 {
-    r_fill(12, 12, 15, 255);
+    if (!S.pic || S.screen == LOGIN || S.screen == LOADING || (!S.pic_old && S.pic_in < 1)) r_fill(12, 12, 15, 255);
     if (S.screen == LOGIN || S.screen == LOADING || !S.pic) {
         r_image(S.glow, -500, -700, 1700, 1500, 176, 34, 46, 120, 0);
         r_image(S.glow, 900, 300, 1500, 1300, 40, 60, 150, 110, 0);
@@ -415,7 +417,6 @@ static void draw_behind(float shade)
     if (S.screen == LOGIN || S.screen == LOADING) return;
     if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, H, (Uint8)(255 * shade), 255);
     if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(255 * shade), (Uint8)(255 * S.pic_in));
-    r_image(S.scrim, 0, 0, W, H, 255, 255, 255, 255, 0);
 }
 
 static void draw_clock(void)
@@ -600,6 +601,7 @@ static void render(float dt, const VideoInfo *v)
         r_frame_begin(12, 12, 15);
         /* a poster in place of a wide frame is shown blurred */
         float soft = (S.pic && S.pic_soft ? S.pic_in : 0) + (S.pic_old && S.pic_old_soft ? 1 - S.pic_in : 0);
+        U.blurred = S.screen == HOME || S.screen == TITLE ? fminf(1, soft) : 0;
         if (S.screen == PLAYER) {
             r_backdrop_image(1, 255, 90);
             draw_player(v);
@@ -615,7 +617,7 @@ static void render(float dt, const VideoInfo *v)
             } else {
                 draw_hero();
                 part("words");
-                glass(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 58, 0.25f, 1);
+                r_glass_edge(&(Glass){ .x = PANEL_X, .y = PANEL_Y, .w = PANEL_W, .h = PANEL_H, .radius = 58, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = 1, .blurred = U.blurred }, 60);
                 part("panel");
                 draw_rows();
                 part("rows");
@@ -810,11 +812,11 @@ int main(void)
         say("fonts are missing");
         return 1;
     }
-    S.scrim = make_scrim();
     S.scrim_down = gfx_gradient(1, 0, 0.82f);
     S.glow = gfx_glow(256, 256);
     snprintf(ca, sizeof ca, "%sassets/cacert.pem", base);
     kp_init(data_dir(base));
+    net_decoded = darken;
     net_start(ca);
     video_see_through(S.win);
     video_start();

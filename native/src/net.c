@@ -334,7 +334,8 @@ typedef struct Job {
     struct Job *next;
 } Job;
 
-static SDL_mutex *lock;
+static SDL_mutex *lock, *decoding;
+void (*net_decoded)(Result *r);
 static SDL_cond *wake;
 static Job *jobs;
 static Result *done, **done_tail = &done;
@@ -356,7 +357,13 @@ static int worker(void *arg)
         } else if (j->fit_w) {
             Reply a = http(j->url, NULL, NULL);
             r->status = a.status;
-            if (a.status == 200) decode(r, &a, j->fit_w, j->fit_h);
+            if (a.status == 200) {
+                /* one at a time: a large one takes tens of megabytes, and a core the frame could use */
+                SDL_LockMutex(decoding);
+                decode(r, &a, j->fit_w, j->fit_h);
+                if (r->rgba && net_decoded) net_decoded(r);
+                SDL_UnlockMutex(decoding);
+            }
             free(a.body);
             if (!r->rgba) say("picture: status %d, not shown", a.status);
         } else {
@@ -446,6 +453,7 @@ void net_start(const char *ca_file)
     if (SSL_CTX_load_verify_locations(ctx, more ? more : ca_file, NULL) != 1) say("net: no certificates in %s", ca_file);
     lock = SDL_CreateMutex();
     wake = SDL_CreateCond();
+    decoding = SDL_CreateMutex();
     net_event = SDL_RegisterEvents(1);
     for (int i = 0; i < WORKERS; i++) SDL_DetachThread(SDL_CreateThread(worker, "kpuppy-net", NULL));
 }
