@@ -238,11 +238,11 @@ static const char *FS_GLASS =
     "    } else {\n" /* past the bevel (and the rim, at most 2.5 px in): the backdrop straight through */
     "        vec2 uv = to_uv(v_px);\n"
     "        col = texture2D(u_soft, uv).rgb;\n"
-    "        float clear = (1.0 - u_legible) * (1.0 - u_behind.x);\n"
+    "        float clear = (1.0 - max(u_legible, 0.0)) * (1.0 - u_behind.x);\n"
     "        if (clear > 0.0) col = mix(col, texture2D(u_sharp, uv).rgb, clear);\n"
     "    }\n"
     "    col *= u_behind.y;\n"
-    "    col *= 1.0 - 0.10 * bevel * u_legible;\n" /* saturated tiles pulled into the rim stay quiet */
+    "    col *= 1.0 - 0.10 * bevel * max(u_legible, 0.0);\n" /* saturated tiles pulled into the rim stay quiet */
     "    float lum = dot(col, vec3(0.299, 0.587, 0.114));\n"
     "    col *= 1.0 - 0.35 * smoothstep(0.35, 0.75, lum) * (0.5 + 0.5 * u_legible);\n"
     "    col = mix(col, u_tint.rgb, u_tint.a);\n"
@@ -976,12 +976,14 @@ void r_glass_edge(const Glass *g, float edge)
     float x = g->x + R.ox + R.tx, y = g->y + R.oy + R.ty, kx = (float)R.dw / R.lw, ky = (float)R.dh / R.lh;
     float in = fmaxf(0, g->h - 2 * edge);
     const float part[4][4] = { { x, y, g->w, edge }, { x, y + edge + in, g->w, edge }, { x, y + edge, edge, in }, { x + g->w - edge, y + edge, edge, in } };
+    Glass edge_only = *g;
+    edge_only.legible = -1; /* bright places not dimmed either, or a step showed where the edge ends */
     gl.Enable(GL_SCISSOR_TEST);
     for (int i = 0; i < 4; i++) {
         int x0 = (int)floorf(part[i][0] * kx), x1 = (int)floorf((part[i][0] + part[i][2]) * kx);
         int y0 = (int)floorf(part[i][1] * ky), y1 = (int)floorf((part[i][1] + part[i][3]) * ky);
         gl.Scissor(x0, R.dh - y1, x1 - x0, y1 - y0);
-        r_glass(g);
+        r_glass(&edge_only);
     }
     gl.Disable(GL_SCISSOR_TEST);
 }

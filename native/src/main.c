@@ -407,16 +407,16 @@ static void darken(Result *r)
 }
 
 /* shade: 1, or less for a darker picture. */
-static void draw_behind(float shade)
+static void draw_behind(float shade, float in)
 {
-    if (!S.pic || S.screen == LOGIN || S.screen == LOADING || (!S.pic_old && S.pic_in < 1)) r_fill(12, 12, 15, 255);
+    if (!S.pic || S.screen == LOGIN || S.screen == LOADING || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
     if (S.screen == LOGIN || S.screen == LOADING || !S.pic) {
         r_image(S.glow, -500, -700, 1700, 1500, 176, 34, 46, 120, 0);
         r_image(S.glow, 900, 300, 1500, 1300, 40, 60, 150, 110, 0);
     }
     if (S.screen == LOGIN || S.screen == LOADING) return;
     if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, H, (Uint8)(255 * shade), 255);
-    if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(255 * shade), (Uint8)(255 * S.pic_in));
+    if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(255 * shade), (Uint8)(255 * in));
 }
 
 static void draw_clock(void)
@@ -591,10 +591,12 @@ static void render(float dt, const VideoInfo *v)
     } else {
         r_use_backdrop(0);
         r_backdrop_note();
-        draw_behind(1);
+        /* under glass a picture comes in in four steps: a new backdrop each time costs 5 ms. A blurred one is seen whole */
+        float in = S.pic_soft || S.pic_old_soft ? S.pic_in : floorf(S.pic_in * 4) / 4;
+        draw_behind(1, in);
         if (!r_backdrop_unchanged(0) || U.measure) {
             r_backdrop_begin(0);
-            draw_behind(1);
+            draw_behind(1, in);
             r_backdrop_end();
         }
         part("backdrop (only when it changes)");
@@ -608,7 +610,7 @@ static void render(float dt, const VideoInfo *v)
         } else if (S.screen == HOME || S.screen == TITLE) {
             /* a title's page has more to read over the picture, and more yet further down */
             float shade = S.screen == TITLE ? 0.72f - 0.32f * title_down() : 1;
-            if (soft < 1) draw_behind(shade);
+            if (soft < 1) draw_behind(shade, S.pic_in);
             if (soft > 0) r_backdrop_image(1, (Uint8)(255 * fminf(1, soft)), soft < 1 ? 0 : (Uint8)(255 * (1 - shade)));
             part("behind");
             draw_clock();
@@ -627,7 +629,7 @@ static void render(float dt, const VideoInfo *v)
                 draw_spinner(W / 2.0f, 400, 34, 1);
             }
         } else {
-            draw_behind(1);
+            draw_behind(1, S.pic_in);
             if (S.screen == LOGIN) draw_login();
             else if (!S.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
