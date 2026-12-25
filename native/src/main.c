@@ -48,6 +48,7 @@ static Row home_rows[] = {
 };
 static Row movie_rows[] = {
     { "Новые", "/v1/items?type=movie&sort=created-&perpage=40" },
+    { "Сейчас смотрят", "/v1/items/hot?type=movie&perpage=40" },
     { "Каталог по жанрам", "/v1/genres", "movie", GENRES },
     { "Популярные", "/v1/items?type=movie&sort=views-&perpage=40" },
     { "Любимое у зрителей", "/v1/items?type=movie&sort=rating-&perpage=40" },
@@ -55,6 +56,7 @@ static Row movie_rows[] = {
 };
 static Row serial_rows[] = {
     { "Новые", "/v1/items?type=serial&sort=created-&perpage=40" },
+    { "Сейчас смотрят", "/v1/items/hot?type=serial&perpage=40" },
     { "Каталог по жанрам", "/v1/genres", "serial", GENRES },
     { "Популярные", "/v1/items?type=serial&sort=views-&perpage=40" },
     { "Любимое у зрителей", "/v1/items?type=serial&sort=rating-&perpage=40" },
@@ -316,6 +318,7 @@ static void ask_code(void);
 void sign_out(void)
 {
     kp_sign_out();
+    job_call(kp_unlink, NULL, TAG_NOTIFY, 0);
     S.gen++;
     ask_code();
 }

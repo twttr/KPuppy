@@ -87,6 +87,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.answer(400, {})
             cleared.add(int(query["id"][0]))
             return self.answer(200, {"status": 200})
+        if self.path == "/v1/device/unlink":
+            return self.answer(200 if self.headers.get("Authorization") == "Bearer a" else 401, {"status": 200})
         if self.path.startswith("/v1/device/"):
             told.append(json.loads(body))
             return self.answer(200, {"status": 200})
@@ -116,7 +118,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(401, {})
         q = {k: int(v[0]) for k, v in urllib.parse.parse_qs(url.query).items() if v[0].isdigit()}
         if p == "/v1/watching/toggle":
-            seen.symmetric_difference_update({(q["id"], q.get("season", 0), q["video"])})
+            if "video" in q:
+                seen.symmetric_difference_update({(q["id"], q.get("season", 0), q["video"])})
+            else:  # the whole season, one way or the other
+                all_of = {(q["id"], q["season"], e) for e in range(1, 11)}
+                seen.difference_update(all_of) if all_of <= seen else seen.update(all_of)
             return self.answer(200, {"status": 200})
         if p == "/v1/watching/togglewatchlist":
             followed.symmetric_difference_update({q["id"]})
@@ -159,7 +165,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if "Ъ" in words:
                 return self.answer(500 if "ЪЪ" in words else 200, {"items": []})
             return self.answer(200, {"items": [item(k + 48 * page, False) for k in range(48 if page < 3 else 5)], "pagination": {"total": 3, "current": page, "perpage": 48}})
-        if p.startswith("/v1/items/"):
+        if p == "/v1/items" and ("actor=" in url.query or "director=" in url.query):
+            who = [v[0] for k, v in urllib.parse.parse_qs(url.query).items() if k in ("actor", "director")][0]
+            print("titles of", who, flush=True)
+            return self.answer(200, {"items": [] if who.startswith("Марк") else [item(k + 60, False) for k in range(9 if who.startswith("Дени") else 30)]})
+        if p.startswith("/v1/items/") and p != "/v1/items/hot":
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
         start = {"/v1/watching/movies": 3}.get(p, sum(url.query.encode()) % 40)
         n = 4 if "movies" in p else 20

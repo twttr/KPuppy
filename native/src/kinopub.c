@@ -20,7 +20,7 @@
 static char base[200] = "https://api.service-kp.com";
 static char file[600];
 static SDL_mutex *lock; /* the tokens, and renewing them once */
-static char access_token[512], refresh_token[512];
+static char access_token[512], refresh_token[512], leaving[512]; /* leaving: of the sign-in just given up */
 static long long expires;
 DeviceCode kp_code;
 
@@ -110,9 +110,21 @@ int kp_signed_in(void)
     return in;
 }
 
+/* shortcut: a token out of date by then (it's good for a day) leaves the TV in the account's list, as an unanswered call does. */
+void kp_unlink(Result *r)
+{
+    char url[300];
+    snprintf(url, sizeof url, "%s/v1/device/unlink", base);
+    Reply a = http(url, "", leaving);
+    say("the TV out of the account's list: status %d", a.status);
+    r->status = a.status;
+    free(a.body);
+}
+
 void kp_sign_out(void)
 {
     SDL_LockMutex(lock);
+    strcpy(leaving, access_token);
     access_token[0] = refresh_token[0] = 0;
     unlink(file);
     SDL_UnlockMutex(lock);
@@ -134,7 +146,7 @@ static int take_tokens(const char *json)
     return ok;
 }
 
-static void encode(char *out, size_t cap, const char *s)
+void kp_encode(char *out, size_t cap, const char *s)
 {
     size_t n = 0;
     for (; *s && n + 4 < cap; s++) {
@@ -148,7 +160,7 @@ static void encode(char *out, size_t cap, const char *s)
 static int renew(void)
 {
     char url[260], coded[1600], body[2000];
-    encode(coded, sizeof coded, refresh_token);
+    kp_encode(coded, sizeof coded, refresh_token);
     snprintf(url, sizeof url, "%s/oauth2/token", base);
     snprintf(body, sizeof body, "grant_type=refresh_token&" CLIENT "&refresh_token=%s", coded);
     Reply a = http(url, body, NULL);
@@ -205,7 +217,7 @@ void kp_ask_code(Result *r)
 void kp_poll_code(Result *r)
 {
     char url[260], coded[400], body[800];
-    encode(coded, sizeof coded, kp_code.code);
+    kp_encode(coded, sizeof coded, kp_code.code);
     snprintf(url, sizeof url, "%s/oauth2/device", base);
     snprintf(body, sizeof body, "grant_type=device_token&" CLIENT "&code=%s", coded);
     Reply a = http(url, body, NULL);
