@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The whole app, built with CHECK=1, walked through its screens by a script on a stand-in KinoPub: an error with memory fails it.
 Needs xvfb-run and Mesa."""
-import os, struct, subprocess, sys, tempfile, zlib
+import os, re, struct, subprocess, sys, tempfile, zlib
 
 here = os.path.dirname(os.path.abspath(__file__))
 KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;3500 Return;3900 Escape;4000 Right;4100 Return;4400 Return;
@@ -9,6 +9,7 @@ KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;350
 7600 Escape;7650 Escape;8000 Down;8100 Return;8800 Down;8900 Right;8950 Right;9000 Down;9100 Right;9200 y;9500 y;9600 Right;
 9700 Return;10500 Escape;10700 Down;10800 Right;10900 Return;10950 Escape;11000 Return;11010 Return;11020 Escape;11030 Escape;11500 0;
 11800 Escape;12000 Escape;12400 Down;12500 Down;12600 Down;12800 measure;13000 shot /dev/null;13500 quit"""
+START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 
 
@@ -27,7 +28,7 @@ with tempfile.TemporaryDirectory() as d:
     try:
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
-        env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=KEYS.replace("\n", ""), ASAN_OPTIONS="detect_leaks=0")
+        env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), KEYS.replace("\n", "")), ASAN_OPTIONS="detect_leaks=0")
         run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     finally:
