@@ -31,8 +31,12 @@ extern void (*net_decoded)(Result *r);
 void job_api(const char *path, const char *post, int tag, int a, int b);
 /* Any blocking work: fn fills r. */
 void job_call(void (*fn)(Result *r), int tag);
-/* A picture, shrunk to cover fit_w x fit_h. soon: ahead of the others. */
-void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int soon);
+/* A picture, shrunk to cover fit_w x fit_h. rank: the lower goes first; 1 the screen's own, 2 and on its distance from the focus. */
+void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int rank);
+/* Takes a job back. 0: a worker has it already, or it's done. */
+int job_drop(int tag, int a, int b);
+/* A file from anywhere, without the token. */
+void job_file(const char *url, int tag, int a, int b);
 Result *net_poll(void);
 void result_free(Result *r);
 #endif

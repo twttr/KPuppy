@@ -9,8 +9,14 @@ KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;350
 7600 Escape;7650 Escape;8000 Down;8100 Return;8800 Down;8900 Right;8950 Right;9000 Down;9100 Right;9200 y;9500 y;9600 Right;
 9700 Return;10500 Escape;10700 Down;10800 Right;10900 Return;10950 Escape;11000 Return;11010 Return;11020 Escape;11030 Escape;11500 0;
 11800 Escape;12000 Escape;12400 Down;12500 Down;12600 Down;12800 measure;13000 shot /dev/null;13500 quit"""
+# the player: an episode that ends in 2 s, the next one, its voices, subtitles, quality, the one after it, subtitles that aren't there
+PLAYER = """1000 Right;1400 Return;2600 Return;6300 shot /dev/null;7000 Return;9000 Down;9100 Return;9200 Down;9300 shot /dev/null;9400 Return;11000 S;
+11100 Down;11200 Down;11300 Return;12500 shot /dev/null;13000 V;13100 Escape;13300 S;13400 Up;13500 Escape;13600 Right;13700 Return;13800 Down;
+13900 Return;15900 Right;16000 Return;18000 S;18100 Down;18200 Down;18300 Return;19000 Escape;19100 Escape;20000 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
+PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
+          "720p/master-v1a2.m3u8, voice -1", "video 4, season 1", "subtitles: status 404", "the end;"]
 
 
 def png(w, h, colour):
@@ -28,13 +34,15 @@ with tempfile.TemporaryDirectory() as d:
     try:
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
-        env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), KEYS.replace("\n", "")), ASAN_OPTIONS="detect_leaks=0")
-        run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        for keys, wanted, more in ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"})):
+            script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
+            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=script, ASAN_OPTIONS="detect_leaks=0", **more)
+            run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            missing = [w for w in wanted if w not in run.stdout]
+            if run.returncode or missing:
+                print(run.stdout)
+                sys.exit("walk: exit status %d, not in the log: %s" % (run.returncode, missing))
+            print("walk: ok,", run.stdout.count(": 200"), "answers")
     finally:
         server.kill()
-missing = [w for w in WANTED if w not in run.stdout]
-if run.returncode or missing:
-    print(run.stdout)
-    sys.exit("walk: exit status %d, not in the log: %s" % (run.returncode, missing))
-print("walk: ok,", run.stdout.count(": 200"), "answers")

@@ -1,4 +1,5 @@
 #include "title.h"
+#include "player.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -88,15 +89,16 @@ static void ask_page(const Page *p)
 }
 
 /* Pictures near the focus are kept, the others let go; none on a page another covers. */
-static void keep(Page *p, Card *cards, int begin, int from, int to, int n, int tag, int w, int h)
+static void keep(Page *p, Card *cards, int begin, int from, int to, int n, int focus, int tag, int w, int h)
 {
     for (int k = 0; k < n; k++) {
         Card *c = &cards[k];
         const char *url = tag == TAG_THUMB ? p->t.ep[k].thumb : p->like[k].poster;
+        if (c->asked && !c->poster && job_drop(tag, k, p->serial)) c->asked = 0;
         int near_it = p == top && k >= begin + from && k < begin + to;
         if (near_it && !c->asked && !c->failed && *url) {
             c->asked = 1;
-            job_image(url, tag, k, p->serial, w * 11 / 10, h * 11 / 10, 0);
+            job_image(url, tag, k, p->serial, w * 11 / 10, h * 11 / 10, 2 + abs(k - focus));
         } else if (!near_it && c->poster) {
             r_tex_free(&c->poster);
             c->asked = 0;
@@ -108,8 +110,8 @@ static void keep(Page *p, Card *cards, int begin, int from, int to, int n, int t
 static void keep_pictures(Page *p)
 {
     int begin = season_begin(p), end = begin + p->episode.n, last = begin + p->episode.first + EP_SEEN + 3;
-    if (episodic(p)) keep(p, p->ep_cards, begin, p->episode.first > 2 ? p->episode.first - 2 : 0, (last < end ? last : end) - begin, p->t.n, TAG_THUMB, EP_W, EP_H);
-    if (p->like) keep(p, p->like_cards, 0, p->likes.first - 3, p->likes.first + LIKE_SEEN + 4, p->likes.n, TAG_LIKE_POSTER, CARD_W, CARD_H);
+    if (episodic(p)) keep(p, p->ep_cards, begin, p->episode.first > 2 ? p->episode.first - 2 : 0, (last < end ? last : end) - begin, p->t.n, begin + p->episode.focus, TAG_THUMB, EP_W, EP_H);
+    if (p->like) keep(p, p->like_cards, 0, p->likes.first - 3, p->likes.first + LIKE_SEEN + 4, p->likes.n, p->likes.focus, TAG_LIKE_POSTER, CARD_W, CARD_H);
 }
 
 void title_open(const Item *it)

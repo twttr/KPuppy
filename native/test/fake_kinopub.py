@@ -31,7 +31,14 @@ def item(i, full):
         if i % 3 == 0:
             it["trailer"] = {"id": 1, "url": "http://127.0.0.1:%d/trailer.mp4" % port}
         video = {"id": i, "number": 1, "title": "", "watching": {"status": 0, "time": 1834},
-                 "files": [{"quality": "1080p", "url": {"hls4": "http://127.0.0.1:%d/film.m3u8" % port}}]}
+                 "files": [{"quality": q, "url": {"hls": "http://127.0.0.1:%d/%s/master-v1a1.m3u8" % (port, q), "hls4": "http://127.0.0.1:%d/%s.m3u8" % (port, q)}}
+                           for q in ("1080p", "720p", "480p")],
+                 "audios": [{"id": k, "index": k + 1, "lang": l, "channels": c, "type": {"title": t}, "author": a and {"title": a}} for k, (l, c, t, a) in enumerate([
+                     ("rus", 6, "Дубляж", None), ("rus", 2, "Многоголосый", "LostFilm"), ("rus", 2, "Многоголосый", "Кубик в Кубе"),
+                     ("rus", 2, "Авторский", "А. Гаврилов"), ("ukr", 6, "Дубляж", "Le Doyen"), ("eng", 6, "Оригинал", None), ("eng", 2, "Комментарии", None),
+                     ("rus", 6, "Многоголосый закадровый", "Студия с довольно длинным названием"), ("fre", 6, "Дубляж", None), ("ger", 6, "Дубляж", None)])],
+                 "subtitles": [{"lang": l, "shift": 0, "forced": f, "url": "http://127.0.0.1:%d/%s.srt" % (port, l if l != "ukr" else "none")}
+                               for l, f in (("rus", True), ("rus", False), ("eng", False), ("ukr", False))]}
         if it["type"] == "serial":
             names = ["Начало", "Ночная смена", "Тот, кто ждёт на берегу, пока не погаснет маяк", "", "Обратный отсчёт", "Рассвет"]
             it["seasons"] = [{"number": s, "episodes": [
@@ -76,6 +83,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         p = url.path
         if p.startswith("/posters/") or p in ("/wide.jpg", "/catalog.tsv"):
             return self.answer(200, open(os.path.join(root, p.lstrip("/")), "rb").read(), "image/jpeg")
+        if p.endswith(".srt"):
+            cue = "%d\r\n%02d:%02d:%02d,000 --> %02d:%02d:%02d,500\r\n<i>Реплика номер %d,</i>\r\nа это её вторая строка\r\n\r\n"
+            return self.answer(404 if "none" in p else 200, "".join(
+                cue % (k, k * 2 // 3600, k * 2 // 60 % 60, k * 2 % 60, k * 2 // 3600, k * 2 // 60 % 60, k * 2 % 60 + 1, k) for k in range(3000)).encode())
         if not self.headers.get("Authorization"):
             return self.answer(401, {})
         q = {k: int(v[0]) for k, v in urllib.parse.parse_qs(url.query).items() if v[0].isdigit()}

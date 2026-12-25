@@ -1,6 +1,7 @@
 /* What reads KinoPub's answers and keeps the sign-in, with the network made up. */
 #undef NDEBUG
 #include "kinopub.h"
+#include "subs.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,6 +48,31 @@ int main(void)
                    "\"files\":[{\"quality\":\"720p\",\"url\":{\"http\":\"http://a/f.mp4\"}}]}]}}", 0, 0, &p));
     assert(p.n == 1 && !strcmp(p.from_where[0].url, "http://a/f.mp4") && p.season == 0 && p.from == 0);
     assert(!kp_play("{\"item\":{\"id\":9,\"videos\":[]}}", 0, 0, &p) && !kp_play("", 0, 0, &p));
+
+    /* voices, subtitles, the next episode */
+    assert(kp_play("{\"item\":{\"id\":7,\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":4,\"files\":[{\"quality\":\"720p\",\"url\":{\"hls\":\"http://a/master-v1a1.m3u8\"}}],"
+                   "\"audios\":[{\"lang\":\"rus\",\"channels\":6,\"type\":{\"title\":\"Многоголосый\"},\"author\":{\"title\":\"LostFilm\"}},{\"lang\":\"eng\",\"type\":{\"title\":\"Оригинал\"},\"author\":null},{}],"
+                   "\"subtitles\":[{\"lang\":\"rus\",\"url\":\"http://a/1\",\"shift\":1.5,\"forced\":true},{\"lang\":\"rus\",\"url\":\"http://a/2\"},{\"lang\":\"rus\",\"url\":\"http://a/3\"},{\"lang\":\"eng\",\"url\":\"\"}]}]},"
+                   "{\"number\":2,\"episodes\":[{\"number\":1}]}]}}", 1, 4, &p));
+    assert(p.voices == 3 && !strcmp(p.voice[0].name, "LostFilm") && !strcmp(p.voice[0].more, "Многоголосый, русский, 5.1") && !strcmp(p.voice[1].name, "Оригинал"));
+    assert(p.subs == 3 && p.sub[0].shift == 1500 && !strcmp(p.sub[0].more, "только надписи") && strcmp(p.sub[1].more, p.sub[2].more));
+    assert(p.next_season == 2 && p.next_video == 1);
+    char url[100];
+    assert(kp_voice_address("http://a/master-v1a1.m3u8?t=1", 11, url, sizeof url) && !strcmp(url, "http://a/master-v1a12.m3u8?t=1"));
+    assert(!kp_voice_address("http://a/4.m3u8", 2, url, sizeof url) && !strcmp(url, "http://a/4.m3u8"));
+    Cue *c = subs_read("\xef\xbb\xbf" "1\r\n00:00:01,000 --> 00:00:04,000\r\n<i>Привет</i>, мир\r\nВторая &amp; строка\r\n\r\n3\r\n00:00:08,000 --> 00:00:07,000\r\nнет\r\n\r\n"
+                       "2\r\n00:00:03,500 --> 00:00:07,000\r\n{\\an8}Сверху", &n);
+    char said[80];
+    assert(n == 2 && !strcmp(c[0].text, "Привет, мир\nВторая & строка"));
+    subs_at(c, n, 3600, said, sizeof said);
+    assert(!strcmp(said, "Привет, мир\nВторая & строка\nСверху"));
+    subs_at(c, n, 7000, said, sizeof said);
+    assert(!*said);
+    subs_free(c, n);
+    c = subs_read("WEBVTT\n\n01:00.000 --> 01:02.500 line:90%\nHello\n\nx --> y\n<b\n00:01.000 --> 00:02.000", &n);
+    assert(n == 1 && c[0].from == 60000 && c[0].to == 62500);
+    subs_free(c, n);
+    assert(!subs_read("<html>", &n) && n == 0 && !subs_read(NULL, &n));
 
     /* a title's page: two seasons, a trailer that is only YouTube's page; and one episode of it chosen */
     const char *series = "{\"item\":{\"id\":7,\"director\":\"Баран бо Одар\",\"cast\":\"Луис Хофманн\",\"trailer\":{\"url\":\"https://youtu.be/x\"},\"seasons\":["

@@ -20,6 +20,4 @@ float title_down(void);        /* 0 to 1: gone down from the title's words */
 
 /* main.c's */
 void message(const char *s, Uint32 ms);
-void play_title(const Item *it, int season, int video); /* video 0: whatever is next */
-void play_trailer(const Item *it, const char *url);
 #endif

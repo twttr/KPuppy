@@ -329,17 +329,72 @@ static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
 typedef struct Job {
     Result *r;
     char *url, *post;
+    int rank, file;   /* the lower rank goes first, and of one rank the last asked */
     int fit_w, fit_h; /* a picture, when set */
     void (*fn)(Result *);
     struct Job *next;
 } Job;
 
-static SDL_mutex *lock, *decoding;
+static SDL_mutex *lock, *decoding[2]; /* pictures: large ones, small ones */
 void (*net_decoded)(Result *r);
 static SDL_cond *wake;
 static Job *jobs;
 static Result *done, **done_tail = &done;
 Uint32 net_event = (Uint32)-1;
+
+/* Pictures' files as they came, so that going back to one is only a decode. Under lock. */
+enum { KEPT = 400, KEPT_BYTES = 16 << 20 };
+static struct { char *url, *body; size_t len; unsigned used; } kept[KEPT];
+static size_t kept_bytes;
+static unsigned kept_clock;
+
+static Reply kept_get(const char *url)
+{
+    Reply r = { 0 };
+    SDL_LockMutex(lock);
+    for (int i = 0; i < KEPT; i++)
+        if (kept[i].url && !strcmp(kept[i].url, url) && (r.body = malloc(kept[i].len + 1))) {
+            memcpy(r.body, kept[i].body, kept[i].len + 1);
+            r.len = kept[i].len;
+            r.status = 200;
+            kept[i].used = ++kept_clock;
+            break;
+        }
+    SDL_UnlockMutex(lock);
+    return r;
+}
+
+/* Takes the body. */
+static void kept_put(const char *url, char *body, size_t len)
+{
+    SDL_LockMutex(lock);
+    int free_one = -1;
+    for (int i = 0; i < KEPT && body; i++) {
+        if (!kept[i].url) free_one = i;
+        else if (!strcmp(kept[i].url, url)) len = KEPT_BYTES; /* another worker has just put it */
+    }
+    if (len > KEPT_BYTES / 8) {
+        SDL_UnlockMutex(lock);
+        free(body);
+        return;
+    }
+    while (free_one < 0 || kept_bytes + len > KEPT_BYTES) {
+        int old = -1;
+        for (int i = 0; i < KEPT; i++) if (kept[i].url && (old < 0 || kept[i].used < kept[old].used)) old = i;
+        if (old < 0) break;
+        kept_bytes -= kept[old].len;
+        free(kept[old].url);
+        free(kept[old].body);
+        kept[old].url = kept[old].body = NULL;
+        free_one = old;
+    }
+    kept[free_one].url = strdup(url);
+    kept[free_one].body = body;
+    kept[free_one].len = len;
+    kept[free_one].used = ++kept_clock;
+    kept_bytes += len;
+    SDL_UnlockMutex(lock);
+}
 
 static int worker(void *arg)
 {
@@ -355,19 +410,23 @@ static int worker(void *arg)
         if (j->fn) {
             j->fn(r);
         } else if (j->fit_w) {
-            Reply a = http(j->url, NULL, NULL);
+            Reply a = kept_get(j->url);
+            int had = a.status == 200;
+            if (!had) a = http(j->url, NULL, NULL);
             r->status = a.status;
             if (a.status == 200) {
-                /* one at a time: a large one takes tens of megabytes, and a core the frame could use */
-                SDL_LockMutex(decoding);
+                /* one at a time: a large one takes tens of megabytes, and a core the frame could use. Posters don't wait for one */
+                SDL_mutex *turn = decoding[j->fit_w < 480];
+                SDL_LockMutex(turn);
                 decode(r, &a, j->fit_w, j->fit_h);
                 if (r->rgba && net_decoded) net_decoded(r);
-                SDL_UnlockMutex(decoding);
+                SDL_UnlockMutex(turn);
             }
-            free(a.body);
+            if (r->rgba && !had) kept_put(j->url, a.body, a.len);
+            else free(a.body);
             if (!r->rgba) say("picture: status %d, not shown", a.status);
         } else {
-            Reply a = kp_call(j->url, j->post);
+            Reply a = j->file ? http(j->url, NULL, NULL) : kp_call(j->url, j->post);
             r->status = a.status;
             r->body = a.body;
         }
@@ -384,7 +443,7 @@ static int worker(void *arg)
     return 0;
 }
 
-static void add(Job *j, int tag, int a, int b, int first)
+static void add(Job *j, int tag, int a, int b)
 {
     j->r = calloc(1, sizeof *j->r);
     j->r->tag = tag;
@@ -392,7 +451,7 @@ static void add(Job *j, int tag, int a, int b, int first)
     j->r->b = b;
     SDL_LockMutex(lock);
     Job **p = &jobs;
-    if (!first) while (*p) p = &(*p)->next;
+    while (*p && (*p)->rank < j->rank) p = &(*p)->next;
     j->next = *p;
     *p = j;
     SDL_CondSignal(wake);
@@ -404,23 +463,47 @@ void job_api(const char *path, const char *post, int tag, int a, int b)
     Job *j = calloc(1, sizeof *j);
     j->url = strdup(path);
     if (post) j->post = strdup(post);
-    add(j, tag, a, b, 1);
+    add(j, tag, a, b);
+}
+
+void job_file(const char *url, int tag, int a, int b)
+{
+    Job *j = calloc(1, sizeof *j);
+    j->url = strdup(url);
+    j->file = 1;
+    add(j, tag, a, b);
+}
+
+int job_drop(int tag, int a, int b)
+{
+    SDL_LockMutex(lock);
+    Job **p = &jobs, *j;
+    while (*p && !((*p)->r->tag == tag && (*p)->r->a == a && (*p)->r->b == b)) p = &(*p)->next;
+    if ((j = *p)) *p = j->next;
+    SDL_UnlockMutex(lock);
+    if (!j) return 0;
+    result_free(j->r);
+    free(j->url);
+    free(j->post);
+    free(j);
+    return 1;
 }
 
 void job_call(void (*fn)(Result *r), int tag)
 {
     Job *j = calloc(1, sizeof *j);
     j->fn = fn;
-    add(j, tag, 0, 0, 1);
+    add(j, tag, 0, 0);
 }
 
-void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int soon)
+void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int rank)
 {
     Job *j = calloc(1, sizeof *j);
     j->url = strdup(url);
     j->fit_w = fit_w;
     j->fit_h = fit_h;
-    add(j, tag, a, b, soon);
+    j->rank = rank;
+    add(j, tag, a, b);
 }
 
 Result *net_poll(void)
@@ -453,7 +536,8 @@ void net_start(const char *ca_file)
     if (SSL_CTX_load_verify_locations(ctx, more ? more : ca_file, NULL) != 1) say("net: no certificates in %s", ca_file);
     lock = SDL_CreateMutex();
     wake = SDL_CreateCond();
-    decoding = SDL_CreateMutex();
+    decoding[0] = SDL_CreateMutex();
+    decoding[1] = SDL_CreateMutex();
     net_event = SDL_RegisterEvents(1);
     for (int i = 0; i < WORKERS; i++) SDL_DetachThread(SDL_CreateThread(worker, "kpuppy-net", NULL));
 }

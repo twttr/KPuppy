@@ -8,10 +8,10 @@ static Uint32 since;
 static int from;
 void video_see_through(SDL_Window *win) { (void)win; }
 void video_start(void) { }
-void video_play(const char *url, int ms)
+void video_play(const char *url, int ms, int voice)
 {
-    (void)url;
-    v = (VideoInfo){ .state = VIDEO_LOADING, .duration = 6731000 };
+    say("video: %s, voice %d, from %d ms", url, voice, ms);
+    v = (VideoInfo){ .state = VIDEO_LOADING, .duration = getenv("KPUPPY_FILM_MS") ? atoi(getenv("KPUPPY_FILM_MS")) : 6731000 };
     since = SDL_GetTicks();
     from = ms;
 }
@@ -26,7 +26,9 @@ VideoInfo video_info(void)
         v.state = getenv("KPUPPY_FAIL") ? VIDEO_FAILED : VIDEO_PLAYING;
         strcpy(v.error, "202 Media Not Found");
     }
+    v.at = SDL_GetTicks();
     if (v.state == VIDEO_PLAYING) v.position = from + (int)(SDL_GetTicks() - since);
+    if (v.state == VIDEO_PLAYING && v.position >= v.duration) v.state = VIDEO_ENDED;
     if (v.state == VIDEO_FAILED) v.shown = 0;
     return v;
 }

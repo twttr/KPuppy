@@ -13,6 +13,7 @@
 #include "kinopub.h"
 #include "log.h"
 #include "net.h"
+#include "player.h"
 #include "title.h"
 #include "ui.h"
 #include "video.h"
@@ -20,9 +21,9 @@
 enum { SEEN = 7 };
 enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44, CARD_Y = PANEL_Y + 36 };
 enum { ROW_PITCH = PANEL_H + 68 };
-enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_PLAY, TAG_CODE, TAG_POLL, TAG_MARK }; /* (title.h has its own) */
+enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL }; /* (player.h and title.h have their own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
-enum { KEY_BACK = 482, KEY_YELLOW = 488 };
+enum { KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
 typedef struct {
     const char *title, *path;
@@ -48,12 +49,13 @@ typedef enum { LOGIN, LOADING, HOME, TITLE, PLAYER } Screen;
 
 static struct {
     SDL_Window *win;
-    Tex *scrim_down, *glow;
+    Tex *glow;
     Screen screen;
     int gen;                  /* of the rows: an answer to an earlier sign-in's is dropped */
     int row;
     float y, yv;              /* the rows' scroll, in rows */
     Uint32 moved, key_at;     /* the focus's last move; the last key */
+    Uint32 row_at;            /* the move to a row whose posters aren't all there yet */
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
     int pic_soft, pic_old_soft, pic_id, pic_asked;
     float pic_in;
@@ -63,12 +65,6 @@ static struct {
     /* signing in */
     int code_shown, code_failed;
     Uint32 poll_at;
-    /* playing */
-    Play play;
-    char play_title[160];
-    int play_id, play_asked, play_season, play_video, seek_to, mark_at, address;
-    Uint32 seek_at;
-    float bar;
     char message[220];
     Uint32 message_until;
 } S;
@@ -133,19 +129,30 @@ static void ask_code(void)
     job_call(kp_ask_code, TAG_CODE);
 }
 
-/* Posters of the rows and cards near the focus are kept, the others let go. */
+/* To the log: how long after a move the row in focus had all its posters. */
+static void row_whole(void)
+{
+    Row *r = &rows[S.row];
+    if (!S.row_at) return;
+    for (int k = r->first; k < r->n && k < r->first + SEEN; k++) if (!r->cards[k].poster && !r->cards[k].failed && r->items[k].poster[0]) return;
+    say("row %d: its posters %u ms after the move", S.row, SDL_GetTicks() - S.row_at);
+    S.row_at = 0;
+}
+
+/* Posters of the rows and cards near the focus are kept, the others let go. What still waits is asked for anew, the nearest first. */
 static void keep_posters(void)
 {
     int here = place(S.row);
     for (int i = 0; i < ROWS; i++) {
         Row *r = &rows[i];
-        int near_row = abs(place(i) - here) <= 1;
+        int rows_off = abs(place(i) - here), near_row = rows_off <= 2;
         for (int k = 0; k < r->n; k++) {
             Card *c = &r->cards[k];
+            if (c->asked && !c->poster && job_drop(TAG_POSTER, i * 1000 + k, S.gen)) c->asked = 0;
             int near_card = near_row && k >= r->first - 3 && k < r->first + SEEN + 5;
             if (near_card && !c->asked && !c->failed && r->items[k].poster[0]) {
                 c->asked = 1;
-                job_image(r->items[k].poster, TAG_POSTER, i * 1000 + k, S.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, i == S.row);
+                job_image(r->items[k].poster, TAG_POSTER, i * 1000 + k, S.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, 2 + rows_off * 20 + abs(k - r->focus));
             } else if (!near_card && c->poster) {
                 r_tex_free(&c->poster);
                 c->asked = 0;
@@ -163,11 +170,13 @@ static void move(int dx, int dy)
         while (i >= 0 && i < ROWS && rows[i].state != 1) i += dy;
         if (i < 0 || i >= ROWS) return;
         S.row = i;
+        S.row_at = SDL_GetTicks();
     } else {
         if (!strip_move(r->n, &r->focus, &r->first, SEEN, dx)) return;
     }
     S.moved = SDL_GetTicks();
     keep_posters();
+    row_whole();
 }
 
 /* Once the focus rests, its picture: the wide frame, else the poster, blurred. */
@@ -190,90 +199,13 @@ static void want_picture(Uint32 now)
     }
 }
 
-/* ---- playing ---- */
+/* ---- playing (player.c) ---- */
 
-void play_title(const Item *it, int season, int video)
+void player_screen(int on, int told)
 {
-    if (S.play_asked) return;
-    char path[64];
-    S.play_asked = S.play_id = it->id;
-    S.play_season = season;
-    S.play_video = video;
-    snprintf(S.play_title, sizeof S.play_title, "%s", it->title);
-    snprintf(path, sizeof path, "/v1/items/%d", it->id);
-    job_api(path, NULL, TAG_PLAY, it->id, S.gen);
+    S.screen = on ? PLAYER : title_item() ? TITLE : HOME;
+    if (!on && !told) title_refresh(); /* (else once KinoPub has it) */
     S.dirty = 1;
-}
-
-static void start_player(void);
-
-void play_trailer(const Item *it, const char *url)
-{
-    S.play_id = 0;
-    snprintf(S.play_title, sizeof S.play_title, "%s", it->title);
-    S.play = (Play){ .n = 1, .label = "Трейлер" };
-    strcpy(S.play.from_where[0].kind, "trailer");
-    snprintf(S.play.from_where[0].url, sizeof S.play.from_where->url, "%s", url);
-    start_player();
-}
-
-/* 0: there was nothing new to tell. */
-static int mark(void)
-{
-    VideoInfo v = video_info();
-    int s = v.position / 1000;
-    if (!S.play_id || s < 5 || abs(s - S.mark_at) < 3) return 0;
-    S.mark_at = s;
-    char path[160];
-    int n = snprintf(path, sizeof path, "/v1/watching/marktime?id=%d&time=%d&video=%d", S.play_id, s, S.play.video);
-    if (S.play.season) snprintf(path + n, sizeof path - (size_t)n, "&season=%d", S.play.season);
-    say("mark: %d s of video %d, season %d", s, S.play.video, S.play.season);
-    job_api(path, NULL, TAG_MARK, 0, 0);
-    return 1;
-}
-
-static void play_address(int i)
-{
-    S.address = i;
-    say("play: %s, %d of %d", S.play.from_where[i].kind, i + 1, S.play.n);
-    video_play(S.play.from_where[i].url, S.play.from * 1000);
-}
-
-static void start_player(void)
-{
-    S.screen = PLAYER;
-    S.seek_to = -1;
-    S.mark_at = S.play.from;
-    S.key_at = SDL_GetTicks();
-    S.bar = 1;
-    S.dirty = 1;
-    play_address(0);
-}
-
-static void leave_player(void)
-{
-    if (S.screen != PLAYER) return;
-    int told = mark();
-    video_stop();
-    S.screen = title_item() ? TITLE : HOME;
-    if (!told && S.play_id) title_refresh(); /* (else once the answer is there) */
-    S.dirty = 1;
-}
-
-static void player_key(SDL_Keycode k)
-{
-    VideoInfo v = video_info();
-    S.key_at = SDL_GetTicks();
-    if (k == SDLK_RETURN && (v.state == VIDEO_PLAYING || v.state == VIDEO_PAUSED)) {
-        video_pause(v.state == VIDEO_PLAYING);
-        if (v.state == VIDEO_PLAYING) mark();
-    } else if ((k == SDLK_LEFT || k == SDLK_RIGHT) && v.duration > 0) {
-        int from = S.seek_to >= 0 ? S.seek_to : v.position;
-        S.seek_to = from + (k == SDLK_LEFT ? -15000 : 15000);
-        if (S.seek_to < 0) S.seek_to = 0;
-        if (S.seek_to > v.duration - 5000) S.seek_to = v.duration - 5000 > 0 ? v.duration - 5000 : 0;
-        S.seek_at = S.key_at;
-    }
 }
 
 /* ---- answers ---- */
@@ -281,16 +213,21 @@ static void player_key(SDL_Keycode k)
 static void take(Result *r)
 {
     S.dirty = 1;
-    int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS || r->tag == TAG_PLAY) && r->b == S.gen;
-    if (r->status == 401 && (rows_ask || title_asked(r))) {
+    int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS) && r->b == S.gen;
+    if (r->status == 401 && (rows_ask || player_mine(r) || title_asked(r))) {
         kp_sign_out();
         S.gen++;
-        S.play_asked = 0;
+        player_forget();
+        player_leave();
         ask_code();
         return;
     }
     if (r->tag >= TAG_TITLE) {
         title_take(r);
+        return;
+    }
+    if (r->tag >= TAG_PLAYER) {
+        player_take(r);
         return;
     }
     switch (r->tag) {
@@ -325,6 +262,7 @@ static void take(Result *r)
         if (r->rgba && !c->poster && c->asked) c->poster = r_tex(r->rgba, r->w, r->h);
         else if (!r->rgba) c->failed = 1;
         keep_posters(); /* (it may have come for a card the focus has left) */
+        row_whole();
         break;
     }
     case TAG_DETAILS: {
@@ -352,19 +290,6 @@ static void take(Result *r)
         S.pic_in = 0;
         break;
     }
-    case TAG_PLAY:
-        if (r->a != S.play_asked) return;
-        S.play_asked = 0;
-        if (!kp_play(r->body, S.play_season, S.play_video, &S.play)) {
-            message(r->status == 200 ? "У этого названия нет видео" : "Кинопаб не отвечает", 5000);
-            return;
-        }
-        start_player();
-        break;
-    case TAG_MARK:
-        say("mark: %.60s", r->body ? r->body : "no answer");
-        if (S.screen == TITLE) title_refresh();
-        break;
     case TAG_CODE:
         S.code_shown = r->status == 200;
         S.code_failed = !S.code_shown;
@@ -495,35 +420,6 @@ static void draw_login(void)
     put(U.medium, 32, "и введи этот код. Дальше всё произойдёт само.", W / 2.0f, 800, 0, 1, 0.75f);
 }
 
-static void draw_player(const VideoInfo *v)
-{
-    float a = S.bar;
-    if (v->state == VIDEO_FAILED) {
-        put(U.bold, 48, "Видео не запустилось", W / 2.0f, 440, 0, 1, 1);
-        put(U.medium, 30, v->error, W / 2.0f, 520, 1500, 1, 0.8f);
-        put(U.medium, 28, "Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер.", W / 2.0f, 600, 0, 1, 0.6f);
-        return;
-    }
-    if (!v->shown || v->buffering) draw_spinner(W / 2.0f, 540, 34, 1);
-    if (a <= 0) return;
-    r_image(S.scrim_down, 0, 620, W, H - 620, 255, 255, 255, (Uint8)(255 * a), 0);
-    put(U.bold, 46, S.play_title, LEFT, 880, 1500, 0, a);
-    put(U.medium, 28, S.play.label, LEFT, 826, 1500, 0, a * 0.8f);
-    int at = S.seek_to >= 0 ? S.seek_to : v->position;
-    float part = v->duration > 0 ? fminf(1, (float)at / v->duration) : 0, x = LEFT, w = W - 2 * LEFT;
-    r_shape(x, 946, w, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
-    if (part > 0) r_shape(x, 946, fmaxf(10, w * part), 10, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
-    r_shape(x + w * part - 13, 938, 26, 26, 13, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
-    char s[24];
-    clock_text(s, sizeof s, at);
-    put(U.semi, 26, s, x, 996, 0, 0, a);
-    if (v->duration > 0) {
-        clock_text(s, sizeof s, v->duration);
-        put(U.semi, 26, s, x + w, 996, 0, 2, a * 0.8f);
-    }
-    put(U.semi, 26, v->state == VIDEO_PAUSED ? "Пауза" : "", W / 2.0f, 996, 0, 1, a);
-}
-
 static struct Pace {
     unsigned frames, late;
     float work, worst; /* ms of the app's own work per frame: an average, the most */
@@ -577,8 +473,7 @@ static void update(float dt, const VideoInfo *v)
     } else {
         fade(&S.hero_in, 1, 0.22f, dt);
     }
-    int bar = v->state != VIDEO_PLAYING || !v->shown || S.seek_to >= 0 || now - S.key_at < 4000;
-    fade(&S.bar, (float)bar, 0.25f, dt);
+    if (S.screen == PLAYER) player_update(dt, v);
 }
 
 static void render(float dt, const VideoInfo *v)
@@ -587,7 +482,7 @@ static void render(float dt, const VideoInfo *v)
     update(dt, v);
     if (S.screen == PLAYER && v->shown) {
         r_frame_begin_clear();
-        draw_player(v);
+        player_draw(v);
     } else {
         r_use_backdrop(0);
         r_backdrop_note();
@@ -606,7 +501,7 @@ static void render(float dt, const VideoInfo *v)
         U.blurred = S.screen == HOME || S.screen == TITLE ? fminf(1, soft) : 0;
         if (S.screen == PLAYER) {
             r_backdrop_image(1, 255, 90);
-            draw_player(v);
+            player_draw(v);
         } else if (S.screen == HOME || S.screen == TITLE) {
             /* a title's page has more to read over the picture, and more yet further down */
             float shade = S.screen == TITLE ? 0.72f - 0.32f * title_down() : 1;
@@ -624,7 +519,7 @@ static void render(float dt, const VideoInfo *v)
                 draw_rows();
                 part("rows");
             }
-            if (S.play_asked) {
+            if (player_asked()) {
                 glass(W / 2.0f - 70, 330, 140, 140, 40, 1, 1);
                 draw_spinner(W / 2.0f, 400, 34, 1);
             }
@@ -680,18 +575,22 @@ static int key(SDL_Keycode sym, int scancode)
         S.diagnostics = 0;
         return 1;
     }
+    if (S.screen == PLAYER && (k == KEY_RED || k == KEY_GREEN)) k = k == KEY_RED ? SDLK_v : SDLK_s;
+    if (S.screen == PLAYER && (k == SDLK_v || k == SDLK_s)) {
+        player_key(k);
+        return 1;
+    }
     int arrow = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
     if (!arrow && k != SDLK_RETURN && !is_back(k)) {
         say("key %d (scancode %d) does nothing", (int)sym, scancode);
         return 1;
     }
     if (S.screen == PLAYER) {
-        if (is_back(k)) leave_player();
-        else player_key(k);
+        player_key(is_back(k) ? SDLK_ESCAPE : k);
         return 1;
     }
-    if (S.play_asked) {
-        if (is_back(k)) S.play_asked = 0;
+    if (player_asked()) {
+        if (is_back(k)) player_forget();
         return 1;
     }
     if (S.screen == TITLE) {
@@ -716,11 +615,15 @@ static int key(SDL_Keycode sym, int scancode)
 /* The pointer: the card under it takes the focus. */
 static int point(int x, int y)
 {
-    if (S.screen == TITLE && !S.play_asked) {
+    if (S.screen == PLAYER) {
+        S.dirty = 1;
+        return player_point(x, y);
+    }
+    if (S.screen == TITLE && !player_asked()) {
         S.dirty = 1;
         return title_point(x, y);
     }
-    if (S.screen != HOME || S.play_asked || y < CARD_Y || y > CARD_Y + CARD_H) return 0;
+    if (S.screen != HOME || player_asked() || y < CARD_Y || y > CARD_Y + CARD_H) return 0;
     Row *r = &rows[S.row];
     float at = (x - CARD_X) / (float)PITCH + r->first;
     int k = (int)floorf(at);
@@ -739,7 +642,7 @@ static void hide(int hidden)
     say(hidden ? "in the background" : "back in front");
     S.hidden = hidden;
     S.dirty = 1;
-    if (hidden) leave_player(); /* there's one video plane for all apps */
+    if (hidden) player_forget(), player_leave(); /* there's one video plane for all apps */
 }
 
 /* ---- start ---- */
@@ -814,10 +717,11 @@ int main(void)
         say("fonts are missing");
         return 1;
     }
-    S.scrim_down = gfx_gradient(1, 0, 0.82f);
     S.glow = gfx_glow(256, 256);
     snprintf(ca, sizeof ca, "%sassets/cacert.pem", base);
-    kp_init(data_dir(base));
+    const char *data = data_dir(base);
+    kp_init(data);
+    player_init(data);
     net_decoded = darken;
     net_start(ca);
     video_see_through(S.win);
@@ -840,9 +744,9 @@ int main(void)
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                if ((S.screen != HOME && S.screen != TITLE) || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
+                if ((S.screen != HOME && S.screen != TITLE && S.screen != PLAYER) || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
                 break;
-            case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
+            case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
             case SDL_APP_DIDENTERFOREGROUND: hide(0); break;
             case SDL_WINDOWEVENT:
@@ -866,16 +770,8 @@ int main(void)
         want_picture(now);
         VideoInfo v = video_info();
         if (S.screen == PLAYER) {
-            if (S.seek_to >= 0 && S.seek_at && now - S.seek_at > 500) {
-                video_seek(S.seek_to);
-                S.seek_at = 0;
-                S.key_at = now;
-            } else if (S.seek_to >= 0 && !S.seek_at && (abs(v.position - S.seek_to) < 5000 || now - S.key_at > 6000)) {
-                S.seek_to = -1;
-            }
-            if (v.state == VIDEO_FAILED && !v.shown && S.address + 1 < S.play.n) play_address(S.address + 1);
-            if (v.state == VIDEO_ENDED) leave_player();
-            if (v.position / 1000 - S.mark_at > 60) mark();
+            player_tick(now, &v);
+            v = video_info();
         }
         if (now - second > 1000) { /* the clock, the film's time */
             second = now;

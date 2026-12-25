@@ -6,17 +6,19 @@ as `com.kpuppy.prototype` and changes nothing in it.
 
 It has sign-in by code, rows of posters, the picture and plot of the title in focus, and a page for each title: director and
 cast, seasons and episodes with what's been watched, bookmark folders, the watchlist, the trailer and similar titles. A film
-or an episode plays from where it was left, with pause and seeking, and the position is saved. It has no search, settings,
-audio tracks, subtitles or choice of quality (it takes 1080p). Video is written for webOS 3 and 4; on webOS 5 and later only the
+or an episode plays from where it was left, with pause and seeking, and the position is saved. The film's panel has voices,
+subtitles, quality (1080p until another is chosen) and the next episode, which also begins by itself 8 seconds after the end of
+one. What's chosen is kept for each title. It has no search, catalogue or settings yet. Video is written for webOS 3 and 4; on webOS 5 and later only the
 interface works.
 
 ## Remote
 
 | Button | Home | Title page | Film |
 |---|---|---|---|
-| Arrows | move | move | left and right seek by 15 seconds |
-| OK | open the page | press the button, play the episode, open the title | pause |
-| Back | quit | the page before | back to the page |
+| Arrows | move | move | left and right seek by 15 seconds; down goes to the panel's buttons |
+| OK | open the page | press the button, play the episode, open the title | pause; press the button |
+| Back | quit | the page before | close the list, then the page |
+| Red, green | | | voices, subtitles |
 | Yellow | log and drawing speed | on an episode: watched or not; elsewhere the log | log |
 | 0 | log | log | log |
 
@@ -50,6 +52,10 @@ Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound
 film's `hls` address first, which is of one quality: the TV begins the adaptive ones (`hls2`, `hls4`) at their worst, and
 gives up on all of `hls4` when a single voice's or subtitle's playlist is missing on KinoPub's side (404). When an address
 fails, the next one is tried.
+
+KinoPub's `hls` address has the voice in its name (`master-v1aN.m3u8`), so another voice is the same film asked for again at the
+same place. In the other kinds of address the voice is picked by the media server's `selectTrack`, which hasn't been tried on a TV.
+Subtitles are KinoPub's SRT files, drawn by the app.
 
 ## Other people's work
 

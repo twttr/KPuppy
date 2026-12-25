@@ -37,6 +37,7 @@ static double num(const cJSON *o, const char *key)
     return cJSON_IsNumber(v) ? v->valuedouble : cJSON_IsString(v) ? atof(v->valuestring) : 0;
 }
 
+static int truth(const cJSON *v) { return cJSON_IsTrue(v) || (cJSON_IsNumber(v) && v->valuedouble); }
 static const cJSON *at(const cJSON *o, const char *key) { return cJSON_GetObjectItemCaseSensitive(o, key); }
 
 /* Copies text without cutting a UTF-8 character in half. */
@@ -356,6 +357,64 @@ int kp_next(const Title *t)
     return t->n ? 0 : -1;
 }
 
+static const char *language(const char *code)
+{
+    static const char *const names[][2] = { { "rus", "русский" }, { "ukr", "украинский" }, { "eng", "английский" }, { "fre", "французский" }, { "fra", "французский" },
+        { "ger", "немецкий" }, { "deu", "немецкий" }, { "spa", "испанский" }, { "ita", "итальянский" }, { "jpn", "японский" }, { "kor", "корейский" }, { "chi", "китайский" },
+        { "zho", "китайский" }, { "pol", "польский" }, { "por", "португальский" }, { "tur", "турецкий" }, { "kaz", "казахский" }, { "swe", "шведский" }, { "dan", "датский" },
+        { "nor", "норвежский" }, { "fin", "финский" }, { "dut", "нидерландский" }, { "nld", "нидерландский" }, { "cze", "чешский" }, { "heb", "иврит" }, { "ara", "арабский" }, { "hin", "хинди" } };
+    for (unsigned i = 0; i < sizeof names / sizeof *names; i++) if (!strncmp(code, names[i][0], 3)) return names[i][1];
+    return code;
+}
+
+static void append(char *out, size_t cap, const char *s)
+{
+    size_t n = strlen(out);
+    if (*s) snprintf(out + n, cap - n, "%s%s", n ? ", " : "", s);
+}
+
+static void tracks(Play *p, const cJSON *video)
+{
+    const cJSON *t;
+    cJSON_ArrayForEach(t, at(video, "audios")) {
+        if (p->voices == sizeof p->voice / sizeof *p->voice) break;
+        Track *v = &p->voice[p->voices++]; /* (none left out: the streams count them all) */
+        const char *type = str(at(t, "type"), "title"), *author = str(at(t, "author"), "title"), *lang = language(str(t, "lang"));
+        const char *name = *author ? author : *type ? type : *lang ? lang : "Без названия";
+        int channels = (int)num(t, "channels");
+        copy(v->name, sizeof v->name, name, strlen(name));
+        if (name != type) append(v->more, sizeof v->more, type);
+        if (name != lang) append(v->more, sizeof v->more, lang);
+        if (channels > 2) append(v->more, sizeof v->more, channels == 8 ? "7.1" : channels == 6 ? "5.1" : "многоканальный");
+    }
+    cJSON_ArrayForEach(t, at(video, "subtitles")) {
+        if (p->subs == sizeof p->sub / sizeof *p->sub) break;
+        Track *s = &p->sub[p->subs];
+        const char *url = str(t, "url"), *lang = language(str(t, "lang"));
+        if (!*url || strlen(url) >= sizeof s->url) continue;
+        strcpy(s->url, url);
+        copy(s->name, sizeof s->name, *lang ? lang : "без названия", *lang ? strlen(lang) : strlen("без названия"));
+        if (truth(at(t, "forced"))) strcpy(s->more, "только надписи");
+        s->shift = (int)(num(t, "shift") * 1000);
+        /* two of one language are told apart by their number */
+        int same = 1;
+        for (int i = 0; i < p->subs; i++) same += !strcmp(p->sub[i].name, s->name) && !strncmp(p->sub[i].more, s->more, strlen(s->more));
+        char number[20];
+        snprintf(number, sizeof number, "%d", same);
+        if (same > 1) append(s->more, sizeof s->more, number);
+        p->subs++;
+    }
+}
+
+int kp_voice_address(const char *url, int k, char *out, size_t cap)
+{
+    const char *v = strstr(url, "master-v1a"), *digits = v ? v + strlen("master-v1a") : NULL;
+    size_t n = digits ? strspn(digits, "0123456789") : 0;
+    if (!n) snprintf(out, cap, "%s", url);
+    else snprintf(out, cap, "%.*s%d%s", (int)(digits - url), url, k + 1, digits + n);
+    return n > 0;
+}
+
 int kp_play(const char *json, int season, int video, Play *p)
 {
     memset(p, 0, sizeof *p);
@@ -377,11 +436,17 @@ int kp_play(const char *json, int season, int video, Play *p)
             }
             left -= here;
         }
-        addresses(p, v ? v : cJSON_GetArrayItem(at(item, "videos"), k));
+        if (!v) v = cJSON_GetArrayItem(at(item, "videos"), k);
+        addresses(p, v);
+        tracks(p, v);
         cJSON_Delete(o);
         p->video = e->number;
         p->season = e->season;
         p->from = e->time;
+        if (k + 1 < t.n) {
+            p->next_video = e[1].number;
+            p->next_season = e[1].season;
+        }
         if (e->season) snprintf(p->label, sizeof p->label, "Сезон %d, серия %d%s%.120s", e->season, e->number, *e->title ? ": " : "", e->title);
         else if (t.n > 1) snprintf(p->label, sizeof p->label, "%.180s", e->title);
     }

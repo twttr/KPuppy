@@ -69,7 +69,7 @@ typedef enum { DO_PLAY, DO_PAUSE, DO_RESUME, DO_SEEK, DO_STOP, DO_QUIT } Kind;
 typedef struct Order {
     Kind kind;
     char *url;
-    int ms;
+    int ms, voice;
     struct Order *next;
 } Order;
 
@@ -86,7 +86,7 @@ static struct {
     char *url, media[128];
     char app[128];
     unsigned long subscription;
-    int typed, tries, heard, from, want_paused, step, retried, on_plane, silence_from;
+    int typed, tries, heard, from, voice, want_paused, step, retried, on_plane, silence_from;
     int plane_state;
     Uint32 due, asked, loaded;
     cJSON *picture;
@@ -382,6 +382,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             if (ms > 0) V.heard = 1;
             pthread_mutex_lock(&lock);
             info.position = ms;
+            info.at = SDL_GetTicks();
             pthread_mutex_unlock(&lock);
             continue;
         }
@@ -396,6 +397,11 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
                 snprintf(more, sizeof more, ",\"position\":%d", V.from);
                 command("seek", more);
                 V.from = 0;
+            }
+            if (V.voice >= 0) {
+                char more[60];
+                snprintf(more, sizeof more, ",\"type\":\"audio\",\"index\":%d", V.voice);
+                command("selectTrack", more);
             }
         } else if (!strcmp(k, "videoInfo")) {
             V.heard = 1;
@@ -527,6 +533,7 @@ static void start(Order *o)
     V.url = o->url;
     o->url = NULL;
     V.from = o->ms;
+    V.voice = o->voice;
     V.typed = V.tries = V.want_paused = V.retried = 0;
     pthread_mutex_lock(&lock);
     memset(&info, 0, sizeof info);
@@ -590,13 +597,14 @@ static void *run(void *arg)
     return NULL;
 }
 
-static void order(Kind kind, const char *url, int ms)
+static void order(Kind kind, const char *url, int ms, int voice)
 {
     if (!started) return;
     Order *o = calloc(1, sizeof *o), **p;
     o->kind = kind;
     o->url = url ? strdup(url) : NULL;
     o->ms = ms;
+    o->voice = voice;
     pthread_mutex_lock(&lock);
     for (p = &orders; *p; p = &(*p)->next) { }
     *p = o;
@@ -610,22 +618,22 @@ void video_start(void)
     started = pthread_create(&thread, NULL, run, NULL) == 0;
 }
 
-void video_play(const char *url, int from_ms)
+void video_play(const char *url, int from_ms, int voice)
 {
     pthread_mutex_lock(&lock); /* at once, so the screen doesn't see the last film's end */
     memset(&info, 0, sizeof info);
     info.state = VIDEO_LOADING;
     pthread_mutex_unlock(&lock);
-    order(DO_PLAY, url, from_ms);
+    order(DO_PLAY, url, from_ms, voice);
 }
-void video_pause(int paused) { order(paused ? DO_PAUSE : DO_RESUME, NULL, 0); }
-void video_seek(int ms) { order(DO_SEEK, NULL, ms < 0 ? 0 : ms); }
-void video_stop(void) { order(DO_STOP, NULL, 0); }
+void video_pause(int paused) { order(paused ? DO_PAUSE : DO_RESUME, NULL, 0, -1); }
+void video_seek(int ms) { order(DO_SEEK, NULL, ms < 0 ? 0 : ms, -1); }
+void video_stop(void) { order(DO_STOP, NULL, 0, -1); }
 
 void video_quit(void)
 {
     if (!started) return;
-    order(DO_QUIT, NULL, 0);
+    order(DO_QUIT, NULL, 0, -1);
     pthread_join(thread, NULL);
     started = 0;
 }

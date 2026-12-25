@@ -28,10 +28,19 @@ typedef struct {
 
 typedef struct { int id, count, has; char title[120]; } Folder; /* of bookmarks; has: the title is in it */
 
+typedef struct {
+    char name[120], more[120]; /* "LostFilm", "Многоголосый, русский, 5.1" */
+    char url[1000];            /* subtitles only */
+    int shift;                 /* ms, subtitles only */
+} Track;
+
 /* What OK on a title plays. */
 typedef struct {
-    struct { char kind[24], url[2048]; } from_where[8]; /* the same video's addresses, in the order to try them */
+    struct { char kind[24], url[2048]; } from_where[16]; /* the same video's addresses ("1080p hls"), in the order to try them */
     int n;
+    Track voice[40], sub[60];
+    int voices, subs;
+    int next_video, next_season; /* the episode after it; next_video 0: there's none */
     char label[200];      /* "Сезон 1, серия 3: ..." or "" */
     int video, season;    /* as marktime wants them; season 0: a film */
     int from;             /* seconds */
@@ -65,5 +74,7 @@ int kp_next(const Title *t);
 int kp_play(const char *json, int season, int video, Play *p);
 /* The folders at key (malloc'd array, *n of them). */
 Folder *kp_folders(const char *json, const char *key, int *n);
+/* hls' own address for the k-th voice (from 0). 0: this address has no voice in it, and is copied as it is. */
+int kp_voice_address(const char *url, int k, char *out, size_t cap);
 void kp_item_free(Item *it);
 #endif

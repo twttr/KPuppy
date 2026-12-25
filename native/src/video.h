@@ -10,13 +10,15 @@ typedef struct {
     int shown;         /* the picture has been put on the plane */
     int buffering;
     int position, duration; /* ms */
+    Uint32 at;              /* when the position was told, SDL's ticks */
     char error[200];
 } VideoInfo;
 
 /* Takes away what SDL told the compositor: that the window hides all that's under it. */
 void video_see_through(SDL_Window *win);
 void video_start(void);
-void video_play(const char *url, int from_ms);
+/* voice: the audio track to take, from 0; -1 leaves the stream's own. */
+void video_play(const char *url, int from_ms, int voice);
 void video_pause(int paused);
 void video_seek(int ms);
 void video_stop(void);
