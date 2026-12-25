@@ -28,7 +28,8 @@ enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TA
 enum { KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
 typedef struct {
-    const char *title, *path, *type; /* path: may take two years, the last and this one; type: tiles of its genres in place of titles, their ids below 0 */
+    const char *title, *path, *type; /* path: may take two years, the last and this one */
+    enum { TITLES, GENRES, CATALOGUES, COLLECTIONS, FOLDERS } kind; /* but for TITLES, tiles, their ids below 0. GENRES: of titles of the type */
     Item *items;
     Card *cards;
     int n, state, focus, first; /* state: 0 asked, 1 there, 2 empty or failed */
@@ -45,14 +46,14 @@ static Row home_rows[] = {
 };
 static Row movie_rows[] = {
     { "Новые", "/v1/items?type=movie&sort=created-&perpage=40" },
-    { "Каталог по жанрам", "/v1/genres", "movie" },
+    { "Каталог по жанрам", "/v1/genres", "movie", GENRES },
     { "Популярные", "/v1/items?type=movie&sort=views-&perpage=40" },
     { "Любимое у зрителей", "/v1/items?type=movie&sort=rating-&perpage=40" },
     { "С высокой оценкой", "/v1/items?type=movie&sort=kinopoisk_rating-&perpage=40" },
 };
 static Row serial_rows[] = {
     { "Новые", "/v1/items?type=serial&sort=created-&perpage=40" },
-    { "Каталог по жанрам", "/v1/genres", "serial" },
+    { "Каталог по жанрам", "/v1/genres", "serial", GENRES },
     { "Популярные", "/v1/items?type=serial&sort=views-&perpage=40" },
     { "Любимое у зрителей", "/v1/items?type=serial&sort=rating-&perpage=40" },
     { "С высокой оценкой", "/v1/items?type=serial&sort=kinopoisk_rating-&perpage=40" },
@@ -62,18 +63,25 @@ static const struct { const char *type, *name; } types[] = {
 };
 static Row more_rows[] = {
     { "Документальные фильмы", "/v1/items?type=documovie&sort=created-&perpage=40" },
-    { "Каталоги", NULL },
+    { "Подборки", "/v1/collections", NULL, COLLECTIONS },
+    { "Каталоги", NULL, NULL, CATALOGUES },
     { "Документальные сериалы", "/v1/items?type=docuserial&sort=created-&perpage=40" },
     { "Концерты", "/v1/items?type=concert&sort=created-&perpage=40" },
     { "ТВ-шоу", "/v1/items?type=tvshow&sort=created-&perpage=40" },
     { "3D", "/v1/items?type=3D&sort=created-&perpage=40" },
 };
+static Row my_rows[] = {
+    { "История", "/v1/history?perpage=40" },
+    { "Мои сериалы", "/v1/watching/serials?subscribed=1" },
+    { "Закладки", "/v1/bookmarks", NULL, FOLDERS },
+};
 /* The menu. */
 #define PART(name, rows) { name, rows, sizeof rows / sizeof *rows }
 static const struct { const char *name; Row *rows; int n; } parts[] = {
-    { "Поиск", NULL, 0 }, PART("Главная", home_rows), PART("Фильмы", movie_rows), PART("Сериалы", serial_rows), PART("Ещё", more_rows), { "Настройки", NULL, 0 },
+    { "Поиск", NULL, 0 }, PART("Главная", home_rows), PART("Фильмы", movie_rows), PART("Сериалы", serial_rows), PART("Ещё", more_rows),
+    { "Эфир", NULL, 0 }, PART("Моё", my_rows), { "Настройки", NULL, 0 },
 };
-enum { PARTS = sizeof parts / sizeof *parts, SEARCH_PART = 0, HOME_PART = 1 };
+enum { PARTS = sizeof parts / sizeof *parts, SEARCH_PART = 0, HOME_PART = 1, LIVE_PART = 5 };
 static Row *rows = home_rows; /* the part's that's open */
 static int rows_n;
 
@@ -160,6 +168,34 @@ static void genres(Row *r, const char *json)
     free(all);
 }
 
+static void folders(Row *r, const char *json)
+{
+    int n;
+    Folder *all = kp_folders(json, "items", &n);
+    r->items = calloc((size_t)n + 1, sizeof *r->items);
+    for (int i = 0; i < n; i++) {
+        add_tile(r, all[i].id, all[i].title);
+        snprintf(r->items[i].original, sizeof r->items->original, "Названий: %d", all[i].count);
+    }
+    free(all);
+}
+
+/* What KinoPub answered to a row's question. */
+static void fill_row(Row *r, const char *json)
+{
+    if (r->kind == GENRES) genres(r, json);
+    else if (r->kind == FOLDERS) folders(r, json);
+    else r->items = kp_items(json, &r->n);
+    for (int i = 0; i < r->n && r->kind == COLLECTIONS; i++) r->items[i].id = -1 - r->items[i].id;
+    /* series with new episodes come first */
+    for (int i = 1, to = 0; i <= r->n && r->kind == TITLES; i++) {
+        Item it = r->items[i - 1];
+        if (!it.fresh) continue;
+        memmove(&r->items[to + 1], &r->items[to], (size_t)(i - 1 - to) * sizeof it);
+        r->items[to++] = it;
+    }
+}
+
 /* A title's page, or a tile's catalogue. */
 static void open_focused(void)
 {
@@ -172,8 +208,11 @@ static void open_focused(void)
         return;
     }
     int id = -1 - it->id;
-    if (r->type) grid_open(r->type, parts[S.part].name, id);
-    else grid_open(types[id].type, types[id].name, 0);
+    char path[60];
+    if (r->kind == GENRES) grid_open(r->type, parts[S.part].name, id);
+    if (r->kind == CATALOGUES) grid_open(types[id].type, types[id].name, 0);
+    if (r->kind == COLLECTIONS) snprintf(path, sizeof path, "/v1/collections/view?id=%d", id), grid_list(path, it->title);
+    if (r->kind == FOLDERS) snprintf(path, sizeof path, "/v1/bookmarks/%d", id), grid_list(path, it->title);
     S.screen = GRID;
 }
 
@@ -189,17 +228,18 @@ static void open_part(int part)
         }
         free(r->items);
         free(r->cards);
-        *r = (Row){ .title = r->title, .path = r->path, .type = r->type };
+        *r = (Row){ .title = r->title, .path = r->path, .type = r->type, .kind = r->kind };
     }
     S.part = S.pill = part;
     S.menu = 0;
     S.message[0] = 0;
     title_close();
     grid_close();
-    if (part == SEARCH_PART) {
+    if (part == SEARCH_PART || part == LIVE_PART) {
         S.screen = GRID;
         rows_n = 0;
-        grid_search();
+        if (part == SEARCH_PART) grid_search();
+        else grid_channels();
         return;
     }
     if (!parts[part].rows) {
@@ -383,8 +423,7 @@ static void take(Result *r)
     case TAG_ROW: {
         if (r->b != S.gen) return;
         Row *w = &rows[r->a];
-        if (!w->type) w->items = kp_items(r->body, &w->n);
-        else if (r->status == 200) genres(w, r->body);
+        if (r->status == 200) fill_row(w, r->body);
         w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
         w->state = w->n ? 1 : 2;
         if (!w->n) say("row %d: nothing (status %d)", r->a, r->status);
@@ -545,7 +584,7 @@ static void draw_hero(void)
 static void draw_card(Row *r, int k, float x, float y, float alpha)
 {
     Card *c = &r->cards[k];
-    if (r->items[k].id < 0) {
+    if (r->items[k].id < 0 && !r->items[k].poster[0]) {
         static const Uint8 colours[][3] = { { 124, 45, 58 }, { 58, 70, 140 }, { 36, 105, 100 }, { 140, 84, 38 }, { 92, 56, 128 }, { 66, 98, 52 } };
         const Uint8 *p = colours[k % 6];
         float grow = 1 + 0.12f * c->s, w = CARD_W * grow, h = CARD_H * grow;
@@ -553,8 +592,8 @@ static void draw_card(Row *r, int k, float x, float y, float alpha)
         y -= (h - CARD_H) / 2;
         if (c->s > 0.01f) r_shadow_under(x, y, w, h, 16 * grow, 44, 20, 0.55f * c->s * alpha);
         r_shape(x, y, w, h, 16 * grow, p[0], p[1], p[2], (Uint8)(255 * alpha), 0, 1, 1);
-        int lines = put_lines(U.bold, 22, r->items[k].title, 0, 0, CARD_W - 24, 4, 0, 0, 1);
-        put_lines(U.bold, 22, r->items[k].title, x + 16, y + h - 34 - (float)(lines - 1) * 32, CARD_W - 24, 4, 32, alpha, 0);
+        int lines = put_lines(U.bold, 20, r->items[k].title, 0, 0, CARD_W - 24, 4, 0, 0, 1);
+        put_lines(U.bold, 20, r->items[k].title, x + 16, y + h - 34 - (float)(lines - 1) * 28, CARD_W - 24, 4, 28, alpha, 0);
         if (c->s > 0.01f) {
             r_sheen(x, y, w, h, 16 * grow, -0.6f, -0.8f, c->s * alpha);
             r_rim(x, y, w, h, 16 * grow, 2, (Uint8)(190 * c->s * alpha), -0.6f, -0.8f);
@@ -562,6 +601,13 @@ static void draw_card(Row *r, int k, float x, float y, float alpha)
         return;
     }
     draw_picture(c->poster, c->failed || !r->items[k].poster[0] ? r->items[k].title : NULL, x, y, CARD_W, CARD_H, 0.12f, c->s, c->in, alpha);
+    if (r->items[k].fresh) {
+        char s[12];
+        snprintf(s, sizeof s, "+%d", r->items[k].fresh);
+        float w = (float)text_w(U.bold, 24, s) + 24, up = CARD_H * 0.06f * c->s, right = CARD_W * 0.06f * c->s;
+        r_shape(x + CARD_W + right - w - 10, y - up + 10, w, 38, 19, 214, 48, 62, (Uint8)(255 * alpha), 0, 1, 1);
+        put(U.bold, 24, s, x + CARD_W + right - w / 2 - 10, y - up + 29, 0, 1, alpha);
+    }
 }
 
 static void draw_rows(void)
@@ -723,7 +769,7 @@ static void render(float dt, const VideoInfo *v)
             draw_behind(1, S.pic_in);
             if (S.screen == GRID) grid_draw(!S.menu);
             if (S.screen != LOGIN) draw_clock();
-            if (S.screen != LOGIN && grid_is_open() != 1) draw_menu();
+            if (S.screen != LOGIN && (!grid_is_open() || grid_is_part())) draw_menu();
             if (S.screen == LOGIN) draw_login();
             else if (S.screen == GRID) part("catalogue");
             else if (S.screen == SETTINGS) settings_draw(!S.menu);
@@ -821,7 +867,7 @@ static int key(SDL_Keycode sym, int scancode)
             if (title_item()) S.screen = TITLE;
         } else if (k == SDLK_UP) {
             S.menu = 1;
-        } else if (grid_is_open() == 2) {
+        } else if (grid_is_part()) {
             open_part(HOME_PART);
         } else {
             grid_close();
@@ -857,7 +903,7 @@ static int point(int x, int y)
         S.dirty = 1;
         return title_point(x, y);
     }
-    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || grid_is_open() == 2) && !player_asked() && y >= 40 && y < 120) {
+    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || grid_is_part()) && !player_asked() && y >= 40 && y < 120) {
         for (int i = 0; i < PARTS; i++) {
             if (x < S.pill_x[i] || x >= S.pill_x[i + 1]) continue;
             S.menu = S.dirty = 1;

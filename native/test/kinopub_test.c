@@ -87,6 +87,17 @@ int main(void)
     assert(kp_title("{\"item\":{\"id\":8,\"videos\":[]}}", &t) && t.n == 0 && kp_next(&t) == -1);
     kp_item_free(&t.it);
     free(t.ep);
+    /* the history: a title once, however many of its episodes there are */
+    l = kp_items("{\"history\":[{\"item\":{\"id\":5,\"title\":\"A\",\"new\":2}},{\"item\":{\"id\":5,\"title\":\"A\",\"plot\":\"p\"}},{\"item\":{\"id\":6,\"title\":\"B\"}}]}", &n);
+    assert(n == 2 && l[0].fresh == 2 && l[1].id == 6 && !l[1].plot);
+    free(l);
+    l = kp_channels("{\"channels\":[{\"id\":3,\"title\":\"One\",\"logos\":{\"s\":\"http://l\"},\"stream\":\"http://s\"},{\"id\":4,\"title\":\"no stream\"}]}", &n);
+    assert(n == 1 && l[0].id == -4 && !strcmp(l[0].plot, "http://s") && !strcmp(l[0].poster, "http://l"));
+    kp_item_free(&l[0]);
+    free(l);
+    Option *g = kp_options("{\"items\":[{\"id\":1,\"title\":\"Комедия\",\"type\":\"movie\"},{\"id\":2,\"title\":\"Рок\",\"type\":\"music\"}]}", "music", &n);
+    assert(n == 1 && g[0].id == 2);
+    free(g);
     Folder *f = kp_folders("{\"items\":[{\"id\":3,\"title\":\"Вечером\",\"count\":\"4\"},{\"title\":\"no id\"}]}", "items", &n);
     assert(n == 1 && f[0].id == 3 && f[0].count == 4 && !strcmp(f[0].title, "Вечером"));
     free(f);

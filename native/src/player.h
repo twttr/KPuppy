@@ -9,6 +9,7 @@ enum { TAG_PLAYER = 50 }; /* its answers' tags begin here, and end before title.
 void player_init(const char *data_dir); /* where the choices made for titles are kept */
 void play_title(const Item *it, int season, int video); /* video 0: whatever is next */
 void play_trailer(const Item *it, const char *url);
+void play_channel(const char *title, const char *url);
 int player_asked(void);     /* a film was asked for and KinoPub hasn't answered */
 void player_forget(void);   /* that question */
 void player_leave(void);

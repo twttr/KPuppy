@@ -1,6 +1,7 @@
 /* See grid.h. */
 #include "grid.h"
 #include "log.h"
+#include "player.h"
 #include "title.h"
 #include "ui.h"
 
@@ -13,9 +14,10 @@
 enum { TAG_PAGE = TAG_GRID, TAG_GRID_POSTER, TAG_GENRES, TAG_COUNTRIES };
 enum { ACROSS = 7, PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 146 };
 enum { GENRE, COUNTRY, YEAR, SORT, FILTERS };
+enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS }; /* open */
 enum { BAR, KEYS, CARDS }; /* where the focus is */
 enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
-enum { LIST_W = 440, LIST_Y = 124, LIST_ROW = 58, LIST_SEEN = 13 };
+enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58, LIST_SEEN = 13 };
 
 static const struct { const char *name, *id; } sorts[] = {
     { "Сначала новые", "created-" }, { "Популярные", "views-" }, { "Любимое у зрителей", "rating-" }, { "По оценке Кинопоиска", "kinopoisk_rating-" },
@@ -24,8 +26,8 @@ static const struct { const char *name, *id; } sorts[] = {
 enum { SORTS = sizeof sorts / sizeof *sorts, SINGLE_YEARS = 10, YEARS = 1 + SINGLE_YEARS + 6 };
 
 static struct {
-    int open, gen;             /* gen: an answer to what was asked before the last change is dropped */
-    char type[16], name[60];
+    int open, gen;             /* what it is, 0: closed; gen: an answer to what was asked before the last change is dropped */
+    char type[16], name[160], path[120]; /* path: a list's */
     Item *items;
     Card *cards;
     int n, page, more, asked, failed; /* page: the last one there; more: there's a next */
@@ -48,6 +50,7 @@ const char *grid_genres(const char *type)
 }
 
 int grid_is_open(void) { return P.open; }
+int grid_is_part(void) { return P.open == SEARCH || P.open == CHANNELS; }
 int grid_asked(const Result *r) { return r->tag == TAG_PAGE && P.open && r->b == P.gen; }
 
 /* ---- what's asked for ---- */
@@ -90,7 +93,10 @@ static void ask(void)
 {
     char path[900], shown[40], year[40];
     int n;
-    if (P.open == 2) {
+    if (P.open == LIST || P.open == CHANNELS) {
+        snprintf(path, sizeof path, "%s%cperpage=%d&page=%d", P.path, strchr(P.path, '?') ? '&' : '?', PER_PAGE, P.page + 1);
+        if (P.open == CHANNELS) strcpy(path, P.path);
+    } else if (P.open == SEARCH) {
         n = snprintf(path, sizeof path, "/v1/items/search?perpage=%d&page=%d&q=", PER_PAGE, P.page + 1);
         for (const unsigned char *c = (const unsigned char *)P.q; *c && n + 4 < (int)sizeof path; c++) n += snprintf(path + n, sizeof path - (size_t)n, "%%%02X", *c);
     } else {
@@ -115,7 +121,7 @@ static void keep_posters(void)
         if (c->asked && !c->poster && job_drop(TAG_GRID_POSTER, i, P.gen)) c->asked = 0;
         if (near && !c->asked && !c->failed && P.items[i].poster[0]) {
             c->asked = 1;
-            job_image(P.items[i].poster, TAG_GRID_POSTER, i, P.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
+            job_image(P.items[i].poster, TAG_GRID_POSTER, i, P.gen, P.open == CHANNELS ? LOGO : CARD_W * 11 / 10, P.open == CHANNELS ? LOGO : CARD_H * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
         } else if (!near && c->poster) {
             r_tex_free(&c->poster);
             c->asked = 0;
@@ -134,7 +140,7 @@ static void open_as(int what)
 
 void grid_open(const char *type, const char *name, int genre)
 {
-    open_as(1);
+    open_as(CATALOGUE);
     snprintf(P.type, sizeof P.type, "%s", type);
     snprintf(P.name, sizeof P.name, "%s", name);
     memset(P.pick, 0, sizeof P.pick);
@@ -150,9 +156,22 @@ void grid_open(const char *type, const char *name, int genre)
     ask();
 }
 
+static void open_list(int what, const char *path, const char *name)
+{
+    open_as(what);
+    snprintf(P.path, sizeof P.path, "%s", path);
+    snprintf(P.name, sizeof P.name, "%s", name);
+    P.area = CARDS;
+    P.down = 1;
+    ask();
+}
+
+void grid_list(const char *path, const char *name) { open_list(LIST, path, name); }
+void grid_channels(void) { open_list(CHANNELS, "/v1/tv", ""); }
+
 void grid_search(void)
 {
-    open_as(2);
+    open_as(SEARCH);
     P.area = KEYS;
     P.down = 0;
     P.looked_for = 0;
@@ -169,7 +188,7 @@ static void take_page(Result *r)
 {
     int n = 0;
     P.asked = 0;
-    Item *items = kp_items(r->body, &n);
+    Item *items = P.open == CHANNELS ? kp_channels(r->body, &n) : kp_items(r->body, &n);
     if (r->status != 200) P.failed = 1;
     if (n) {
         Item *more = realloc(P.items, (size_t)(P.n + n) * sizeof *more);
@@ -184,7 +203,7 @@ static void take_page(Result *r)
     }
     free(items);
     P.page = r->a;
-    P.more = n >= PER_PAGE;
+    P.more = n >= PER_PAGE && P.open != CHANNELS;
     if (P.failed) P.page--, P.more = P.n > 0;
     keep_posters();
 }
@@ -211,7 +230,7 @@ void grid_take(Result *r)
 
 int grid_tick(Uint32 now)
 {
-    if (P.open != 2 || !P.typed || now - P.typed < 500) return 0;
+    if (P.open != SEARCH || !P.typed || now - P.typed < 500) return 0;
     P.typed = 0;
     drop_items();
     int letters = 0;
@@ -310,26 +329,29 @@ static void to_cards(void)
     if (P.n) P.area = CARDS;
 }
 
-static void card_key(SDL_Keycode k)
+static int card_key(SDL_Keycode k)
 {
     int to = P.focus, row = P.focus / ACROSS, col = P.focus % ACROSS;
     if (k == SDLK_RETURN) {
-        if (P.n) title_open(&P.items[P.focus]);
+        if (P.n && P.open == CHANNELS) play_channel(P.items[P.focus].title, P.items[P.focus].plot);
+        else if (P.n) title_open(&P.items[P.focus]);
         else if (P.failed) ask();
-        return;
+        return 1;
     }
     if (k == SDLK_UP && !row) {
-        P.area = P.open == 2 ? KEYS : BAR;
-        return;
+        if (P.open == CHANNELS) return 0;
+        if (P.open != LIST) P.area = P.open == SEARCH ? KEYS : BAR;
+        return 1;
     }
     if (k == SDLK_LEFT && col) to--;
     if (k == SDLK_RIGHT && col < ACROSS - 1) to++;
     if (k == SDLK_UP) to -= ACROSS;
     if (k == SDLK_DOWN && row < (P.n - 1) / ACROSS) to = to + ACROSS < P.n ? to + ACROSS : P.n - 1;
-    if (to >= P.n || to == P.focus) return;
+    if (to >= P.n || to == P.focus) return 1;
     P.focus = to;
     if (P.more && !P.asked && P.n - to < 4 * ACROSS) ask();
     keep_posters();
+    return 1;
 }
 
 int grid_key(SDL_Keycode k)
@@ -341,12 +363,12 @@ int grid_key(SDL_Keycode k)
         return 1;
     }
     if (k == SDLK_ESCAPE) {
-        if (P.open == 1 || P.area == KEYS) return 0;
+        if (P.open != SEARCH || P.area == KEYS) return 0;
         P.area = KEYS;
         return 1;
     }
     if (P.area == CARDS) {
-        card_key(k);
+        return card_key(k);
     } else if (P.area == BAR) {
         if (k == SDLK_LEFT && P.pill) P.pill--;
         if (k == SDLK_RIGHT && P.pill < FILTERS - 1) P.pill++;
@@ -378,7 +400,7 @@ int grid_point(int x, int y)
         P.option = k;
         return 1;
     }
-    if (P.open == 1 && y >= 40 && y < 120) {
+    if (P.open == CATALOGUE && y >= 40 && y < 120) {
         for (int i = 0; i < FILTERS; i++) {
             if (x < P.pill_x[i] || x >= P.pill_x[i + 1]) continue;
             P.area = BAR;
@@ -387,8 +409,8 @@ int grid_point(int x, int y)
         }
         return 0;
     }
-    int top = CARDS_Y + (P.open == 2 && P.area == KEYS ? KEYS_TALL : 0);
-    if (P.open == 2 && P.area == KEYS && y >= KEYS_Y && y < KEYS_Y + KEY_ROWS * KEY_H) {
+    int top = CARDS_Y + (P.open == SEARCH && P.area == KEYS ? KEYS_TALL : 0);
+    if (P.open == SEARCH && P.area == KEYS && y >= KEYS_Y && y < KEYS_Y + KEY_ROWS * KEY_H) {
         int row = (y - KEYS_Y) / KEY_H;
         for (int i = 0; i < keys_in(row); i++) {
             float kx, w;
@@ -415,7 +437,7 @@ int grid_point(int x, int y)
 void grid_update(float dt)
 {
     spring(&P.y, &P.yv, (float)(P.focus / ACROSS), 0.45f, 1, dt);
-    spring(&P.down, &P.downv, P.open == 1 || P.area == CARDS, 0.45f, 1, dt);
+    spring(&P.down, &P.downv, P.open != SEARCH || P.area == CARDS, 0.45f, 1, dt);
     fade(&P.list_in, (float)P.list, 0.12f, dt);
     for (int i = 0; i < P.n; i++) {
         Card *c = &P.cards[i];
@@ -496,6 +518,26 @@ static void draw_info(float y)
     put(U.medium, 28, s, x, y + 1, (int)(W - LEFT - x), 0, 0.7f);
 }
 
+/* A channel: its logo in the middle of a plate, the name under it. */
+static void draw_channel(int i, float y, float a)
+{
+    Card *c = &P.cards[i];
+    float x = LEFT + (float)(i % ACROSS) * PITCH, grow = 1 + 0.12f * c->s, w = CARD_W * grow, h = CARD_H * grow;
+    x -= (w - CARD_W) / 2;
+    y -= (h - CARD_H) / 2;
+    if (c->s > 0.01f) r_shadow_under(x, y, w, h, 16 * grow, 44, 20, 0.55f * c->s * a);
+    r_shape(x, y, w, h, 16 * grow, 48, 48, 58, (Uint8)(255 * a), 0, 1, 1);
+    if (c->poster) {
+        float fit = LOGO * grow / fmaxf((float)c->poster->w, (float)c->poster->h), lw = c->poster->w * fit, lh = c->poster->h * fit;
+        r_image(c->poster, x + (w - lw) / 2, y + 30 * grow + (LOGO * grow - lh) / 2, lw, lh, 255, 255, 255, (Uint8)(255 * a * c->in), 0);
+    }
+    put_lines(U.semi, 23, P.items[i].title, x + 16, y + 218 * grow, CARD_W - 28, 3, 30, a, 0);
+    if (c->s > 0.01f) {
+        r_sheen(x, y, w, h, 16 * grow, -0.6f, -0.8f, c->s * a);
+        r_rim(x, y, w, h, 16 * grow, 2, (Uint8)(190 * c->s * a), -0.6f, -0.8f);
+    }
+}
+
 void grid_draw(int focused)
 {
     float lower = (1 - P.down) * KEYS_TALL;
@@ -504,10 +546,15 @@ void grid_draw(int focused)
             float d = (float)(i / ACROSS) - P.y, y = CARDS_Y + lower + d * ROW_H, a = d < 0 ? 1 + d * 2.2f : 1;
             Card *c = &P.cards[i];
             if (a <= 0 || y > H || (!pass && i == P.focus)) continue;
+            if (P.open == CHANNELS) {
+                draw_channel(i, y, a);
+                continue;
+            }
             draw_picture(c->poster, c->failed || !P.items[i].poster[0] ? P.items[i].title : NULL, LEFT + (float)(i % ACROSS) * PITCH, y, CARD_W, CARD_H, 0.12f, c->s, c->in, a);
         }
     }
-    if (P.open == 1) draw_bar(focused);
+    if (P.open == CATALOGUE) draw_bar(focused);
+    else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, 1500, 0, 1);
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
     float middle = (CARDS_Y + lower + H) / 2;
     if (P.n) {
@@ -515,11 +562,11 @@ void grid_draw(int focused)
     } else if (P.asked) {
         draw_spinner(W / 2.0f, middle, 34, 1);
     } else if (P.failed) {
-        put(U.medium, 32, P.open == 1 ? "Кинопаб не ответил. Нажми OK, чтобы попробовать ещё раз." : "Кинопаб не ответил. Измени запрос, чтобы попробовать ещё раз.", W / 2.0f, middle, 0, 1, 0.8f);
-    } else if (P.open == 1 || P.looked_for) {
-        put(U.medium, 32, "Ничего не нашлось", W / 2.0f, middle, 0, 1, 0.7f);
+        put(U.medium, 32, P.open != SEARCH ? "Кинопаб не ответил. Нажми OK, чтобы попробовать ещё раз." : "Кинопаб не ответил. Измени запрос, чтобы попробовать ещё раз.", W / 2.0f, middle, 0, 1, 0.8f);
+    } else if (P.open != SEARCH || P.looked_for) {
+        put(U.medium, 32, P.open == LIST ? "Здесь пока пусто" : "Ничего не нашлось", W / 2.0f, middle, 0, 1, 0.7f);
     } else {
         put(U.medium, 32, "Начни вводить название, хватит двух букв", W / 2.0f, middle, 0, 1, 0.5f);
     }
-    if (P.open == 1) draw_list();
+    if (P.open == CATALOGUE) draw_list();
 }

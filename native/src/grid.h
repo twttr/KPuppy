@@ -1,4 +1,4 @@
-/* Posters in rows of seven: the catalogue with its filters, and the search with its keyboard. */
+/* Posters in rows of seven: the catalogue with its filters, the search with its keyboard, any other list, and the TV channels. */
 #ifndef KP_GRID_H
 #define KP_GRID_H
 #include "kinopub.h"
@@ -8,8 +8,11 @@ enum { TAG_GRID = 60 }; /* its answers' tags begin here, and end before settings
 /* type: KinoPub's ("movie"); name: how it's called; genre 0: all. */
 void grid_open(const char *type, const char *name, int genre);
 void grid_search(void);          /* with the words of the last time */
+void grid_list(const char *path, const char *name); /* path: what KinoPub is asked for, but the page */
+void grid_channels(void);
 void grid_close(void);
-int grid_is_open(void);          /* 1: the catalogue, 2: the search */
+int grid_is_open(void);
+int grid_is_part(void);          /* it's the search or the channels, parts of the menu */
 int grid_asked(const Result *r); /* an API answer it still waits for */
 void grid_take(Result *r);
 /* Arrows, Return (which may open a title's page), and Escape for Back. 0: the key leads out. */

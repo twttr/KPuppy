@@ -11,7 +11,8 @@ subtitles, quality (1080p until another is chosen) and the next episode, which a
 one. What's chosen is kept for each title. A menu at the top (Up from the first row) has films, series, the
 rest (documentaries, concerts, TV shows, 3D) and the settings: quality, a fixed or an adaptive stream, what KinoPub keeps for this TV
 (its server, 4K, HDR, HEVC, HTTPS, mixed playlists), and the account. The catalogue opens by genre and filters by genre, country and year, in one of six
-orders; the search has a keyboard with both alphabets on it and looks as you type. It has no bookmarks, history or TV channels of its own yet. Video is written for webOS 3 and 4; on webOS 5 and later only the
+orders; the search has a keyboard with both alphabets on it and looks as you type. There are the history, the watchlist with a mark for new episodes, bookmark folders,
+collections and TV channels. Video is written for webOS 3 and 4; on webOS 5 and later only the
 interface works.
 
 ## Remote

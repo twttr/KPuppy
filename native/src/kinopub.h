@@ -5,6 +5,7 @@
 
 typedef struct {
     int id, year, minutes, serial, detailed;
+    int fresh;               /* episodes out since the last one watched */
     float kinopoisk, imdb;
     char title[160], original[160]; /* "Русское / Original" in one field of theirs */
     char genres[120], countries[80];
@@ -64,8 +65,10 @@ extern DeviceCode kp_code;          /* written by the worker before its result i
 void kp_ask_code(Result *r);        /* status 200: kp_code is set */
 void kp_poll_code(Result *r);       /* status 200: signed in; 202: not yet; else: a new code is needed */
 
-/* Items of a list (malloc'd array, *n of them). */
+/* Items of a list (malloc'd array, *n of them); of the history each title once. */
 Item *kp_items(const char *json, int *n);
+/* TV channels: ids below 0, the logo for a poster, the stream's address in plot. */
+Item *kp_channels(const char *json, int *n);
 /* Fills in what the list left out. 0 when it isn't an item. */
 int kp_details(const char *json, Item *it);
 /* Keeps what t had when it isn't an item (0). */

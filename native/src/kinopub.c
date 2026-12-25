@@ -231,6 +231,7 @@ static void fill(Item *it, const cJSON *o)
         copy(it->title, sizeof it->title, t, cut ? (size_t)(cut - t) : strlen(t));
         copy(it->original, sizeof it->original, cut ? cut + 3 : "", cut ? strlen(cut + 3) : 0);
     }
+    if (num(o, "new")) it->fresh = (int)num(o, "new");
     if (num(o, "year")) it->year = (int)num(o, "year");
     if (num(o, "kinopoisk_rating")) it->kinopoisk = (float)num(o, "kinopoisk_rating");
     if (num(o, "imdb_rating")) it->imdb = (float)num(o, "imdb_rating");
@@ -256,14 +257,41 @@ Item *kp_items(const char *json, int *n)
 {
     *n = 0;
     cJSON *o = json ? cJSON_Parse(json) : NULL;
-    const cJSON *list = at(o, "items"), *v;
+    const cJSON *list = at(o, "history") ? at(o, "history") : at(o, "items"), *v;
     int count = cJSON_GetArraySize(list);
     Item *items = count ? calloc((size_t)count, sizeof *items) : NULL;
     if (items) {
         cJSON_ArrayForEach(v, list) {
-            fill(&items[*n], v);
-            if (items[*n].id) (*n)++;
+            const cJSON *inside = at(v, "item"); /* the history's entries */
+            int before = *n;
+            fill(&items[*n], inside ? inside : v);
+            for (int i = 0; inside && i < *n; i++) if (items[i].id == items[*n].id) before = i;
+            if (items[*n].id && before == *n) (*n)++;
             else kp_item_free(&items[*n]);
+        }
+    }
+    cJSON_Delete(o);
+    return items;
+}
+
+Item *kp_channels(const char *json, int *n)
+{
+    *n = 0;
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *list = at(o, "channels") ? at(o, "channels") : at(o, "items"), *v;
+    int count = cJSON_GetArraySize(list);
+    Item *items = count ? calloc((size_t)count, sizeof *items) : NULL;
+    if (items) {
+        cJSON_ArrayForEach(v, list) {
+            const char *name = *str(v, "title") ? str(v, "title") : str(v, "name"), *url = *str(v, "stream") ? str(v, "stream") : str(v, "url");
+            const cJSON *logos = at(v, "logos");
+            const char *logo = *str(logos, "m") ? str(logos, "m") : *str(logos, "s") ? str(logos, "s") : str(v, "logo");
+            Item *it = &items[*n];
+            if (!*name || !*url || !(it->plot = strdup(url))) continue;
+            it->id = -1 - (int)num(v, "id");
+            copy(it->title, sizeof it->title, name, strlen(name));
+            if (strlen(logo) < sizeof it->poster) strcpy(it->poster, logo);
+            (*n)++;
         }
     }
     cJSON_Delete(o);

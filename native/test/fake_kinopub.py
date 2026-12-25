@@ -123,12 +123,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p == "/v1/items/similar":
             return self.answer(200, {"items": [item(q["id"] + k, False) for k in range(1, 12)]})
         if p == "/v1/watching/serials":
-            return self.answer(200, {"items": [item(i - 1, False) for i in sorted(followed)]})
+            return self.answer(200, {"items": [dict(item(i - 1, False), new=3 * (i % 5 == 0)) for i in sorted(followed)]})
         if p == "/v1/genres":
             names = ["Аниме", "Биография", "Боевик", "Вестерн", "Военный", "Детектив", "Драма", "История", "Комедия", "Мелодрама", "Мистика", "Триллер", "Ужасы", "Фантастика"]
             return self.answer(200, {"items": [{"id": k + 1, "title": t, "type": "movie"} for k, t in enumerate(names)] + [{"id": 50, "title": "Рок", "type": "music"}]})
         if p == "/v1/countries":
             return self.answer(200, {"items": [{"id": k + 1, "title": t} for k, t in enumerate(["США", "Франция", "Россия", "Великобритания", "Италия", "Япония"])]})
+        if p == "/v1/history":
+            return self.answer(200, {"history": [{"time": 1, "item": item(k // 2 + 8, False), "media": {"number": k}} for k in range(20)]})
+        if p.startswith("/v1/bookmarks/") or p == "/v1/collections/view":
+            return self.answer(200, {"items": [item(k + 30, False) for k in range(0 if p.endswith("/3") else 12)] if q.get("page", 1) == 1 else []})
+        if p == "/v1/collections":
+            return self.answer(200, {"items": [dict(id=k + 1, title="Подборка %d" % (k + 1), posters=item(k + 20, False)["posters"]) for k in range(12)]})
+        if p == "/v1/tv":
+            return self.answer(200, {"channels": [{"id": k, "title": "Канал %d" % k, "logos": {"s": item(k, False)["posters"]["small"]}, "stream": "http://127.0.0.1:%d/live%d.m3u8" % (port, k)} for k in range(1, 20)]})
         if p == "/v1/items/search" or "page" in q:
             page, words = q["page"], urllib.parse.parse_qs(url.query).get("q", [""])[0]
             if "Ъ" in words:

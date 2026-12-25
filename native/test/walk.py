@@ -16,15 +16,19 @@ PLAYER = """1000 Right;1400 Return;2600 Return;6300 shot /dev/null;7000 Return;9
 # a film that doesn't play in any way
 FAILS = "1000 Right;1400 Return;2600 Return;9500 shot /dev/null;9700 Escape;10000 quit"
 # the menu, every part of it, each setting, and out of the account
-MENU = """500 Up;600 Right;700 Return;1500 Down;1600 Up;1700 Up;1800 Right;1900 Return;2700 Up;2800 Right;2900 Return;3700 Up;3800 Right;3900 Return;
+MENU = """500 Up;600 Right;700 Return;1500 Down;1600 Up;1700 Up;1800 Right;1900 Return;2700 Up;2800 Right;2900 Return;3700 Up;3800 Right;3820 Right;3840 Right;3900 Return;
 4500 Return;4600 Up;4700 Return;4800 Down;4900 Return;5000 Down;5100 Return;5200 Down;5300 Return;5400 Down;5500 Return;5600 Down;5700 Return;5900 shot /dev/null;
-6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7800 Return;
+6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7720 Right;7740 Right;7800 Return;
 8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8600 Down;8650 Down;8700 Return;8900 Return;10000 quit"""
 # the catalogue: a genre, its filters, pages, a title and back; the search: letters, a title, nothing found, no answer
 CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1250 Right;1300 Return;1900 shot /dev/null;2000 Up;2100 Right;2200 Return;2300 Down;2400 Return;2900 Up;
 2950 Right;3000 Return;3050 Down;3100 Return;3500 Down;3550 Down;3600 Down;3650 Down;3700 Down;3750 Down;3800 Down;3850 Down;3900 Down;3950 Down;4000 Down;4050 Down;4100 Down;4150 Down;4200 Down;4250 Down;
 4300 Down;4350 Down;4400 Down;4450 Down;4500 Return;5200 Escape;5300 Escape;5500 Escape;5600 Up;5700 Left;5800 Return;6000 Return;6050 Down;6100 Return;7300 shot /dev/null;
 7400 Down;7450 Down;7500 Down;7550 Down;7600 Return;8200 Escape;8300 Escape;8400 Up;8450 Right;8500 Right;8550 Right;8600 Right;8630 Right;8650 Return;9500 Return;10500 Up;11000 quit"""
+# TV channels, the history, a folder, a collection
+REST = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1350 Down;1400 Return;2200 Return;2400 Escape;2500 Up;2550 Up;2600 Right;2650 Return;
+3400 Right;3500 Return;4100 Escape;4200 Down;4250 Down;4300 Return;5000 Right;5050 Down;5100 shot /dev/null;5200 Return;5800 Escape;5900 Escape;6000 Right;6050 Right;6100 Return;
+6600 shot /dev/null;6700 Escape;6800 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Return;8500 Down;8600 Right;8700 Return;9500 Return;10200 Escape;10300 Escape;10600 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
@@ -64,7 +68,8 @@ def walk(number, keys, wanted, more):
 RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"}),
         (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "sign-in code: status 200", "the end;"], {}),
-        (CATALOGUE, ["catalogue: movie, genre 1", "/v1/countries: 200", "/v1/items/search: 200", "page of title", "/v1/items/search: 500", "the end;"], {}))
+        (CATALOGUE, ["catalogue: movie, genre 1", "/v1/countries: 200", "/v1/items/search: 200", "page of title", "/v1/items/search: 500", "the end;"], {}),
+        (REST, ["/v1/tv: 200", "play: channel", "/v1/history: 200", "page of title", "/v1/bookmarks/1: 200", "/v1/collections/view: 200", "the end;"], {}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

@@ -25,7 +25,7 @@ typedef struct { char voice[250], subs[250], quality[8]; } Choice;
 static struct {
     char title[160], file[600];
     int id, asked, season, video; /* the title; asked: its id while KinoPub is waited for */
-    int on;
+    int on, live; /* live: a TV channel, which has no length and no seeking */
     Play p;
     Choice c;
     int voice, subs, address; /* subs -1: off */
@@ -215,21 +215,36 @@ static void ask(int season, int video)
 void play_title(const Item *it, int season, int video)
 {
     if (P.asked) return;
+    P.live = 0;
     P.id = it->id;
     snprintf(P.title, sizeof P.title, "%s", it->title);
     recall();
     ask(season, video);
 }
 
-void play_trailer(const Item *it, const char *url)
+/* A stream that isn't of a title. */
+static void play_other(const char *title, const char *label, const char *kind, const char *url)
 {
     P.id = P.asked = 0;
-    snprintf(P.title, sizeof P.title, "%s", it->title);
+    snprintf(P.title, sizeof P.title, "%s", title);
     P.c = (Choice){ 0 };
-    P.p = (Play){ .n = 1, .label = "Трейлер" };
-    strcpy(P.p.from_where[0].kind, "trailer");
+    P.p = (Play){ .n = 1 };
+    strcpy(P.p.label, label);
+    strcpy(P.p.from_where[0].kind, kind);
     snprintf(P.p.from_where[0].url, sizeof P.p.from_where->url, "%s", url);
     start();
+}
+
+void play_trailer(const Item *it, const char *url)
+{
+    P.live = 0;
+    play_other(it->title, "Трейлер", "trailer", url);
+}
+
+void play_channel(const char *title, const char *url)
+{
+    P.live = 1;
+    play_other(title, "Прямой эфир", "channel", url);
 }
 
 static void play_next(void)
@@ -372,7 +387,7 @@ static void step_pill(int dx)
 
 static void seek(const VideoInfo *v, int by)
 {
-    if (v->duration <= 0) return;
+    if (P.live || v->duration <= 0) return;
     int most = v->duration > 5000 ? v->duration - 5000 : 0;
     P.seek_to = (P.seek_to >= 0 ? P.seek_to : v->position) + by;
     if (P.seek_to > most) P.seek_to = most;
@@ -599,6 +614,10 @@ void player_draw(const VideoInfo *v)
     put(U.medium, 28, P.p.label, LEFT, 754, 1500, 0, a * 0.8f);
     put(U.bold, 46, P.title, LEFT, 806, 1500, 0, a);
     if (P.asked) return;
+    if (P.live) {
+        if (v->state == VIDEO_PAUSED) put(U.semi, 26, "Пауза", LEFT, 868, 0, 0, a);
+        return;
+    }
     int at = now_at(v);
     float part = P.length > 0 ? fminf(1, (float)at / P.length) : 0, x = LEFT, w = W - 2 * LEFT;
     r_shape(x, 868, w, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
