@@ -441,7 +441,7 @@ static void draw_behind(void)
     if (S.screen == LOGIN || S.screen == LOADING) return;
     if (S.pic_old) r_cover(S.pic_old, 0, 0, W, H, 255, 0);
     if (S.pic) r_cover(S.pic, 0, 0, W, H, (Uint8)(255 * S.pic_in), 0);
-    r_image(S.scrim_left, 0, 0, 1400, H, 255, 255, 255, 255, 0);
+    r_image(S.scrim_left, 0, 0, 1750, H, 255, 255, 255, 255, 0);
     r_image(S.scrim_down, 0, 330, W, H - 330, 255, 255, 255, 255, 0);
     r_image(S.scrim_top, 0, 0, W, 200, 255, 255, 255, 255, 0);
 }
@@ -875,7 +875,7 @@ int main(void)
         say("fonts are missing");
         return 1;
     }
-    S.scrim_left = gfx_gradient(0, 0.80f, 0);
+    S.scrim_left = gfx_gradient(0, 0.9f, 0);
     S.scrim_down = gfx_gradient(1, 0, 0.82f);
     S.scrim_top = gfx_gradient(1, 0.4f, 0);
     S.glow = gfx_glow(256, 256);

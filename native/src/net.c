@@ -3,6 +3,7 @@
 #include "kinopub.h"
 #include "log.h"
 
+#include <dlfcn.h>
 #include <ctype.h>
 #include <math.h>
 #include <netdb.h>
@@ -276,15 +277,40 @@ static unsigned char *shrink(const unsigned char *px, int w, int h, int nw, int 
     return out;
 }
 
+/* WebP, by the TV's own library (webOS 4.5 has it): some of KinoPub's wide pictures are in it. */
+static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h)
+{
+    typedef int (*Info)(const unsigned char *, size_t, int *, int *);
+    typedef unsigned char *(*Decode)(const unsigned char *, size_t, unsigned char *, size_t, int);
+    void *lib = dlopen("libwebp.so.7", RTLD_NOW);
+    Info info = NULL;
+    Decode into = NULL;
+    if (lib) {
+        *(void **)&info = dlsym(lib, "WebPGetInfo");
+        *(void **)&into = dlsym(lib, "WebPDecodeRGBAInto");
+    }
+    if (!info || !into || !info(file, len, w, h) || (long)*w * *h > MAX_PIXELS) return NULL;
+    size_t size = (size_t)*w * *h * 4;
+    unsigned char *rgba = malloc(size);
+    if (rgba && !into(file, len, rgba, size, *w * 4)) {
+        free(rgba);
+        rgba = NULL;
+    }
+    return rgba;
+}
+
 static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
 {
     int n;
     const unsigned char *file = (const unsigned char *)a->body;
-    if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) {
+    if (a->len > 12 && !memcmp(file + 8, "WEBP", 4)) {
+        r->rgba = webp(file, a->len, &r->w, &r->h);
+    } else if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) {
         say("picture: %zu bytes, %d x %d, begins %.4s: %s", a->len, r->w, r->h, a->len > 12 ? a->body + 8 : "", stbi_failure_reason() ? stbi_failure_reason() : "too large");
         return;
+    } else {
+        r->rgba = stbi_load_from_memory(file, (int)a->len, &r->w, &r->h, &n, 4);
     }
-    r->rgba = stbi_load_from_memory(file, (int)a->len, &r->w, &r->h, &n, 4);
     if (!r->rgba) return;
     float s = fmaxf((float)fit_w / r->w, (float)fit_h / r->h);
     if (s >= 1) return;
