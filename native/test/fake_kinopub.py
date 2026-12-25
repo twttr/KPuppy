@@ -168,7 +168,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p == "/v1/items" and ("actor=" in url.query or "director=" in url.query):
             who = [v[0] for k, v in urllib.parse.parse_qs(url.query).items() if k in ("actor", "director")][0]
             print("titles of", who, flush=True)
-            return self.answer(200, {"items": [] if who.startswith("Марк") else [item(k + 60, False) for k in range(9 if who.startswith("Дени") else 30)]})
+            return self.answer(200, {"items": [] if who.startswith("Марк") else [item(k, False) for k in range(9, 18 if who.startswith("Дени") else 40)]})
         if p.startswith("/v1/items/") and p != "/v1/items/hot":
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
         start = {"/v1/watching/movies": 3}.get(p, sum(url.query.encode()) % 40)

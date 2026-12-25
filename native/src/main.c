@@ -993,8 +993,8 @@ static SDL_Keycode remote_key(SDL_Keycode k)
     }
 }
 
-/* The letters of an SDL_TEXTINPUT. LG's SDL has one more number before them (where the input came from: 0, so the text would
- * seem empty), as it has in a key's event, which is why remote_key() finds a scancode. */
+/* The letters of an SDL_TEXTINPUT. LG's SDL has one more number before them (where the input came from, so the text would
+ * seem to be a byte of 1), as it has in a key's event, which is why remote_key() finds a scancode. */
 static char *typed(SDL_Event *e)
 {
 #ifdef __arm__
