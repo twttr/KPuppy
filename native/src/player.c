@@ -147,7 +147,7 @@ static void play_address(int i)
     int by_address = kp_voice_address(P.p.from_where[i].url, P.voice, url, sizeof url);
     P.address = i;
     say("play: %s %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, P.p.from_where[i].codec, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
-    video_play(url, P.live ? VIDEO_LIVE : P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
+    video_play(url, P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
 }
 
 static int now_at(const VideoInfo *v) { return P.seek_to >= 0 ? P.seek_to : v->shown && v->position > 0 ? v->position : P.p.from * 1000; }

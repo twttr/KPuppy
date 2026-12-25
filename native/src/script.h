@@ -33,6 +33,13 @@ static void measure(void)
     }
     U.measure = 0;
     parts_say(40);
+    /* the parts' sum has a flush for each; this is what a frame really takes, one that has nothing new under the glass */
+    Uint64 t = SDL_GetPerformanceCounter();
+    for (int i = 0; i < 40; i++) {
+        render(0, &v);
+        r_finish();
+    }
+    say("a whole frame: %.1f ms", (double)(SDL_GetPerformanceCounter() - t) * 1000 / SDL_GetPerformanceFrequency() / 40);
 }
 
 static int script(Uint32 now)
