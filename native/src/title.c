@@ -559,8 +559,9 @@ static void draw_folders(const Page *p, float a)
 {
     int shown = p->folders_n < FOLDERS_SEEN ? p->folders_n : FOLDERS_SEEN;
     float w = 720, h = 150 + shown * FOLDER_H, x = (W - w) / 2, y = (H - h) / 2;
-    r_fill(0, 0, 0, (Uint8)(130 * a));
+    r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
+    r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
     put(U.bold, 38, "Закладки", x + 48, y + 62, 0, 0, a);
     for (int k = p->folder_first; k < p->folders_n && k < p->folder_first + shown; k++) {
         const Folder *f = &p->folders[k];
@@ -570,11 +571,13 @@ static void draw_folders(const Page *p, float a)
         if (on) r_shape(x + 24, fy, w - 48, FOLDER_H - 6, 24, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
         put_grey(U.semi, 28, f->title, x + 50, fy + 33, 480, 0, a, on ? 20 : 255);
         snprintf(s, sizeof s, "%d", f->count);
-        put_grey(U.medium, 26, s, x + w - 110, fy + 33, 0, 2, a * 0.7f, on ? 20 : 255);
-        if (f->has) put_grey(U.bold, 30, "✓", x + w - 68, fy + 33, 0, 1, a, on ? 20 : 255);
+        put_grey(U.medium, 26, s, x + w - 52, fy + 33, 0, 2, a * 0.7f, on ? 20 : 255);
+        if (f->has) put_grey(U.bold, 30, "✓", x + w - 130, fy + 33, 0, 1, a, on ? 20 : 255);
         hit(x + 24, fy, w - 48, FOLDER_H - 6, ZONES, k);
     }
 }
+
+float title_down(void) { return top ? fmaxf(0, fminf(1, top->y / rest_y(top))) : 0; }
 
 void title_draw(void)
 {
@@ -582,14 +585,15 @@ void title_draw(void)
     hits_n = 0;
     if (!p) return;
     const Title *t = &p->t;
-    float a = p->in, y = -p->y, down = fmaxf(0, fminf(1, p->y / rest_y(p))), hero = a * fmaxf(0, 1 - down * 2), small = a * fmaxf(0, down * 2 - 1);
+    float a = p->in, y = -p->y, down = title_down(), hero = a * fmaxf(0, 1 - down * 2), small = a * fmaxf(0, down * 2 - 1);
     char s[500];
-    if (down > 0) r_fill(8, 8, 10, (Uint8)(120 * down * a));
     if (hero > 0) {
         draw_about(&t->it, 500 + y, hero);
-        if (t->director[0]) snprintf(s, sizeof s, "Режиссёр: %s", t->director), put(U.medium, 24, s, LEFT, 556 + y, 1300, 0, hero * 0.66f);
-        if (t->cast[0]) snprintf(s, sizeof s, "В ролях: %s", t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1300, 0, hero * 0.66f);
+        if (t->director[0]) snprintf(s, sizeof s, "Режиссёр: %s", t->director), put(U.medium, 24, s, LEFT, 556 + y, 1000, 0, hero * 0.66f);
+        if (t->cast[0]) snprintf(s, sizeof s, "В ролях: %s", t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1000, 0, hero * 0.66f);
+        part("words");
         draw_buttons(p, BUTTON_Y + y, hero);
+        part("buttons");
     }
     if (small > 0) {
         put(U.bold, 50, t->it.title, LEFT, 92, 1300, 0, small);
@@ -618,6 +622,7 @@ void title_draw(void)
                 hit(x, next + 56, EP_W, EP_H, EPISODES, k);
             }
         next += 440;
+        part("episodes");
     }
     if (p->likes.n) {
         int after = put(U.semi, 30, "Похожие", LEFT, next, 0, 0, a);
@@ -635,6 +640,7 @@ void title_draw(void)
                 hit(x, next + 44, CARD_W, CARD_H, LIKE, k);
             }
     }
+    part("similar");
     if (p->busy && !p->folders_open && p->zone == BUTTONS && p->button == FOLDERS) draw_spinner(W / 2.0f, 400, 30, a);
     if (p->folders_in > 0 && p->folders_n) draw_folders(p, p->folders_in * a);
 }

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "log.h"
+
 struct Ui U;
 
 /* ---- words ---- */
@@ -58,16 +60,43 @@ int put_grey(Font *f, int px, const char *s, float x, float y, int max, int alig
     return w->w;
 }
 
+/* Wrapped texts, as finding where the lines break takes milliseconds. */
+typedef struct {
+    Font *f;
+    int px, max, lines, n;
+    Uint32 used;
+    char *s, *line[6];
+} Wrapped;
+static Wrapped wrapped[24];
+
+static const Wrapped *wrap(Font *f, int px, const char *s, int max, int lines)
+{
+    Wrapped *old = &wrapped[0];
+    for (unsigned i = 0; i < sizeof wrapped / sizeof *wrapped; i++) {
+        Wrapped *w = &wrapped[i];
+        if (w->s && w->f == f && w->px == px && w->max == max && w->lines == lines && !strcmp(w->s, s)) {
+            w->used = SDL_GetTicks();
+            return w;
+        }
+        if (w->used < old->used) old = w;
+    }
+    free(old->s);
+    for (int i = 0; i < old->n; i++) free(old->line[i]);
+    *old = (Wrapped){ .f = f, .px = px, .max = max, .lines = lines, .used = SDL_GetTicks(), .s = strdup(s) };
+    while (*s && old->n < lines && old->n < 6) {
+        char line[600];
+        s = text_wrap(f, (float)px, max, s, line, sizeof line, old->n == lines - 1);
+        old->line[old->n++] = strdup(line);
+    }
+    return old;
+}
+
 int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lines, float step, float alpha, int measure)
 {
-    char line[600];
-    int n = 0;
-    while (s && *s && n < lines) {
-        s = text_wrap(f, (float)px, max, s, line, sizeof line, n == lines - 1);
-        if (!measure) put(f, px, line, x, y + n * step, max, 0, alpha);
-        n++;
-    }
-    return n;
+    if (!s || !*s) return 0;
+    const Wrapped *w = wrap(f, px, s, max, lines);
+    for (int i = 0; !measure && i < w->n; i++) put(f, px, w->line[i], x, y + i * step, max, 0, alpha);
+    return w->n;
 }
 
 /* Lets go of the words nobody draws any more. */
@@ -79,6 +108,42 @@ void ui_words_clean(void)
         free(words[i].s);
         words[i] = (Word){ 0 };
     }
+}
+
+/* ---- what a frame costs ---- */
+
+static struct { const char *name; double own, all; } parts[16];
+static int parts_n;
+static Uint64 part_at;
+
+void part(const char *name)
+{
+    if (!U.measure) return;
+    double ms = 1000.0 / SDL_GetPerformanceFrequency(), own = (double)(SDL_GetPerformanceCounter() - part_at) * ms;
+    r_finish();
+    Uint64 now = SDL_GetPerformanceCounter();
+    int i = 0;
+    while (name && i < parts_n && strcmp(parts[i].name, name)) i++;
+    if (name && i < (int)(sizeof parts / sizeof *parts)) {
+        if (i == parts_n) parts[parts_n++].name = name;
+        parts[i].own += own;
+        parts[i].all += (double)(now - part_at) * ms;
+    }
+    part_at = SDL_GetPerformanceCounter();
+}
+
+void parts_say(int frames)
+{
+    char s[400] = "";
+    double all = 0;
+    for (int i = 0; i < parts_n; i++) {
+        size_t n = strlen(s);
+        snprintf(s + n, sizeof s - n, "%s%s %.1f (%.1f)", n ? ", " : "", parts[i].name, parts[i].all / frames, parts[i].own / frames);
+        all += parts[i].all / frames;
+    }
+    say("a frame's parts, ms until the GPU is done (before it's asked to be): %s; all %.1f", s, all);
+    memset(parts, 0, sizeof parts);
+    parts_n = 0;
 }
 
 /* ---- motion ---- */

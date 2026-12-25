@@ -48,7 +48,7 @@ typedef enum { LOGIN, LOADING, HOME, TITLE, PLAYER } Screen;
 
 static struct {
     SDL_Window *win;
-    Tex *scrim_left, *scrim_down, *scrim_top, *glow;
+    Tex *scrim, *scrim_down, *glow;
     Screen screen;
     int gen;                  /* of the rows: an answer to an earlier sign-in's is dropped */
     int row;
@@ -227,6 +227,7 @@ static int mark(void)
     char path[160];
     int n = snprintf(path, sizeof path, "/v1/watching/marktime?id=%d&time=%d&video=%d", S.play_id, s, S.play.video);
     if (S.play.season) snprintf(path + n, sizeof path - (size_t)n, "&season=%d", S.play.season);
+    say("mark: %d s of video %d, season %d", s, S.play.video, S.play.season);
     job_api(path, NULL, TAG_MARK, 0, 0);
     return 1;
 }
@@ -361,6 +362,7 @@ static void take(Result *r)
         start_player();
         break;
     case TAG_MARK:
+        say("mark: %.60s", r->body ? r->body : "no answer");
         if (S.screen == TITLE) title_refresh();
         break;
     case TAG_CODE:
@@ -378,7 +380,32 @@ static void take(Result *r)
 
 /* ---- drawing ---- */
 
-static void draw_behind(void)
+/* 0 to 1 with no visible edge where it begins or ends. */
+static float soft_step(float t)
+{
+    t = fmaxf(0, fminf(1, t));
+    return t * t * (3 - 2 * t);
+}
+
+/* The darkening for the words: from the left, the foot and the top, in one picture, as each layer over the whole screen
+ * costs the TV's GPU. */
+static Tex *make_scrim(void)
+{
+    enum { w = 240, h = 135 };
+    unsigned char *px = calloc(w * h, 4);
+    for (int y = 0; px && y < h; y++)
+        for (int x = 0; x < w; x++) {
+            float at_x = x * 8 / 1750.0f, at_y = y * 8.0f;
+            float left = 0.9f * soft_step(1 - at_x), foot = 0.82f * soft_step((at_y - 330) / (H - 330)), head = 0.4f * soft_step(1 - at_y / 200);
+            px[(y * w + x) * 4 + 3] = (unsigned char)(255 * (1 - (1 - left) * (1 - foot) * (1 - head)) + 0.5f);
+        }
+    Tex *t = r_tex(px, w, h);
+    free(px);
+    return t;
+}
+
+/* shade: 1, or less for a darker picture. */
+static void draw_behind(float shade)
 {
     r_fill(12, 12, 15, 255);
     if (S.screen == LOGIN || S.screen == LOADING || !S.pic) {
@@ -386,11 +413,9 @@ static void draw_behind(void)
         r_image(S.glow, 900, 300, 1500, 1300, 40, 60, 150, 110, 0);
     }
     if (S.screen == LOGIN || S.screen == LOADING) return;
-    if (S.pic_old) r_cover(S.pic_old, 0, 0, W, H, 255, 0);
-    if (S.pic) r_cover(S.pic, 0, 0, W, H, (Uint8)(255 * S.pic_in), 0);
-    r_image(S.scrim_left, 0, 0, 1750, H, 255, 255, 255, 255, 0);
-    r_image(S.scrim_down, 0, 330, W, H - 330, 255, 255, 255, 255, 0);
-    r_image(S.scrim_top, 0, 0, W, 200, 255, 255, 255, 255, 0);
+    if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, H, (Uint8)(255 * shade), 255);
+    if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(255 * shade), (Uint8)(255 * S.pic_in));
+    r_image(S.scrim, 0, 0, W, H, 255, 255, 255, 255, 0);
 }
 
 static void draw_clock(void)
@@ -498,10 +523,10 @@ static void draw_player(const VideoInfo *v)
     put(U.semi, 26, v->state == VIDEO_PAUSED ? "Пауза" : "", W / 2.0f, 996, 0, 1, a);
 }
 
-static struct {
+static struct Pace {
     unsigned frames, late;
     float work, worst; /* ms of the app's own work per frame: an average, the most */
-} P;
+} pace[PLAYER + 1]; /* by screen */
 
 static int resident_mb(void)
 {
@@ -517,6 +542,7 @@ static int resident_mb(void)
 static void draw_diagnostics(void)
 {
     char s[240];
+    const struct Pace P = pace[S.screen];
     r_shape(40, 40, W - 80, H - 80, 30, 0, 0, 0, 243, 0, 1, 1);
     snprintf(s, sizeof s, "Кадров: %u, опоздало: %u, работа на кадр: %.1f мс, худший: %.1f мс, память: %d МБ, картинки: %d МБ", P.frames, P.late,
              P.work, P.worst, resident_mb(), (int)(r_texture_bytes(NULL) >> 20));
@@ -564,12 +590,13 @@ static void render(float dt, const VideoInfo *v)
     } else {
         r_use_backdrop(0);
         r_backdrop_note();
-        draw_behind();
-        if (!r_backdrop_unchanged(0)) {
+        draw_behind(1);
+        if (!r_backdrop_unchanged(0) || U.measure) {
             r_backdrop_begin(0);
-            draw_behind();
+            draw_behind(1);
             r_backdrop_end();
         }
+        part("backdrop (only when it changes)");
         r_frame_begin(12, 12, 15);
         /* a poster in place of a wide frame is shown blurred */
         float soft = (S.pic && S.pic_soft ? S.pic_in : 0) + (S.pic_old && S.pic_old_soft ? 1 - S.pic_in : 0);
@@ -577,22 +604,28 @@ static void render(float dt, const VideoInfo *v)
             r_backdrop_image(1, 255, 90);
             draw_player(v);
         } else if (S.screen == HOME || S.screen == TITLE) {
-            if (soft < 1) draw_behind();
-            if (soft > 0) r_backdrop_image(1, (Uint8)(255 * fminf(1, soft)), 0);
+            /* a title's page has more to read over the picture, and more yet further down */
+            float shade = S.screen == TITLE ? 0.72f - 0.32f * title_down() : 1;
+            if (soft < 1) draw_behind(shade);
+            if (soft > 0) r_backdrop_image(1, (Uint8)(255 * fminf(1, soft)), soft < 1 ? 0 : (Uint8)(255 * (1 - shade)));
+            part("behind");
             draw_clock();
             if (S.screen == TITLE) {
                 title_draw();
             } else {
                 draw_hero();
+                part("words");
                 glass(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 58, 0.25f, 1);
+                part("panel");
                 draw_rows();
+                part("rows");
             }
             if (S.play_asked) {
                 glass(W / 2.0f - 70, 330, 140, 140, 40, 1, 1);
                 draw_spinner(W / 2.0f, 400, 34, 1);
             }
         } else {
-            draw_behind();
+            draw_behind(1);
             if (S.screen == LOGIN) draw_login();
             else if (!S.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
@@ -777,9 +810,8 @@ int main(void)
         say("fonts are missing");
         return 1;
     }
-    S.scrim_left = gfx_gradient(0, 0.9f, 0);
+    S.scrim = make_scrim();
     S.scrim_down = gfx_gradient(1, 0, 0.82f);
-    S.scrim_top = gfx_gradient(1, 0.4f, 0);
     S.glow = gfx_glow(256, 256);
     snprintf(ca, sizeof ca, "%sassets/cacert.pem", base);
     kp_init(data_dir(base));
@@ -859,17 +891,20 @@ int main(void)
         /* whole refreshes, so even motion is even however late the loop woke */
         render((float)fmin(0.1, fmax(1, floor(gap * 60 + 0.5)) / 60), &v);
         double work = (double)(SDL_GetPerformanceCounter() - t0) / tick * 1000;
-        P.frames++;
-        P.late += gap > 0.025;
-        P.work += ((float)work - P.work) / (P.frames < 200 ? P.frames : 200);
-        if (P.frames > 30 && work > P.worst) P.worst = (float)work;
-        if (P.frames == 1) say("first frame %.2f s after SDL's start", SDL_GetTicks() / 1000.0);
-        if (P.frames % 1000 == 0) say("frames %u, late %u, work %.1f ms, worst %.1f ms, memory %d MB", P.frames, P.late, P.work, P.worst, resident_mb());
+        static const char *const name[] = { "signing in", "loading", "home", "title", "player" };
+        static int first;
+        struct Pace *p = &pace[S.screen];
+        p->frames++;
+        p->late += gap > 0.025;
+        p->work += ((float)work - p->work) / (p->frames < 200 ? p->frames : 200);
+        if (p->frames > 30 && work > p->worst) p->worst = (float)work;
+        if (!first++) say("first frame %.2f s after SDL's start", SDL_GetTicks() / 1000.0);
+        if (p->frames % 300 == 0) say("%s: frames %u, late %u, work %.1f ms, worst %.1f ms, memory %d MB", name[S.screen], p->frames, p->late, p->work, p->worst, resident_mb());
         r_present();
         if (!moving) last = 0;
     }
     video_quit();
-    say("the end; frames %u, late %u, memory %d MB", P.frames, P.late, resident_mb());
+    say("the end; memory %d MB", resident_mb());
     SDL_Quit();
     _exit(0); /* the workers may be in the middle of a request */
 }

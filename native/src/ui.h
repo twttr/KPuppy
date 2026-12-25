@@ -10,6 +10,7 @@ enum { CARD_W = 212, CARD_H = 318, PITCH = CARD_W + 42 };
 extern struct Ui {
     Font *medium, *semi, *bold;
     float spin; /* the spinners' turn, 0 to 1 */
+    int measure; /* part() counts */
 } U;
 extern int moving; /* set by whatever isn't at rest yet: there will be another frame */
 
@@ -21,6 +22,10 @@ int text_w(Font *f, int px, const char *s);
 /* Up to that many lines, step apart. measure: only counts them. */
 int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lines, float step, float alpha, int measure);
 void ui_words_clean(void);
+
+/* Named, the end of a part of the frame (NULL: only a beginning): with U.measure the GPU is waited for there. */
+void part(const char *name);
+void parts_say(int frames); /* to the log */
 
 void spring(float *x, float *v, float to, float response, float damping, float dt);
 void fade(float *x, float to, float seconds, float dt);

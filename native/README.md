@@ -23,7 +23,9 @@ interface works.
 The same log is in `/tmp/kpuppy.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.prototype/`). The app also
 takes key presses and pictures of its screen from a file there, `/tmp/kpuppy.do` (`src/script.h`):
 
-    0 Right;500 Return;20000 shot /tmp/screen.ppm
+    0 Right;500 Return;5000 measure;20000 shot /tmp/screen.ppm
+
+`measure` logs what each part of the screen's frame costs.
 
 ## Building
 

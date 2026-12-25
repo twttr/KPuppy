@@ -16,6 +16,7 @@ int title_yellow(void);        /* 1: it did something here */
 int title_point(int x, int y); /* 1: something takes a click there */
 void title_update(float dt);
 void title_draw(void);
+float title_down(void);        /* 0 to 1: gone down from the title's words */
 
 /* main.c's */
 void message(const char *s, Uint32 ms);

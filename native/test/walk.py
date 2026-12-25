@@ -8,8 +8,8 @@ KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;350
 4600 Left;4700 Left;4800 Return;5400 Right;5500 Return;6300 Escape;6500 Down;6600 Right;6700 Return;6750 Down;7200 Return;7500 Escape;
 7600 Escape;7650 Escape;8000 Down;8100 Return;8800 Down;8900 Right;8950 Right;9000 Down;9100 Right;9200 y;9500 y;9600 Right;
 9700 Return;10500 Escape;10700 Down;10800 Right;10900 Return;10950 Escape;11000 Return;11010 Return;11020 Escape;11030 Escape;11500 0;
-11800 Escape;12000 Escape;12400 Down;12500 Down;12600 Down;13000 shot /dev/null;13500 quit"""
-WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "the end;"]
+11800 Escape;12000 Escape;12400 Down;12500 Down;12600 Down;12800 measure;13000 shot /dev/null;13500 quit"""
+WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 
 
 def png(w, h, colour):
