@@ -126,7 +126,7 @@ static void ask_code(void)
     S.screen = LOGIN;
     S.code_shown = S.code_failed = 0;
     S.poll_at = 0;
-    job_call(kp_ask_code, TAG_CODE);
+    job_call(kp_ask_code, NULL, TAG_CODE, 0);
 }
 
 /* To the log: how long after a move the row in focus had all its posters. */
@@ -145,7 +145,7 @@ static void keep_posters(void)
     int here = place(S.row);
     for (int i = 0; i < ROWS; i++) {
         Row *r = &rows[i];
-        int rows_off = abs(place(i) - here), near_row = rows_off <= 2;
+        int rows_off = abs(place(i) - here), near_row = rows_off <= 3;
         for (int k = 0; k < r->n; k++) {
             Card *c = &r->cards[k];
             if (c->asked && !c->poster && job_drop(TAG_POSTER, i * 1000 + k, S.gen)) c->asked = 0;
@@ -764,7 +764,7 @@ int main(void)
         }
         if (S.poll_at && S.screen == LOGIN && (Sint32)(now - S.poll_at) >= 0) {
             S.poll_at = 0;
-            if (S.code_shown) job_call(kp_poll_code, TAG_POLL);
+            if (S.code_shown) job_call(kp_poll_code, NULL, TAG_POLL, 0);
             else ask_code();
         }
         want_picture(now);

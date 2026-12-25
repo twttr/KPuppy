@@ -408,6 +408,8 @@ static int worker(void *arg)
         SDL_UnlockMutex(lock);
         Result *r = j->r;
         if (j->fn) {
+            r->body = j->url;
+            j->url = NULL;
             j->fn(r);
         } else if (j->fit_w) {
             Reply a = kept_get(j->url);
@@ -489,11 +491,48 @@ int job_drop(int tag, int a, int b)
     return 1;
 }
 
-void job_call(void (*fn)(Result *r), int tag)
+void job_call(void (*fn)(Result *r), const char *about, int tag, int b)
 {
     Job *j = calloc(1, sizeof *j);
     j->fn = fn;
-    add(j, tag, 0, 0);
+    j->url = about ? strdup(about) : NULL;
+    add(j, tag, 0, b);
+}
+
+/* The address a playlist names, whole. */
+static void beside(const char *playlist, const char *name, size_t n, char *out, size_t cap)
+{
+    const char *host = strstr(playlist, "://"), *path = host ? strchr(host + 3, '/') : NULL, *end = playlist + strcspn(playlist, "?");
+    if (n > 7 && (!strncmp(name, "http://", 7) || !strncmp(name, "https://", 8))) end = playlist;
+    else if (path && n && *name == '/') end = path;
+    else while (path && end > path + 1 && end[-1] != '/') end--;
+    snprintf(out, cap, "%.*s%.*s", (int)(end - playlist), playlist, (int)n, name);
+}
+
+void stream_look(Result *r)
+{
+    static const char *const what[] = { "playlist", "its first stream", "its first piece" };
+    char url[2048], next[2048];
+    snprintf(url, sizeof url, "%s", r->body ? r->body : "");
+    for (int hop = 0; hop < 3; hop++) {
+        Reply a = http(url, NULL, NULL);
+        r->status = a.status;
+        int list = a.status == 200 && a.body && !strncmp(a.body, "#EXTM3U", 7), named = 0;
+        say("look: %s: status %d, %zu bytes%s", what[hop], a.status, a.len, list ? "" : ", not a playlist");
+        for (const char *s = list ? a.body : ""; *s && !named;) {
+            size_t n = strcspn(s, "\r\n");
+            if (!strncmp(s, "#EXT-X-STREAM-INF", 17)) say("look: %.*s", (int)(n > 200 ? 200 : n), s);
+            if (n && *s != '#') {
+                beside(url, s, n, next, sizeof next);
+                named = 1;
+            }
+            s += n;
+            s += strspn(s, "\r\n");
+        }
+        free(a.body);
+        if (!named) return;
+        strcpy(url, next);
+    }
 }
 
 void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int rank)

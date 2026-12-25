@@ -86,12 +86,15 @@ static struct {
     char *url, media[128];
     char app[128];
     unsigned long subscription;
-    int typed, tries, heard, from, voice, want_paused, step, retried, on_plane, silence_from;
+    int typed, tries, heard, from, land, again, voice, want_paused, step, retried, on_plane, silence_from;
     int plane_state;
-    Uint32 due, asked, loaded;
+    Uint32 due, asked, loaded, sought;
     cJSON *picture;
     long task;
 } V;
+
+/* Where a seek ends is told in the log (on_event). */
+static void seek_to(int ms);
 
 static void set_state(VideoState s)
 {
@@ -182,6 +185,15 @@ static void command(const char *method, const char *more)
     if (!V.media[0]) return;
     snprintf(payload, sizeof payload, "{\"mediaId\":\"%s\"%s}", V.media, more);
     call(method, payload, 0, on_done);
+}
+
+static void seek_to(int ms)
+{
+    char more[40];
+    snprintf(more, sizeof more, ",\"position\":%d", ms);
+    V.land = ms;
+    V.sought = SDL_GetTicks();
+    command("seek", more);
 }
 
 /* ---- the plane ---- */
@@ -380,6 +392,13 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         if (!strcmp(k, "currentTime")) {
             int ms = (int)deep_num(v, "currentTime", 0);
             if (ms > 0) V.heard = 1;
+            if (V.land && ms > 0 && info.state == VIDEO_PLAYING && V.on_plane && SDL_GetTicks() - V.sought > 700) {
+                say("video: at %.1f s %.1f s after a seek to %.1f", ms / 1000.0, (SDL_GetTicks() - V.sought) / 1000.0, V.land / 1000.0);
+                /* asked before the film plays, a seek ends at the beginning of a piece of the stream, up to 10 s early */
+                if (V.again && ms < V.land - 1500) seek_to(V.land);
+                else V.land = 0;
+                V.again = 0;
+            }
             pthread_mutex_lock(&lock);
             info.position = ms;
             info.at = SDL_GetTicks();
@@ -393,9 +412,8 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             V.step = 1;
             V.due = V.loaded;
             if (V.from > 0) {
-                char more[40];
-                snprintf(more, sizeof more, ",\"position\":%d", V.from);
-                command("seek", more);
+                seek_to(V.from);
+                V.again = 1;
                 V.from = 0;
             }
             if (V.voice >= 0) {
@@ -534,6 +552,7 @@ static void start(Order *o)
     o->url = NULL;
     V.from = o->ms;
     V.voice = o->voice;
+    V.land = V.again = 0;
     V.typed = V.tries = V.want_paused = V.retried = 0;
     pthread_mutex_lock(&lock);
     memset(&info, 0, sizeof info);
@@ -549,14 +568,13 @@ static void start(Order *o)
 
 static int carry_out(Order *o)
 {
-    char more[40];
     switch (o->kind) {
     case DO_PLAY: start(o); break;
     case DO_PAUSE: V.want_paused = 1; command("pause", ""); break;
     case DO_RESUME: V.want_paused = 0; command("play", ""); break;
     case DO_SEEK:
-        snprintf(more, sizeof more, ",\"position\":%d", o->ms);
-        command("seek", more);
+        seek_to(o->ms);
+        V.again = 0;
         break;
     case DO_STOP:
     case DO_QUIT:

@@ -83,6 +83,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         p = url.path
         if p.startswith("/posters/") or p in ("/wide.jpg", "/catalog.tsv"):
             return self.answer(200, open(os.path.join(root, p.lstrip("/")), "rb").read(), "image/jpeg")
+        if p.endswith(".m3u8"):
+            name = p.split("/")[-1]
+            return self.answer(200, ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"\n/index-v1.m3u8?t=1\n" if name != "index-v1.m3u8" else "#EXTM3U\r\n#EXTINF:9,\r\nseg-1.ts\r\n").encode())
+        if p == "/seg-1.ts":
+            return self.answer(403, {})
         if p.endswith(".srt"):
             cue = "%d\r\n%02d:%02d:%02d,000 --> %02d:%02d:%02d,500\r\n<i>Реплика номер %d,</i>\r\nа это её вторая строка\r\n\r\n"
             return self.answer(404 if "none" in p else 200, "".join(

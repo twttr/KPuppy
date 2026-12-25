@@ -305,6 +305,7 @@ static void addresses(Play *p, const cJSON *video)
                 const char *url = str(at(f, "url"), kind[k]);
                 if (!*url || strlen(url) >= sizeof p->from_where->url || p->n == most) continue;
                 snprintf(p->from_where[p->n].kind, sizeof p->from_where->kind, "%s %s", quality[q], kind[k]);
+                snprintf(p->from_where[p->n].codec, sizeof p->from_where->codec, "%s", str(f, "codec"));
                 strcpy(p->from_where[p->n++].url, url);
             }
         }
@@ -382,6 +383,7 @@ static void tracks(Play *p, const cJSON *video)
         const char *type = str(at(t, "type"), "title"), *author = str(at(t, "author"), "title"), *lang = language(str(t, "lang"));
         const char *name = *author ? author : *type ? type : *lang ? lang : "Без названия";
         int channels = (int)num(t, "channels");
+        snprintf(v->lang, sizeof v->lang, "%s", str(t, "lang"));
         copy(v->name, sizeof v->name, name, strlen(name));
         if (name != type) append(v->more, sizeof v->more, type);
         if (name != lang) append(v->more, sizeof v->more, lang);
@@ -393,6 +395,7 @@ static void tracks(Play *p, const cJSON *video)
         const char *url = str(t, "url"), *lang = language(str(t, "lang"));
         if (!*url || strlen(url) >= sizeof s->url) continue;
         strcpy(s->url, url);
+        snprintf(s->lang, sizeof s->lang, "%s", str(t, "lang"));
         copy(s->name, sizeof s->name, *lang ? lang : "без названия", *lang ? strlen(lang) : strlen("без названия"));
         if (truth(at(t, "forced"))) strcpy(s->more, "только надписи");
         s->shift = (int)(num(t, "shift") * 1000);

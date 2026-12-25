@@ -11,9 +11,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS };
+enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK };
 enum { VOICE, SUBS, QUALITY, NEXT, PILLS };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 440 };
+enum { TRY_FOR = 20000 }; /* ms: no other address is tried after that */
 enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
 static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
 
@@ -28,7 +29,8 @@ static struct {
     Choice c;
     int voice, subs, address; /* subs -1: off */
     int seek_to, mark_at, length;
-    Uint32 seek_at, key_at, next_at;
+    Uint32 seek_at, key_at, next_at, tried_at; /* tried_at: when the first address was */
+    int looked, look_serial, look_status; /* looked: at why it doesn't play */
     float bar;
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
     int pill;
@@ -58,7 +60,7 @@ static cJSON *choices(void)
     return cJSON_CreateObject();
 }
 
-static void key_name(const Track *t, char *out, size_t cap) { snprintf(out, cap, "%s|%s", t->name, t->more); }
+static void key_name(const Track *t, char *out, size_t cap) { snprintf(out, cap, "%s|%s|%s", t->name, t->more, t->lang); }
 
 static void recall(void)
 {
@@ -96,18 +98,20 @@ static void remember(void)
     cJSON_Delete(o);
 }
 
-/* The track that was chosen, else one of its name, else other. */
+/* The track that was chosen, else one of its name, else of its language, else other. */
 static int chosen(const Track *t, int n, const char *key, int other)
 {
-    int by_name = other;
+    int by_name = -1, by_lang = -1;
+    const char *lang = strrchr(key, '|');
     size_t name = strcspn(key, "|");
     for (int i = n - 1; i >= 0 && *key; i--) {
         char k[250];
         key_name(&t[i], k, sizeof k);
         if (!strcmp(k, key)) return i;
         if (strlen(t[i].name) == name && !strncmp(t[i].name, key, name)) by_name = i;
+        if (lang && lang[1] && !strcmp(t[i].lang, lang + 1)) by_lang = i;
     }
-    return by_name;
+    return by_name >= 0 ? by_name : by_lang >= 0 ? by_lang : other;
 }
 
 static int is_quality(int address, const char *q) { return !strncmp(P.p.from_where[address].kind, q, strlen(q)) && P.p.from_where[address].kind[strlen(q)] == ' '; }
@@ -141,7 +145,7 @@ static void play_address(int i)
     char url[2100];
     int by_address = kp_voice_address(P.p.from_where[i].url, P.voice, url, sizeof url);
     P.address = i;
-    say("play: %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
+    say("play: %s %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, P.p.from_where[i].codec, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
     video_play(url, P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
 }
 
@@ -154,6 +158,7 @@ static void play_again(int address)
     P.p.from = now_at(&v) / 1000;
     P.seek_to = -1;
     P.seek_at = 0;
+    P.tried_at = SDL_GetTicks();
     play_address(address);
 }
 
@@ -182,7 +187,9 @@ static void start(void)
     P.zone = P.pill = P.length = 0;
     P.list_in = 0;
     P.mark_at = P.p.from;
-    P.key_at = SDL_GetTicks();
+    P.key_at = P.tried_at = SDL_GetTicks();
+    P.looked = P.look_status = 0;
+    P.look_serial++;
     P.bar = 1;
     P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, 0);
     take_subs(chosen(P.p.sub, P.p.subs, P.c.subs, -1));
@@ -265,6 +272,9 @@ void player_take(Result *r)
     case TAG_MARK:
         say("mark: %.60s", r->body ? r->body : "no answer");
         if (!P.on) title_refresh();
+        break;
+    case TAG_LOOK:
+        if (r->b == P.look_serial) P.look_status = r->status;
         break;
     case TAG_SUBS:
         if (r->b != P.subs_serial) return;
@@ -449,8 +459,10 @@ void player_tick(Uint32 now, const VideoInfo *v)
             moving = 1;
         }
     }
-    if (v->state == VIDEO_FAILED && !v->shown && P.address + 1 < P.p.n) {
-        play_address(P.address + 1);
+    if (v->state == VIDEO_FAILED && !v->shown) {
+        if (!P.looked) job_call(stream_look, P.p.from_where[P.address].url, TAG_LOOK, P.look_serial);
+        P.looked = 1;
+        if (P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR) play_address(P.address + 1);
     } else if (v->state == VIDEO_ENDED) {
         if (!P.p.next_video) {
             player_leave();
@@ -554,7 +566,7 @@ static void draw_pills(float a)
 void player_draw(const VideoInfo *v)
 {
     float a = P.bar;
-    char s[60];
+    char s[200];
     P.hits = 0;
     if (P.next_at) {
         int left = (int)(P.next_at - SDL_GetTicks()) / 1000 + 1;
@@ -566,7 +578,10 @@ void player_draw(const VideoInfo *v)
     }
     if (v->state == VIDEO_FAILED && !P.asked) {
         put(U.bold, 48, "Видео не запустилось", W / 2.0f, 440, 0, 1, 1);
-        put(U.medium, 30, v->error, W / 2.0f, 520, 1500, 1, 0.8f);
+        /* the TV says the same of a file that isn't there and of one it can't play */
+        if (P.look_status == 403 || P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, "У Кинопаба сейчас нет этого файла (%d)", P.look_status);
+        else snprintf(s, sizeof s, "%s", v->error);
+        put(U.medium, 30, s, W / 2.0f, 520, 1500, 1, 0.8f);
         put(U.medium, 28, "Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер.", W / 2.0f, 600, 0, 1, 0.6f);
         return;
     }

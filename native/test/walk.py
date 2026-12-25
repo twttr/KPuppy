@@ -13,6 +13,8 @@ KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;350
 PLAYER = """1000 Right;1400 Return;2600 Return;6300 shot /dev/null;7000 Return;9000 Down;9100 Return;9200 Down;9300 shot /dev/null;9400 Return;11000 S;
 11100 Down;11200 Down;11300 Return;12500 shot /dev/null;13000 V;13100 Escape;13300 S;13400 Up;13500 Escape;13600 Right;13700 Return;13800 Down;
 13900 Return;15900 Right;16000 Return;18000 S;18100 Down;18200 Down;18300 Return;19000 Escape;19100 Escape;20000 quit"""
+# a film that doesn't play in any way
+FAILS = "1000 Right;1400 Return;2600 Return;9500 shot /dev/null;9700 Escape;10000 quit"
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
@@ -34,7 +36,8 @@ with tempfile.TemporaryDirectory() as d:
     try:
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
-        for keys, wanted, more in ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"})):
+        for keys, wanted, more in ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
+                                   (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"})):
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
             env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:8097", KPUPPY_SCRIPT=script, ASAN_OPTIONS="detect_leaks=0", **more)
             run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,

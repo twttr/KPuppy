@@ -32,11 +32,12 @@ typedef struct {
     char name[120], more[120]; /* "LostFilm", "Многоголосый, русский, 5.1" */
     char url[1000];            /* subtitles only */
     int shift;                 /* ms, subtitles only */
+    char lang[8];
 } Track;
 
 /* What OK on a title plays. */
 typedef struct {
-    struct { char kind[24], url[2048]; } from_where[16]; /* the same video's addresses ("1080p hls"), in the order to try them */
+    struct { char kind[24], codec[12], url[2048]; } from_where[16]; /* the same video's addresses ("1080p hls"), in the order to try them */
     int n;
     Track voice[40], sub[60];
     int voices, subs;

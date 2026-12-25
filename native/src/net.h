@@ -29,8 +29,11 @@ void net_start(const char *ca_file);
 /* Set before net_start(): called on the worker with each picture once it's decoded. */
 extern void (*net_decoded)(Result *r);
 void job_api(const char *path, const char *post, int tag, int a, int b);
-/* Any blocking work: fn fills r. */
-void job_call(void (*fn)(Result *r), int tag);
+/* Any blocking work: fn fills r. about: a word for it, in r->body; may be NULL. */
+void job_call(void (*fn)(Result *r), const char *about, int tag, int b);
+/* Why a stream may not play: fetches the playlist at r->body, one of those it names and a piece of the film. status: of the last one
+ * fetched; the log has the rest. */
+void stream_look(Result *r);
 /* A picture, shrunk to cover fit_w x fit_h. rank: the lower goes first; 1 the screen's own, 2 and on its distance from the focus. */
 void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int rank);
 /* Takes a job back. 0: a worker has it already, or it's done. */
