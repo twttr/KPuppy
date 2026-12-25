@@ -1,0 +1,76 @@
+/* What reads KinoPub's answers and keeps the sign-in, with the network made up. */
+#undef NDEBUG
+#include "kinopub.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static struct { int status; const char *body; } next[4];
+static int asked;
+
+/* net.c's, as kinopub.c calls it */
+Reply http(const char *url, const char *post, const char *bearer)
+{
+    Reply r = { .status = next[asked].status, .body = strdup(next[asked].body ? next[asked].body : "") };
+    r.len = strlen(r.body);
+    asked++;
+    return r;
+}
+
+int main(void)
+{
+    int n = 0;
+    Item *l = kp_items("{\"items\":[{\"id\":7,\"type\":\"serial\",\"title\":\"Тьма / Dark\",\"year\":2017,\"imdb_rating\":\"8.7\","
+                       "\"kinopoisk_rating\":null,\"duration\":{\"average\":3420.5},\"genres\":[{\"title\":\"Драма\"},{\"title\":\"Детектив\"}],"
+                       "\"posters\":{\"medium\":\"http://a/m.jpg\",\"big\":\"http://a/b.jpg\"}},null,{\"title\":\"no id\"}]}", &n);
+    assert(n == 1 && l[0].id == 7 && l[0].serial && !strcmp(l[0].title, "Тьма") && !strcmp(l[0].original, "Dark"));
+    assert(l[0].minutes == 57 && l[0].imdb > 8.6f && l[0].kinopoisk == 0 && !strcmp(l[0].genres, "Драма, Детектив"));
+    assert(kp_details("{\"item\":{\"id\":7,\"plot\":\"О времени\",\"posters\":{\"wide\":\"http://a/w.jpg\"}}}", &l[0]));
+    assert(l[0].detailed && !strcmp(l[0].plot, "О времени") && !strcmp(l[0].wide, "http://a/w.jpg"));
+    assert(!kp_details("<html>", &l[0]) && !strcmp(l[0].title, "Тьма"));
+    kp_item_free(&l[0]);
+    free(l);
+    l = kp_items("not json", &n);
+    assert(n == 0);
+    free(l);
+
+    Play p;
+    /* the first episode not watched, at its place, in 1080p */
+    assert(kp_play("{\"item\":{\"id\":7,\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":9}},"
+                   "{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61},\"files\":["
+                   "{\"quality\":\"2160p\",\"url\":{\"hls4\":\"http://a/4k\"}},{\"quality\":\"1080p\",\"url\":{\"hls4\":\"http://a/hd\"}}]}]}]}}", &p));
+    assert(!strcmp(p.url, "http://a/hd") && p.season == 1 && p.video == 2 && p.from == 61 && strstr(p.label, "Ложь"));
+    /* a film seen to its end starts over */
+    assert(kp_play("{\"item\":{\"id\":8,\"videos\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":5000},"
+                   "\"files\":[{\"quality\":\"720p\",\"url\":{\"http\":\"http://a/f.mp4\"}}]}]}}", &p));
+    assert(!strcmp(p.url, "http://a/f.mp4") && p.season == 0 && p.from == 0);
+    assert(!kp_play("{\"item\":{\"id\":9,\"videos\":[]}}", &p) && !kp_play("", &p));
+
+    char dir[] = "/tmp/kpuppy-test-XXXXXX", file[100];
+    assert(mkdtemp(dir));
+    kp_init(dir);
+    assert(!kp_signed_in());
+    Result r = { 0 };
+    next[0].status = 200, next[0].body = "{\"access_token\":\"a\",\"refresh_token\":\"r\",\"expires_in\":3600}";
+    kp_poll_code(&r);
+    assert(r.status == 200 && kp_signed_in());
+    /* a renewal the network lost leaves the sign-in; one KinoPub refuses ends it */
+    asked = 0;
+    next[0].status = 401, next[1].status = 0, next[1].body = NULL;
+    Reply a = kp_get("/v1/items");
+    assert(a.status == 0 && kp_signed_in());
+    free(a.body);
+    asked = 0;
+    next[1].status = 400;
+    a = kp_get("/v1/items");
+    assert(a.status == 401);
+    free(a.body);
+    kp_sign_out();
+    assert(!kp_signed_in());
+    snprintf(file, sizeof file, "rm -r %s", dir);
+    assert(system(file) == 0);
+    puts("kinopub: ok");
+    return 0;
+}

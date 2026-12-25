@@ -1,0 +1,36 @@
+/* HTTPS requests on worker threads. A finished one is taken by the main thread with net_poll(). */
+#ifndef KP_NET_H
+#define KP_NET_H
+#include <SDL.h>
+#include <stddef.h>
+
+typedef struct {
+    int status; /* 0: no answer */
+    char *body; /* NUL-terminated, malloc'd */
+    size_t len;
+} Reply;
+
+/* Blocking. post NULL: GET. bearer may be NULL. */
+Reply http(const char *url, const char *post, const char *bearer);
+
+typedef struct Result {
+    int tag, a, b;   /* the caller's own */
+    int status;
+    char *body;      /* job_api */
+    unsigned char *rgba; /* job_image */
+    int w, h;
+    struct Result *next;
+} Result;
+
+extern Uint32 net_event; /* pushed when a result is ready */
+
+void net_start(const char *ca_file);
+/* An API call, with the token kept in kinopub.c. */
+void job_api(const char *path, int tag, int a, int b);
+/* Any blocking work: fn fills r. */
+void job_call(void (*fn)(Result *r), int tag);
+/* A picture, shrunk to cover fit_w x fit_h. soon: ahead of the others. */
+void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int soon);
+Result *net_poll(void);
+void result_free(Result *r);
+#endif

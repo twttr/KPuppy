@@ -1,0 +1,419 @@
+/* A small HTTPS client over OpenSSL and the workers that use it. See net.h. */
+#include "net.h"
+#include "kinopub.h"
+#include "log.h"
+
+#include <ctype.h>
+#include <math.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <openssl/err.h>
+#include <openssl/ssl.h>
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_PNG
+#define STBI_MAX_DIMENSIONS 8192
+#include "stb_image.h"
+
+#define WORKERS 4
+#define TIMEOUT_S 15
+#define MAX_BODY (16u << 20)
+#define MAX_PIXELS (12L << 20)
+
+static SSL_CTX *ctx;
+
+/* ---- one connection, kept open for the next request to the same host ---- */
+
+typedef struct {
+    int fd;
+    SSL *ssl;
+    char host[256];
+    char port[8];
+    int tls;
+    char buf[16384];
+    size_t at, have;
+} Conn;
+
+static __thread Conn conn = { .fd = -1 };
+
+static void conn_close(Conn *c)
+{
+    if (c->ssl) SSL_free(c->ssl);
+    if (c->fd >= 0) close(c->fd);
+    c->ssl = NULL;
+    c->fd = -1;
+    c->at = c->have = 0;
+}
+
+static int conn_open(Conn *c, const char *host, const char *port, int tls)
+{
+    struct addrinfo hints = { .ai_socktype = SOCK_STREAM }, *list = NULL;
+    conn_close(c);
+    int rc = getaddrinfo(host, port, &hints, &list);
+    if (rc) {
+        say("net: %s: %s", host, gai_strerror(rc));
+        return 0;
+    }
+    for (struct addrinfo *a = list; a; a = a->ai_next) {
+        int fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol), on = 1;
+        if (fd < 0) continue;
+        struct timeval tv = { .tv_sec = TIMEOUT_S };
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+        if (connect(fd, a->ai_addr, a->ai_addrlen) == 0) {
+            c->fd = fd;
+            break;
+        }
+        close(fd);
+    }
+    freeaddrinfo(list);
+    if (c->fd < 0) {
+        say("net: %s: no connection", host);
+        return 0;
+    }
+    if (tls) {
+        c->ssl = SSL_new(ctx);
+        SSL_set_fd(c->ssl, c->fd);
+        SSL_set_tlsext_host_name(c->ssl, host);
+        SSL_set1_host(c->ssl, host);
+        if (SSL_connect(c->ssl) != 1) {
+            long v = SSL_get_verify_result(c->ssl);
+            say("net: %s: TLS failed (%s)", host, v != X509_V_OK ? X509_verify_cert_error_string(v) : "handshake");
+            ERR_clear_error();
+            conn_close(c);
+            return 0;
+        }
+    }
+    snprintf(c->host, sizeof c->host, "%s", host);
+    snprintf(c->port, sizeof c->port, "%s", port);
+    c->tls = tls;
+    return 1;
+}
+
+static int conn_write(Conn *c, const char *p, size_t n)
+{
+    while (n) {
+        int k = c->ssl ? SSL_write(c->ssl, p, (int)n) : (int)send(c->fd, p, n, MSG_NOSIGNAL);
+        if (k <= 0) return 0;
+        p += k;
+        n -= (size_t)k;
+    }
+    return 1;
+}
+
+/* Fills the buffer; 0 at the end or on failure. */
+static int conn_fill(Conn *c)
+{
+    int k = c->ssl ? SSL_read(c->ssl, c->buf, sizeof c->buf) : (int)recv(c->fd, c->buf, sizeof c->buf, 0);
+    ERR_clear_error();
+    c->at = 0;
+    c->have = k > 0 ? (size_t)k : 0;
+    return k > 0;
+}
+
+static int conn_line(Conn *c, char *line, size_t cap)
+{
+    size_t n = 0;
+    for (;;) {
+        if (c->at == c->have && !conn_fill(c)) return 0;
+        char ch = c->buf[c->at++];
+        if (ch == '\n') break;
+        if (ch != '\r' && n + 1 < cap) line[n++] = ch;
+    }
+    line[n] = 0;
+    return 1;
+}
+
+static int grow(Reply *r, size_t more)
+{
+    if (r->len + more > MAX_BODY) return 0;
+    char *b = realloc(r->body, r->len + more + 1);
+    if (!b) return 0;
+    r->body = b;
+    return 1;
+}
+
+/* n bytes of body, or all there are (n < 0). */
+static int conn_body(Conn *c, Reply *r, long long n)
+{
+    while (n) {
+        if (c->at == c->have && !conn_fill(c)) return n < 0;
+        size_t k = c->have - c->at;
+        if (n > 0 && (long long)k > n) k = (size_t)n;
+        if (!grow(r, k)) return 0;
+        memcpy(r->body + r->len, c->buf + c->at, k);
+        r->len += k;
+        r->body[r->len] = 0;
+        c->at += k;
+        if (n > 0) n -= (long long)k;
+    }
+    return 1;
+}
+
+/* One request on an open connection. 1 when the answer is whole. */
+static int exchange(Conn *c, const char *request, size_t n, Reply *r, char *location, size_t cap)
+{
+    char line[4096];
+    long long length = -1;
+    int chunked = 0, keep = 1;
+    r->len = 0;
+    r->status = 0;
+    location[0] = 0;
+    if (!conn_write(c, request, n) || !conn_line(c, line, sizeof line)) return 0;
+    if (sscanf(line, "HTTP/%*s %d", &r->status) != 1) return 0;
+    while (conn_line(c, line, sizeof line) && line[0]) {
+        char *v = strchr(line, ':');
+        if (!v) continue;
+        *v++ = 0;
+        while (*v == ' ') v++;
+        if (!strcasecmp(line, "content-length")) length = atoll(v);
+        else if (!strcasecmp(line, "transfer-encoding")) chunked = strcasestr(v, "chunked") != NULL;
+        else if (!strcasecmp(line, "connection")) keep = strcasestr(v, "close") == NULL;
+        else if (!strcasecmp(line, "location")) snprintf(location, cap, "%s", v);
+    }
+    if (!grow(r, 0)) return 0;
+    r->body[0] = 0;
+    int whole = 1;
+    if (r->status == 204 || r->status == 304) length = 0;
+    if (chunked) {
+        for (;;) {
+            if (!conn_line(c, line, sizeof line)) return 0;
+            long long k = strtoll(line, NULL, 16);
+            if (k < 0) return 0;
+            if (k == 0) break;
+            if (!conn_body(c, r, k) || !conn_line(c, line, sizeof line)) return 0;
+        }
+        while (conn_line(c, line, sizeof line) && line[0]) { }
+    } else {
+        whole = conn_body(c, r, length);
+        if (length < 0) keep = 0;
+    }
+    if (!keep || !whole) conn_close(c);
+    return whole;
+}
+
+Reply http(const char *url, const char *post, const char *bearer)
+{
+    Reply r = { 0 };
+    char at[2048], location[2048] = "";
+    snprintf(at, sizeof at, "%s", url);
+    for (int hop = 0; hop < 4; hop++) {
+        int tls = !strncmp(at, "https://", 8);
+        if (!tls && strncmp(at, "http://", 7)) break;
+        const char *h = at + (tls ? 8 : 7), *path = strpbrk(h, "/?");
+        char host[256], port[8], *colon;
+        snprintf(host, sizeof host, "%.*s", (int)(path ? path - h : (long)strlen(h)), h);
+        snprintf(port, sizeof port, "%s", tls ? "443" : "80");
+        if ((colon = strchr(host, ':'))) {
+            snprintf(port, sizeof port, "%s", colon + 1);
+            *colon = 0;
+        }
+        size_t cap = strlen(at) + (post ? strlen(post) : 0) + (bearer ? strlen(bearer) : 0) + 1024;
+        char *req = malloc(cap);
+        if (!req) break;
+        int n = snprintf(req, cap, "%s %s%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: KPuppy/prototype\r\nAccept: application/json, image/jpeg, image/png\r\n",
+                         post ? "POST" : "GET", path && *path == '/' ? "" : "/", path ? path : "", host);
+        if (bearer) n += snprintf(req + n, cap - n, "Authorization: Bearer %s\r\n", bearer);
+        if (post) n += snprintf(req + n, cap - n, "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %zu\r\n", strlen(post));
+        n += snprintf(req + n, cap - n, "\r\n%s", post ? post : "");
+
+        Conn *c = &conn;
+        int kept = c->fd >= 0 && c->tls == tls && !strcmp(c->host, host) && !strcmp(c->port, port), ok = 0;
+        if (kept || conn_open(c, host, port, tls)) {
+            ok = exchange(c, req, (size_t)n, &r, location, sizeof location);
+            /* the server had closed the kept connection: once more on a new one */
+            if (!ok && kept && !r.status && conn_open(c, host, port, tls)) ok = exchange(c, req, (size_t)n, &r, location, sizeof location);
+        }
+        free(req);
+        if (!ok) {
+            conn_close(c);
+            r.status = 0;
+            break;
+        }
+        if (r.status < 301 || r.status > 308 || r.status == 304 || !location[0] || post) break;
+        bearer = NULL; /* never to another address */
+        if (location[0] == '/') snprintf(at, sizeof at, "%s://%s:%s%.1700s", tls ? "https" : "http", host, port, location);
+        else snprintf(at, sizeof at, "%s", location);
+    }
+    return r;
+}
+
+/* ---- pictures ---- */
+
+/* Shrinks to nw x nh by averaging the area each new pixel covers. */
+static unsigned char *shrink(const unsigned char *px, int w, int h, int nw, int nh)
+{
+    unsigned char *out = malloc((size_t)nw * nh * 4);
+    if (!out) return NULL;
+    for (int y = 0; y < nh; y++) {
+        int y0 = (int)((long long)y * h / nh), y1 = (int)((long long)(y + 1) * h / nh);
+        if (y1 <= y0) y1 = y0 + 1;
+        for (int x = 0; x < nw; x++) {
+            int x0 = (int)((long long)x * w / nw), x1 = (int)((long long)(x + 1) * w / nw);
+            if (x1 <= x0) x1 = x0 + 1;
+            unsigned s[3] = { 0 }, n = (unsigned)((x1 - x0) * (y1 - y0));
+            for (int j = y0; j < y1; j++) {
+                const unsigned char *p = px + ((size_t)j * w + x0) * 4;
+                for (int i = x0; i < x1; i++, p += 4) s[0] += p[0], s[1] += p[1], s[2] += p[2];
+            }
+            unsigned char *o = out + ((size_t)y * nw + x) * 4;
+            for (int k = 0; k < 3; k++) o[k] = (unsigned char)(s[k] / n);
+            o[3] = 255;
+        }
+    }
+    return out;
+}
+
+static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
+{
+    int n;
+    const unsigned char *file = (const unsigned char *)a->body;
+    if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) return;
+    r->rgba = stbi_load_from_memory(file, (int)a->len, &r->w, &r->h, &n, 4);
+    if (!r->rgba) return;
+    float s = fmaxf((float)fit_w / r->w, (float)fit_h / r->h);
+    if (s >= 1) return;
+    int nw = (int)ceilf(r->w * s), nh = (int)ceilf(r->h * s);
+    unsigned char *small = shrink(r->rgba, r->w, r->h, nw, nh);
+    if (!small) return;
+    free(r->rgba);
+    r->rgba = small;
+    r->w = nw;
+    r->h = nh;
+}
+
+/* ---- workers ---- */
+
+typedef struct Job {
+    Result *r;
+    char *url;
+    int fit_w, fit_h; /* a picture, when set */
+    void (*fn)(Result *);
+    struct Job *next;
+} Job;
+
+static SDL_mutex *lock;
+static SDL_cond *wake;
+static Job *jobs;
+static Result *done, **done_tail = &done;
+Uint32 net_event = (Uint32)-1;
+
+static int worker(void *arg)
+{
+    (void)arg;
+    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW); /* the frame goes first */
+    for (;;) {
+        SDL_LockMutex(lock);
+        while (!jobs) SDL_CondWait(wake, lock);
+        Job *j = jobs;
+        jobs = j->next;
+        SDL_UnlockMutex(lock);
+        Result *r = j->r;
+        if (j->fn) {
+            j->fn(r);
+        } else if (j->fit_w) {
+            Reply a = http(j->url, NULL, NULL);
+            r->status = a.status;
+            if (a.status == 200) decode(r, &a, j->fit_w, j->fit_h);
+            free(a.body);
+            if (!r->rgba) say("picture: status %d, not shown", a.status);
+        } else {
+            Reply a = kp_get(j->url);
+            r->status = a.status;
+            r->body = a.body;
+        }
+        free(j->url);
+        free(j);
+        SDL_LockMutex(lock);
+        *done_tail = r;
+        done_tail = &r->next;
+        SDL_UnlockMutex(lock);
+        SDL_Event e = { .type = net_event };
+        SDL_PushEvent(&e);
+    }
+    return 0;
+}
+
+static void add(Job *j, int tag, int a, int b, int first)
+{
+    j->r = calloc(1, sizeof *j->r);
+    j->r->tag = tag;
+    j->r->a = a;
+    j->r->b = b;
+    SDL_LockMutex(lock);
+    Job **p = &jobs;
+    if (!first) while (*p) p = &(*p)->next;
+    j->next = *p;
+    *p = j;
+    SDL_CondSignal(wake);
+    SDL_UnlockMutex(lock);
+}
+
+void job_api(const char *path, int tag, int a, int b)
+{
+    Job *j = calloc(1, sizeof *j);
+    j->url = strdup(path);
+    add(j, tag, a, b, 1);
+}
+
+void job_call(void (*fn)(Result *r), int tag)
+{
+    Job *j = calloc(1, sizeof *j);
+    j->fn = fn;
+    add(j, tag, 0, 0, 1);
+}
+
+void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int soon)
+{
+    Job *j = calloc(1, sizeof *j);
+    j->url = strdup(url);
+    j->fit_w = fit_w;
+    j->fit_h = fit_h;
+    add(j, tag, a, b, soon);
+}
+
+Result *net_poll(void)
+{
+    SDL_LockMutex(lock);
+    Result *r = done;
+    if (r) {
+        done = r->next;
+        if (!done) done_tail = &done;
+    }
+    SDL_UnlockMutex(lock);
+    return r;
+}
+
+void result_free(Result *r)
+{
+    free(r->body);
+    free(r->rgba);
+    free(r);
+}
+
+void net_start(const char *ca_file)
+{
+    signal(SIGPIPE, SIG_IGN);
+    ctx = SSL_CTX_new(TLS_client_method());
+    SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
+    SSL_CTX_set_mode(ctx, SSL_MODE_AUTO_RETRY);
+    const char *more = getenv("SSL_CERT_FILE"); /* (a computer behind a proxy) */
+    if (SSL_CTX_load_verify_locations(ctx, more ? more : ca_file, NULL) != 1) say("net: no certificates in %s", ca_file);
+    lock = SDL_CreateMutex();
+    wake = SDL_CreateCond();
+    net_event = SDL_RegisterEvents(1);
+    for (int i = 0; i < WORKERS; i++) SDL_DetachThread(SDL_CreateThread(worker, "kpuppy-net", NULL));
+}

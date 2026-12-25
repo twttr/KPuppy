@@ -1,0 +1,42 @@
+name: Native prototype
+
+on:
+  pull_request:
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      SDK: arm-webos-linux-gnueabi_sdk-buildroot
+      SDK_RELEASE: 2026.08-webos
+      SDK_SHA256: 2230a6351e5cce6fcb9d4fdcb4697335f223995401ef969c81744aaeb14c5344
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libsdl2-2.0-0
+          make -C native test
+
+      - name: Toolchain for the TV
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/openlgtv/buildroot-nc4/releases/download/$SDK_RELEASE/$SDK-x86_64.tar.gz"
+          echo "$SDK_SHA256  $SDK-x86_64.tar.gz" | sha256sum -c
+          tar xzf "$SDK-x86_64.tar.gz"
+          "$SDK/relocate-sdk.sh"
+
+      - name: Package
+        run: make -C native ipk WEBOS_SDK="$RUNNER_TEMP/$SDK"
+        env:
+          KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kpuppy-prototype
+          path: native/build/*.ipk
