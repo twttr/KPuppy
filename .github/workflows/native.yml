@@ -32,7 +32,9 @@ jobs:
           "$SDK/relocate-sdk.sh"
 
       - name: Package
-        run: make -C native ipk WEBOS_SDK="$RUNNER_TEMP/$SDK"
+        run: |
+          test -n "$KPUPPY_CLIENT_SECRET" || { echo "VITE_CLIENT_SECRET is not set: the app couldn't sign in"; exit 1; }
+          make -C native ipk WEBOS_SDK="$RUNNER_TEMP/$SDK"
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
 
