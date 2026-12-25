@@ -71,7 +71,7 @@ static struct {
     Uint32 poll_at;
     /* playing */
     Play play;
-    int play_id, play_asked, seek_to, mark_at;
+    int play_id, play_asked, seek_to, mark_at, address;
     Uint32 seek_at;
     float bar, spin;
     char message[220];
@@ -84,11 +84,10 @@ typedef struct {
     Tex *t;
     Font *f;
     int px, max, w, h;
-    unsigned used;
+    Uint32 used; /* when: those nobody draws any more go */
     char *s;
 } Word;
 static Word words[160];
-static unsigned frame_no;
 
 /* A text's texture, made once and kept while it's in use. */
 static Word *word(Font *f, int px, const char *s, int max)
@@ -98,14 +97,14 @@ static Word *word(Font *f, int px, const char *s, int max)
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
         Word *w = &words[i];
         if (w->s && w->f == f && w->px == px && w->max == max && !strcmp(w->s, s)) {
-            w->used = frame_no;
+            w->used = SDL_GetTicks();
             return w;
         }
         if (w->used < old->used) old = w;
     }
     r_tex_free(&old->t);
     free(old->s);
-    *old = (Word){ .f = f, .px = px, .max = max, .used = frame_no, .s = strdup(s) };
+    *old = (Word){ .f = f, .px = px, .max = max, .used = SDL_GetTicks(), .s = strdup(s) };
     old->t = text_render(f, (float)px, s, max, &old->w, &old->h);
     return old;
 }
@@ -300,6 +299,13 @@ static void mark(void)
     job_api(path, TAG_MARK, 0, 0);
 }
 
+static void play_address(int i)
+{
+    S.address = i;
+    say("play: %s, %d of %d", S.play.from_where[i].kind, i + 1, S.play.n);
+    video_play(S.play.from_where[i].url, S.play.from * 1000);
+}
+
 static void leave_player(void)
 {
     if (S.screen != PLAYER) return;
@@ -401,7 +407,7 @@ static void take(Result *r)
         S.mark_at = S.play.from;
         S.key_at = SDL_GetTicks();
         S.bar = 1;
-        video_play(S.play.url, S.play.from * 1000);
+        play_address(0);
         break;
     case TAG_CODE:
         S.code_shown = r->status == 200;
@@ -653,7 +659,6 @@ static void update(float dt, const VideoInfo *v)
 static void render(float dt, const VideoInfo *v)
 {
     moving = 0;
-    frame_no++;
     update(dt, v);
     if (S.screen == PLAYER && v->shown) {
         r_frame_begin_clear();
@@ -701,6 +706,12 @@ static void render(float dt, const VideoInfo *v)
         }
     }
     if (S.diagnostics) draw_diagnostics();
+    for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
+        if (!words[i].s || SDL_GetTicks() - words[i].used < 3000) continue;
+        r_tex_free(&words[i].t);
+        free(words[i].s);
+        words[i] = (Word){ 0 };
+    }
 }
 
 /* ---- keys ---- */
@@ -793,16 +804,20 @@ static const char *data_dir(const char *base)
     static char dir[500];
     const char *home = getenv("HOME"), *set = getenv("KPUPPY_DATA");
     char *pref = SDL_GetPrefPath("KPuppy", "prototype");
-    char list[4][500] = { "" };
+    char list[5][500] = { "" };
     snprintf(list[0], sizeof list[0], "%s", set ? set : "");
     snprintf(list[1], sizeof list[1], "%s", pref ? pref : "");
     if (home) snprintf(list[2], sizeof list[2], "%s/.kpuppy-prototype", home);
     snprintf(list[3], sizeof list[3], "%sdata", base);
+    /* on a TV none of those can be written; this one can, and outlives a restart. Every app can write beside it, so the
+     * folder has to be this app's own */
+    strcpy(list[4], "/media/developer/com.kpuppy.prototype");
     SDL_free(pref);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
+        struct stat st;
         if (!list[i][0]) continue;
         mkdir(list[i], 0700);
-        if (access(list[i], W_OK) == 0) {
+        if (lstat(list[i], &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == geteuid() && access(list[i], W_OK) == 0) {
             strcpy(dir, list[i]);
             say("data in %s", dir);
             return dir;
@@ -819,9 +834,7 @@ static Font *font(const char *base, const char *name)
     return font_load(path);
 }
 
-#ifdef KPUPPY_PREVIEW
-#include "preview.h" /* keys and screenshots by a script, on a computer */
-#endif
+#include "script.h"
 
 int main(void)
 {
@@ -915,6 +928,7 @@ int main(void)
             } else if (S.seek_to >= 0 && !S.seek_at && (abs(v.position - S.seek_to) < 5000 || now - S.key_at > 6000)) {
                 S.seek_to = -1;
             }
+            if (v.state == VIDEO_FAILED && !v.shown && S.address + 1 < S.play.n) play_address(S.address + 1);
             if (v.state == VIDEO_ENDED) leave_player();
             if (v.position / 1000 - S.mark_at > 60) mark();
         }
@@ -922,9 +936,7 @@ int main(void)
             second = now;
             S.dirty = 1;
         }
-#ifdef KPUPPY_PREVIEW
-        running &= preview(now);
-#endif
+        running &= script(now);
         if (S.hidden || !(moving || S.dirty)) {
             last = 0;
             if (!wait) SDL_Delay(10);

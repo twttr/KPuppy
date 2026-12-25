@@ -14,7 +14,8 @@ typedef struct {
 
 /* What OK on a title plays. */
 typedef struct {
-    char url[2048];
+    struct { char kind[24], url[2048]; } from_where[8]; /* the same video's addresses, in the order to try them */
+    int n;
     char label[200];      /* "Сезон 1, серия 3: ..." or "" */
     int video, season;    /* as marktime wants them; season 0: a film */
     int from;             /* seconds */

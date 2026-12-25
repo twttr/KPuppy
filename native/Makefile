@@ -7,7 +7,7 @@
 # VITE_CLIENT_SECRET) in the environment to sign in.
 
 COMMON := src/main.c src/net.c src/kinopub.c src/log.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
-HEADERS := $(wildcard src/*.h homeplus/*.h test/*.h)
+HEADERS := $(wildcard src/*.h homeplus/*.h)
 CFLAGS := -std=gnu11 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D_REENTRANT -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
           -Wno-format-truncation -Isrc -Ihomeplus -Ithird_party -Ithird_party/SDL2
 SECRET = -DKPUPPY_CLIENT_SECRET='"$(KPUPPY_CLIENT_SECRET)"'
@@ -18,7 +18,7 @@ SYSROOT = $(shell $(CROSS)gcc -print-sysroot)
 
 preview: $(COMMON) test/video_fake.c $(HEADERS)
 	@mkdir -p build/host
-	@$(CC) $(CFLAGS) $(SECRET) -DKPUPPY_PREVIEW -Itest -o build/host/kpuppy $(COMMON) test/video_fake.c $(HOST_SDL) -lssl -lcrypto -lm -lpthread -ldl
+	@$(CC) $(CFLAGS) $(SECRET) -o build/host/kpuppy $(COMMON) test/video_fake.c $(HOST_SDL) -lssl -lcrypto -lm -lpthread -ldl
 	@rm -rf build/host/assets && cp -r assets build/host/
 
 test:

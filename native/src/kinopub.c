@@ -288,25 +288,29 @@ void kp_item_free(Item *it)
     memset(it, 0, sizeof *it);
 }
 
-/* The address to play: 1080p at most, as the prototype is to show that films play at all, then the best there is. */
-static const char *address(const cJSON *video)
+/* 1080p at most first, as the prototype is to show that films play at all, then the best there is. */
+static void addresses(Play *p, const cJSON *video)
 {
     static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *kind[] = { "hls4", "hls2", "hls", "http" };
+    const int most = sizeof p->from_where / sizeof *p->from_where;
     const cJSON *files = at(video, "files"), *f;
     for (int q = 0; q < 4; q++)
-        cJSON_ArrayForEach(f, files)
-            if (!strcmp(str(f, "quality"), quality[q]))
-                for (int k = 0; k < 4; k++)
-                    if (*str(at(f, "url"), kind[k])) return str(at(f, "url"), kind[k]);
-    return "";
+        cJSON_ArrayForEach(f, files) {
+            if (strcmp(str(f, "quality"), quality[q])) continue;
+            for (int k = 0; k < 4; k++) {
+                const char *url = str(at(f, "url"), kind[k]);
+                if (!*url || strlen(url) >= sizeof p->from_where->url || p->n == most) continue;
+                snprintf(p->from_where[p->n].kind, sizeof p->from_where->kind, "%s %s", quality[q], kind[k]);
+                strcpy(p->from_where[p->n++].url, url);
+            }
+        }
 }
 
 static int take_video(Play *p, const cJSON *v, int season)
 {
     const cJSON *watching = at(v, "watching");
-    const char *url = address(v);
-    if (!*url || strlen(url) >= sizeof p->url) return 0;
-    strcpy(p->url, url);
+    addresses(p, v);
+    if (!p->n) return 0;
     p->video = (int)num(v, "number");
     if (!p->video) p->video = 1;
     p->season = season;

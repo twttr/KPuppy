@@ -18,7 +18,10 @@ interface works.
 | Back | quit | back to the home screen |
 | Yellow or 0 | log and drawing speed | the same |
 
-The same log is in `/tmp/kpuppy.log`, inside the app's sandbox.
+The same log is in `/tmp/kpuppy.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.prototype/`). The app also
+takes key presses and pictures of its screen from a file there, `/tmp/kpuppy.do` (`src/script.h`):
+
+    0 Right;500 Return;20000 shot /tmp/screen.ppm
 
 ## Building
 

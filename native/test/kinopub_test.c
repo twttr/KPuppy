@@ -41,11 +41,11 @@ int main(void)
     assert(kp_play("{\"item\":{\"id\":7,\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":9}},"
                    "{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61},\"files\":["
                    "{\"quality\":\"2160p\",\"url\":{\"hls4\":\"http://a/4k\"}},{\"quality\":\"1080p\",\"url\":{\"hls4\":\"http://a/hd\"}}]}]}]}}", &p));
-    assert(!strcmp(p.url, "http://a/hd") && p.season == 1 && p.video == 2 && p.from == 61 && strstr(p.label, "Ложь"));
+    assert(p.n == 2 && !strcmp(p.from_where[0].url, "http://a/hd") && !strcmp(p.from_where[1].kind, "2160p hls4") && p.season == 1 && p.video == 2 && p.from == 61 && strstr(p.label, "Ложь"));
     /* a film seen to its end starts over */
     assert(kp_play("{\"item\":{\"id\":8,\"videos\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":5000},"
                    "\"files\":[{\"quality\":\"720p\",\"url\":{\"http\":\"http://a/f.mp4\"}}]}]}}", &p));
-    assert(!strcmp(p.url, "http://a/f.mp4") && p.season == 0 && p.from == 0);
+    assert(p.n == 1 && !strcmp(p.from_where[0].url, "http://a/f.mp4") && p.season == 0 && p.from == 0);
     assert(!kp_play("{\"item\":{\"id\":9,\"videos\":[]}}", &p) && !kp_play("", &p));
 
     char dir[] = "/tmp/kpuppy-test-XXXXXX", file[100];

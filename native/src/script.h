@@ -1,0 +1,57 @@
+/* Keys and pictures of the screen by a script, for a look at the app from a computer: KPUPPY_SCRIPT, or on the TV the file
+ * /tmp/kpuppy.do (in the app's sandbox), taken once it's there. "1500 Right;2500 shot /tmp/home.ppm;3000 quit": what
+ * happens when, ms from then. A picture has the interface only, not the film under it. */
+static void shot(const char *to)
+{
+    VideoInfo v = video_info();
+    int w, h;
+    r_read_pixels(NULL, &w, &h);
+    unsigned char *px = malloc((size_t)w * h * 4);
+    FILE *f = px ? fopen(to, "wb") : NULL;
+    if (f) {
+        render(1 / 60.0f, &v);
+        r_read_pixels(px, &w, &h);
+        for (int i = 0; i < w * h; i++) memmove(px + i * 3, px + i * 4, 3);
+        fprintf(f, "P6 %d %d 255\n", w, h);
+        fwrite(px, 3, (size_t)w * h, f);
+        fclose(f);
+    }
+    free(px);
+    say("picture of the screen: %s", f ? to : "failed");
+}
+
+static int script(Uint32 now)
+{
+    static char text[2000], *at;
+    static Uint32 from, looked;
+    if (!looked || (!at && now - looked > 500)) {
+        const char *s = looked ? NULL : getenv("KPUPPY_SCRIPT");
+        FILE *f = s ? NULL : fopen("/tmp/kpuppy.do", "r");
+        looked = now ? now : 1;
+        if (s) snprintf(text, sizeof text, "%s", s);
+        if (f) {
+            text[fread(text, 1, sizeof text - 1, f)] = 0;
+            fclose(f);
+            if (rename("/tmp/kpuppy.do", "/tmp/kpuppy.done")) *text = 0; /* (or it would run forever) */
+        }
+        if (s || f) {
+            at = text;
+            from = s ? 0 : now;
+        }
+    }
+    while (at) {
+        unsigned when;
+        char what[20], arg[200] = "";
+        if (sscanf(at, "%u %19[^ ;\n] %199[^;\n]", &when, what, arg) < 2) {
+            at = NULL;
+            return 1;
+        }
+        if (now - from < when) return 1;
+        at = strchr(at, ';');
+        if (at) at++;
+        if (!strcmp(what, "quit")) return 0;
+        if (!strcmp(what, "shot")) shot(arg);
+        else if (!key(SDL_GetKeyFromName(what), 0)) return 0;
+    }
+    return 1;
+}

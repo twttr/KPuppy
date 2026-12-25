@@ -280,7 +280,10 @@ static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
 {
     int n;
     const unsigned char *file = (const unsigned char *)a->body;
-    if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) return;
+    if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) {
+        say("picture: %zu bytes, %d x %d, begins %.4s: %s", a->len, r->w, r->h, a->len > 12 ? a->body + 8 : "", stbi_failure_reason() ? stbi_failure_reason() : "too large");
+        return;
+    }
     r->rgba = stbi_load_from_memory(file, (int)a->len, &r->w, &r->h, &n, 4);
     if (!r->rgba) return;
     float s = fmaxf((float)fit_w / r->w, (float)fit_h / r->h);
