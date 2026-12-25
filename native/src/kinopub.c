@@ -348,9 +348,9 @@ void kp_item_free(Item *it)
 }
 
 /* hls first: it's of one quality. The others are adaptive, and the TV begins them at their worst for some ten seconds.
- * hls4 (the web app's first) also has a playlist for each voice and subtitle, and one of them missing on KinoPub's side
+ * hls4 also has a playlist for each voice and subtitle, and one of them missing on KinoPub's side
  * ends the whole film.
- * 1080p at most first, as the prototype is to show that films play at all, then the best there is. */
+ * 1080p at most first, so that the best isn't taken unasked. */
 int kp_adaptive;
 
 static void addresses(Play *p, const cJSON *video)

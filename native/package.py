@@ -19,7 +19,7 @@ for folder, to in (("webos", ""), ("assets", "assets/"), ("homeplus/LICENSE", ""
 files["usr/palm/packages/%s/packageinfo.json" % ID] = json.dumps({
     "app": ID, "id": ID, "loc_name": info["title"], "package_format_version": 2, "vendor": info["vendor"], "version": version}).encode()
 control = ("Package: %s\nVersion: %s\nSection: misc\nPriority: optional\nArchitecture: all\nInstalled-Size: %d\n"
-           "Maintainer: N/A <nobody@example.com>\nDescription: KPuppy prototype\nwebOS-Package-Format-Version: 2\n"
+           "Maintainer: N/A <nobody@example.com>\nDescription: A KinoPub client\nwebOS-Package-Format-Version: 2\n"
            "webOS-Packager-Version: x.y.x\n" % (ID, version, sum(map(len, files.values())) // 1024)).encode()
 
 

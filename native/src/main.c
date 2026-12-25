@@ -1,4 +1,4 @@
-/* KPuppy, the native prototype: the home screen in the spirit of Home+, signing in, and one film playing.
+/* KPuppy: the home screen in the spirit of Home+, signing in, and one film playing.
  * Drawn by Home+'s renderer (homeplus/), in a space of 1920 x 1080. */
 #include <SDL.h>
 #include <math.h>
@@ -1079,15 +1079,15 @@ static const char *data_dir(const char *base)
 {
     static char dir[500];
     const char *home = getenv("HOME"), *set = getenv("KPUPPY_DATA");
-    char *pref = SDL_GetPrefPath("KPuppy", "prototype");
+    char *pref = SDL_GetPrefPath("KPuppy", "app");
     char list[5][500] = { "" };
     snprintf(list[0], sizeof list[0], "%s", set ? set : "");
     snprintf(list[1], sizeof list[1], "%s", pref ? pref : "");
-    if (home) snprintf(list[2], sizeof list[2], "%s/.kpuppy-prototype", home);
+    if (home) snprintf(list[2], sizeof list[2], "%s/.kpuppy", home);
     snprintf(list[3], sizeof list[3], "%sdata", base);
     /* on a TV none of those can be written; this one can, and outlives a restart. Every app can write beside it, so the
      * folder has to be this app's own */
-    strcpy(list[4], "/media/developer/com.kpuppy.prototype");
+    strcpy(list[4], "/media/developer/com.kpuppy.app");
     SDL_free(pref);
     for (int i = 0; i < 5; i++) {
         struct stat st;
@@ -1123,7 +1123,7 @@ int main(void)
     }
     SDL_version sdl;
     SDL_GetVersion(&sdl);
-    say("KPuppy, native prototype; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
+    say("KPuppy; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
     S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H,
                              SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));

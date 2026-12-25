@@ -224,7 +224,7 @@ Reply http(const char *url, const char *post, const char *bearer)
         size_t cap = strlen(at) + (post ? strlen(post) : 0) + (bearer ? strlen(bearer) : 0) + 1024;
         char *req = malloc(cap);
         if (!req) break;
-        int n = snprintf(req, cap, "%s %s%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: KPuppy/prototype\r\nAccept: application/json, image/jpeg, image/png\r\n",
+        int n = snprintf(req, cap, "%s %s%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: KPuppy\r\nAccept: application/json, image/jpeg, image/png\r\n",
                          post ? "POST" : "GET", path && *path == '/' ? "" : "/", path ? path : "", host);
         if (bearer) n += snprintf(req + n, cap - n, "Authorization: Bearer %s\r\n", bearer);
         if (post) n += snprintf(req + n, cap - n, "Content-Type: application/%s\r\nContent-Length: %zu\r\n",

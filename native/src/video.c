@@ -612,7 +612,7 @@ static void start(Order *o)
     info.state = VIDEO_LOADING;
     pthread_mutex_unlock(&lock);
     const char *app = getenv("APPID");
-    snprintf(V.app, sizeof V.app, "%s", app && *app ? app : "com.kpuppy.prototype");
+    snprintf(V.app, sizeof V.app, "%s", app && *app ? app : "com.kpuppy.app");
     if (!open_bus()) fail(T("Нет связи с медиасервером телевизора"));
     else if (X.id[0]) ask();
     else if (!plane_library()) fail(T("Этот телевизор не даёт приложению показать видео"));

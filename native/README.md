@@ -1,8 +1,7 @@
-# KPuppy, the native prototype
+# KPuppy, how it's made
 
-A test of an idea: KPuppy drawn by the TV's GPU, in the style of
-[Home+](https://github.com/pbalazaar/home-plus). It installs beside the regular KPuppy
-as `com.kpuppy.prototype` and changes nothing in it.
+A native app in C, drawn by the TV's GPU in the style of [Home+](https://github.com/pbalazaar/home-plus). Before 1.0.0 KPuppy
+was a web app; it's in the history up to the tag `v0.0.9`.
 
 It has sign-in by code, rows of posters, the picture and plot of the title in focus, and a page for each title: director and
 cast, seasons and episodes with what's been watched, bookmark folders, the watchlist, the trailer and similar titles. A film
@@ -28,7 +27,7 @@ later need is written and tried on a computer only.
 | Yellow | log and drawing speed | on an episode: watched or not; elsewhere the log | log |
 | 0 | log | log | log |
 
-The same log is in `/tmp/kpuppy.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.prototype/`). The app also
+The same log is in `/tmp/kpuppy.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.app/`). The app also
 takes key presses and pictures of its screen from a file there, `/tmp/kpuppy.do` (`src/script.h`):
 
     0 Right;500 Return;5000 measure;20000 shot /tmp/screen.ppm

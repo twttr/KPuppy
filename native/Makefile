@@ -1,11 +1,11 @@
-# KPuppy, the native prototype.
+# KPuppy.
 #   make preview   build/host/kpuppy, for a computer (a film is made up)
 #   make preview CHECK=1   the same, stopping at the first error with memory
 #   make test      what reads KinoPub's answers, and a film on webOS 5's way, on a computer
 #   make webos     build/webos/kpuppy: 32-bit ARM, for the TV
-#   make ipk       build/com.kpuppy.prototype_<version>_arm.ipk
-# The TV's build needs WEBOS_SDK, the toolchain of openlgtv/buildroot-nc4, and KPUPPY_CLIENT_SECRET (the web app's
-# VITE_CLIENT_SECRET) in the environment to sign in.
+#   make ipk       build/com.kpuppy.app_<version>_all.ipk
+# The TV's build needs WEBOS_SDK, the toolchain of openlgtv/buildroot-nc4, and KPUPPY_CLIENT_SECRET (CI has it as
+# the secret VITE_CLIENT_SECRET) in the environment to sign in.
 
 COMMON := src/main.c src/ui.c src/title.c src/player.c src/settings.c src/grid.c src/subs.c src/net.c src/kinopub.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
 HEADERS := $(wildcard src/*.h homeplus/*.h)
