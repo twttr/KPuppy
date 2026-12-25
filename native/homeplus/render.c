@@ -708,26 +708,15 @@ Tex *r_tex(const unsigned char *rgba, int w, int h)
     t->id = new_texture(w, h, rgba);
     t->w = w;
     t->h = h;
-    t->held = 1;
     t->serial = ++R.serial;
     R.tex_bytes += (size_t)w * h * 4;
     R.textures++;
     return t;
 }
 
-Tex *r_tex_keep(Tex *t)
-{
-    if (t) t->held++;
-    return t;
-}
-
 void r_tex_free(Tex **t)
 {
     if (!*t) return;
-    if (--(*t)->held > 0) {
-        *t = NULL;
-        return;
-    }
     forget_tex((*t)->id);
     gl.DeleteTextures(1, &(*t)->id);
     R.tex_bytes -= (size_t)(*t)->w * (*t)->h * 4;
@@ -803,6 +792,32 @@ static void cover(const Tex *t, float x, float y, float w, float h, Uint8 shade,
     float sw = w / s, sh = h / s;
     float x0 = (t->w - sw) / 2, y0 = (t->h - sh) / 4; /* bias upward, like the old cover crop */
     image_uv(t, x, y, w, h, x0 / t->w, y0 / t->h, (x0 + sw) / t->w, (y0 + sh) / t->h, shade, shade, shade, a, radius);
+}
+
+Tex *r_tex_bake(const Tex *t, const Tex *over, int w, int h)
+{
+    Target to = { 0 };
+    Tex *made = calloc(1, sizeof *made);
+    if (!made || !target(&to, w, h)) {
+        if (to.fbo) gl.DeleteFramebuffers(1, &to.fbo);
+        if (to.tex) forget_tex(to.tex), gl.DeleteTextures(1, &to.tex);
+        free(made);
+        bind_target(NULL);
+        return NULL;
+    }
+    bind_target(&to);
+    gl.ClearColor(0, 0, 0, 1);
+    gl.Clear(GL_COLOR_BUFFER_BIT);
+    float s = fmaxf((float)R.lw / t->w, (float)R.lh / t->h), u = R.lw / s / t->w, v = R.lh / s / t->h, u0 = (1 - u) / 2, v0 = (1 - v) / 4;
+    /* upside down, as a target's rows go up and a picture's down */
+    image_uv(t, 0, 0, (float)R.lw, (float)R.lh, u0, v0 + v, u0 + u, v0, 255, 255, 255, 255, 0);
+    image_uv(over, 0, 0, (float)R.lw, (float)R.lh, 0, 1, 1, 0, 255, 255, 255, 255, 0);
+    bind_target(NULL);
+    gl.DeleteFramebuffers(1, &to.fbo);
+    *made = (Tex){ .id = to.tex, .w = w, .h = h, .serial = ++R.serial };
+    R.tex_bytes += (size_t)w * h * 4;
+    R.textures++;
+    return made;
 }
 
 /* KPuppy: an opaque picture replaces what's under it, so a tiled GPU needn't draw that. Pictures are JPEGs.
@@ -975,7 +990,7 @@ void r_backdrop_image(int blurred, Uint8 alpha, Uint8 dim)
     if (noting(6, NULL, (float[]){ blurred, alpha, dim, R.used }, 4)) return;
     if (!R.targets) return;
     const Target *t = blurred ? &R.soft[R.used] : &R.backdrop[R.used];
-    float k = alpha == 255 ? 1 - dim / 255.0f : 1; /* over nothing: dimmed as it's drawn, no fill over the screen */
+    float k = 1 - dim / 255.0f; /* dimmed as it's drawn, no fill over the screen */
     use(&R.tex);
     bind_tex(0, t->tex);
     set_uv(&R.tex, 0, 1, 1, 0); /* FBO textures are bottom-up */
@@ -984,7 +999,6 @@ void r_backdrop_image(int blurred, Uint8 alpha, Uint8 dim)
     if (alpha == 255) gl.Disable(GL_BLEND);
     quad(&R.tex, 0, 0, (float)R.lw, (float)R.lh);
     if (alpha == 255) gl.Enable(GL_BLEND);
-    if (alpha < 255 && dim) r_fill(0, 0, 0, dim);
 }
 
 void r_glass(const Glass *g)

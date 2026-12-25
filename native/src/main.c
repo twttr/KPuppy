@@ -350,7 +350,31 @@ static int picture_late(Uint32 now)
     return it && it->id != S.pic_id && now - S.moved > 400;
 }
 
-/* It comes in over the one that's there. soft: a poster, shown blurred; 2: a card's own, which darken() hasn't seen. */
+/* 0 to 1 with no visible edge where it begins or ends. */
+static float soft_step(float t)
+{
+    t = fmaxf(0, fminf(1, t));
+    return t * t * (3 - 2 * t);
+}
+
+/* How much of a picture is kept at a place on the screen: less where the words go, from the left, the foot and the top. */
+static float kept(float x, float y)
+{
+    return (1 - 0.9f * soft_step(1 - x / 1750)) * (1 - 0.82f * soft_step((y - 330) / (H - 330))) * (1 - 0.4f * soft_step(1 - y / 200));
+}
+
+/* The same as a layer of black, for a card's poster, which is on the GPU already. */
+static const Tex *veil(void)
+{
+    static Tex *t;
+    static unsigned char px[96 * 54 * 4];
+    if (t) return t;
+    for (int y = 0; y < 54; y++)
+        for (int x = 0; x < 96; x++) px[(y * 96 + x) * 4 + 3] = (unsigned char)(255 * (1 - kept((x + 0.5f) * 20, (y + 0.5f) * 20)) + 0.5f);
+    return t = r_tex(px, 96, 54);
+}
+
+/* It comes in over the one that's there. soft: a poster, shown blurred. */
 static void show_picture(Tex *t, int soft, int id)
 {
     if (S.pic_in < 0.5f) { /* hardly there, or going out */
@@ -374,7 +398,7 @@ static void want_picture(Uint32 now)
     if (!it || (S.screen != HOME && S.screen != TITLE) || now - S.moved < 280) return;
     if (S.pic_asked > 0 && S.pic_asked != it->id && job_drop(TAG_PICTURE, S.pic_asked, 0)) S.pic_asked = 0; /* passed by before its turn came */
     Tex *card = title_item() ? NULL : rows[S.row].cards[rows[S.row].focus].poster;
-    if (card && it->id != S.pic_id) show_picture(r_tex_keep(card), 2, it->id); /* till the wide one is here */
+    if (card && it->id != S.pic_id) show_picture(r_tex_bake(card, veil(), 480, 270), 1, it->id); /* till the wide one is here */
     if (picture_late(now)) {
         if (S.pic && S.pic_in > 0) S.dirty = 1;
         if (it->poster[0] && S.pic_stood_in != it->id) { /* the poster, blurred, till the wide one is here */
@@ -513,30 +537,6 @@ static void take(Result *r)
 
 /* ---- drawing ---- */
 
-/* 0 to 1 with no visible edge where it begins or ends. */
-static float soft_step(float t)
-{
-    t = fmaxf(0, fminf(1, t));
-    return t * t * (3 - 2 * t);
-}
-
-/* How much of a picture is kept at a place on the screen: less where the words go, from the left, the foot and the top. */
-static float kept(float x, float y)
-{
-    return (1 - 0.9f * soft_step(1 - x / 1750)) * (1 - 0.82f * soft_step((y - 330) / (H - 330))) * (1 - 0.4f * soft_step(1 - y / 200));
-}
-
-/* The same as a layer of black, for a card's poster, which is on the GPU already. */
-static const Tex *veil(void)
-{
-    static Tex *t;
-    static unsigned char px[96 * 54 * 4];
-    if (t) return t;
-    for (int y = 0; y < 54; y++)
-        for (int x = 0; x < 96; x++) px[(y * 96 + x) * 4 + 3] = (unsigned char)(255 * (1 - kept((x + 0.5f) * 20, (y + 0.5f) * 20)) + 0.5f);
-    return t = r_tex(px, 96, 54);
-}
-
 /* Darkens the picture behind everything. Done to the picture itself, on
  * the worker, as a layer over the whole screen takes the TV's GPU 4 ms of a frame's 16. */
 static void darken(Result *r)
@@ -567,25 +567,31 @@ static void draw_behind(float in)
     }
     if (plain) return;
     if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, H, 255, 255);
-    if (S.pic_old && S.pic_old_soft == 2) r_image(veil(), 0, 0, W, H, 255, 255, 255, 255, 0);
     if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, 255, (Uint8)(255 * in));
-    if (S.pic && S.pic_soft == 2) r_image(veil(), 0, 0, W, H, 255, 255, 255, (Uint8)(255 * in), 0);
+}
+
+/* How blurred the screen's picture is: between a blurred one and a sharp one, a third of the fade is spent on it, and the
+ * rest is seen in the backdrop, as glass sees it. */
+static float blurred_now(void)
+{
+    if (!S.pic) return 0;
+    if (S.pic_soft) return S.pic_old && !S.pic_old_soft ? fminf(1, 3 * S.pic_in) : 1;
+    return S.pic_old && S.pic_old_soft ? fminf(1, 3 * (1 - S.pic_in)) : 0;
 }
 
 /* The same on the screen, in two layers at most: each is 4 ms of the TV's GPU. shade: 1, or less for a darker picture. */
 static void draw_behind_words(float shade)
 {
-    Uint8 lit = (Uint8)(255 * shade), dim = (Uint8)(255 - lit), in = (Uint8)(255 * S.pic_in);
-    if (!S.pic || (S.pic_soft && (!S.pic_old || S.pic_old_soft))) { /* all of it is blurred, or plain */
+    Uint8 lit = (Uint8)(255 * shade), dim = (Uint8)(255 - lit);
+    float blurred = blurred_now();
+    if (!S.pic || blurred >= 1) {
         r_backdrop_image(S.pic != NULL, 255, dim);
-    } else if (!S.pic_old) {
-        r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(lit * S.pic_in), 255);
-    } else {
-        if (S.pic_old_soft) r_backdrop_image(1, 255, dim);
-        else r_cover_shaded(S.pic_old, 0, 0, W, H, lit, 255);
-        if (S.pic_soft) r_backdrop_image(1, in, 0);
-        else r_cover_shaded(S.pic, 0, 0, W, H, lit, in);
+        return;
     }
+    if (S.pic_old && !S.pic_old_soft) r_cover_shaded(S.pic_old, 0, 0, W, H, lit, 255);
+    if (!S.pic_old) r_cover_shaded(S.pic, 0, 0, W, H, (Uint8)(lit * S.pic_in), 255);
+    else if (!S.pic_soft) r_cover_shaded(S.pic, 0, 0, W, H, lit, S.pic_old_soft ? 255 : (Uint8)(255 * S.pic_in));
+    r_backdrop_image(1, (Uint8)(255 * blurred), dim);
 }
 
 static void draw_clock(void)
@@ -783,8 +789,8 @@ static void render(float dt, const VideoInfo *v)
     } else {
         r_use_backdrop(0);
         r_backdrop_note();
-        /* under glass a picture comes in in four steps: a new backdrop each time costs 5 ms. A blurred one is seen whole: in ten */
-        float steps = S.pic_soft || S.pic_old_soft ? 10 : 4, in = floorf(S.pic_in * steps) / steps;
+        /* under glass a picture comes in in four steps: a new backdrop each time costs 5 ms. A blurred one is seen whole: in more */
+        float steps = S.pic_soft || S.pic_old_soft ? 14 : 4, in = floorf(S.pic_in * steps) / steps;
         draw_behind(in);
         if (!r_backdrop_unchanged(0) || U.measure) {
             r_backdrop_begin(0);
@@ -794,8 +800,7 @@ static void render(float dt, const VideoInfo *v)
         part("backdrop (only when it changes)");
         r_frame_begin(12, 12, 15);
         /* a poster in place of a wide frame is shown blurred */
-        float soft = (S.pic && S.pic_soft ? S.pic_in : 0) + (S.pic_old && S.pic_old_soft ? 1 - S.pic_in : 0);
-        U.blurred = S.screen == HOME || S.screen == TITLE ? fminf(1, soft) : 0;
+        U.blurred = S.screen == HOME || S.screen == TITLE ? blurred_now() : 0;
         if (S.screen == PLAYER) {
             r_backdrop_image(1, 255, 90);
             player_draw(v);

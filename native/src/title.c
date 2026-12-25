@@ -599,7 +599,7 @@ void title_draw(void)
     }
     if (small > 0) {
         put(U.bold, 50, t->it.title, LEFT, 92, 1300, 0, small);
-        if (p->zone == EPISODES) put(U.medium, 24, "Жёлтая кнопка отмечает серию просмотренной", LEFT, 146, 0, 0, small * 0.6f);
+        if (p->zone == EPISODES) put(U.medium, 24, "Жёлтая кнопка ставит отметку о просмотре", LEFT, 146, 0, 0, small * 0.6f);
     }
     float next = NEXT_Y + y;
     if (episodic(p)) {
