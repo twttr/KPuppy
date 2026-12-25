@@ -292,6 +292,7 @@ void player_take(Result *r)
         break;
     case TAG_MARK:
         say("mark: %.60s", r->body ? r->body : "no answer");
+        rows_stale();
         if (!P.on) title_refresh();
         break;
     case TAG_LOOK:

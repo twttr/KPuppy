@@ -81,8 +81,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 taken.add((b["item"], b["folder"]))
             (inside.add if self.path.endswith("/add") else inside.discard)((b["item"], b["folder"]))
             return self.answer(500 if b["folder"] == 3 else 200, {"status": 200})  # the third refuses
-        if self.path == "/v1/history/clear-for-item":
-            cleared.add(json.loads(body)["id"])
+        if self.path.startswith("/v1/history/clear-for-item"):
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if "id" not in query:  # as the real one does, whatever the body holds
+                return self.answer(400, {})
+            cleared.add(int(query["id"][0]))
             return self.answer(200, {"status": 200})
         if self.path.startswith("/v1/device/"):
             told.append(json.loads(body))
@@ -137,7 +140,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p == "/v1/items/similar":
             return self.answer(200, {"items": [item(q["id"] + k, False) for k in range(1, 12)]})
         if p == "/v1/watching/serials":
-            return self.answer(200, {"items": [dict(item(i - 1, False), new=3 * (i % 5 == 0)) for i in sorted(followed)]})
+            return self.answer(200, {"items": [dict(item(i - 1, False), new=3 * (i % 5 == 0 and not any(s[0] == i for s in seen))) for i in sorted(followed)]})
         if p == "/v1/genres":
             names = ["Аниме", "Биография", "Боевик", "Вестерн", "Военный", "Детектив", "Драма", "История", "Комедия", "Мелодрама", "Мистика", "Триллер", "Ужасы", "Фантастика"]
             return self.answer(200, {"items": [{"id": k + 1, "title": t, "type": "movie"} for k, t in enumerate(names)] + [{"id": 50, "title": "Рок", "type": "music"}]})
