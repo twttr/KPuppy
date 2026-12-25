@@ -5,7 +5,8 @@ A test of an idea: KPuppy drawn by the TV's GPU, in the style of
 as `com.kpuppy.prototype` and changes nothing in it.
 
 It has sign-in by code, rows of posters, the picture and plot of the title in focus, and a page for each title: director and
-cast, seasons and episodes with what's been watched, bookmark folders, the watchlist, the trailer and similar titles. A film
+cast, seasons and episodes with what's been watched, bookmark folders, the watchlist, the trailer, similar titles and those of the
+same director or any of the actors. A film
 or an episode plays from where it was left, with pause and seeking, and the position is saved. The film's panel has voices,
 subtitles, quality (1080p until another is chosen) and the next episode, which also begins by itself 8 seconds after the end of
 one. What's chosen is kept for each title. A menu at the top (Up from the first row) has films, series, the
@@ -25,7 +26,7 @@ later need is written and tried on a computer only.
 | Back | the first part of the menu, then quit | the page before | close the list, then the page |
 | Red | in «Моё»: deletes a folder of bookmarks or takes a title out of the history, pressed twice; in a folder: takes the title out of it | | voices |
 | Green | | | subtitles |
-| Yellow | log and drawing speed | on an episode: watched or not; elsewhere the log | log |
+| Yellow | log and drawing speed | on an episode: watched or not; on a season: the same for all of it, pressed twice; elsewhere the log | log |
 | 0 | log | log | log |
 
 The same log is in `/tmp/kpuppy.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.prototype/`). The app also

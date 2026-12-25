@@ -22,7 +22,7 @@ typedef struct {
 /* A title with all its page says. */
 typedef struct {
     Item it;
-    char director[160], cast[400], trailer[600];
+    char director[160], cast[600], trailer[600];
     Episode *ep; /* the episodes of all seasons in their order, or a film's video or parts */
     int n;
 } Title;
@@ -52,6 +52,8 @@ extern int kp_adaptive; /* streams that follow the network's speed go first */
 void kp_init(const char *data_dir);
 int kp_signed_in(void);
 void kp_sign_out(void);
+void kp_unlink(Result *r);          /* for job_call(), after kp_sign_out(): the TV goes from the account's devices */
+void kp_encode(char *out, size_t cap, const char *s); /* for an address */
 
 /* Blocking, on a worker. kp_call renews the token when it has run out. */
 Reply kp_call(const char *path, const char *post);

@@ -6,15 +6,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "kinopub.h"
 #include "log.h"
 #include "ui.h"
 #include "words.h"
 
 enum { TAG_THUMB = TAG_TITLE, TAG_LIKE_POSTER, TAG_PAGE, TAG_LIKE, TAG_FOLLOWED, TAG_IN_FOLDERS, TAG_FOLDERS, TAG_SEEN, TAG_FOLLOW, TAG_FOLDER };
 typedef enum { BUTTONS, SEASONS, EPISODES, LIKE, ZONES } Zone;
-typedef enum { PLAY, FOLDERS, FOLLOW, SEEN, TRAILER, BUTTON_KINDS } Button;
+typedef enum { PLAY, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, BUTTON_KINDS } Button;
 enum { EP_W = 370, EP_H = 208, EP_PITCH = EP_W + 34, EP_SEEN = 4, LIKE_SEEN = 7, CHIP_W = 152, CHIP_PITCH = CHIP_W + 14, CHIPS_SEEN = 10 };
-enum { BUTTON_Y = 652, BUTTON_H = 72, NEXT_Y = 800, FOLDERS_SEEN = 7, FOLDER_H = 72 };
+enum { BUTTON_Y = 652, BUTTON_H = 72, NEXT_Y = 800, LINES_SEEN = 7, LINE_H = 72 };
 
 typedef struct {
     int n, focus, first;
@@ -27,8 +28,11 @@ typedef struct Page {
     Title t;
     Card *ep_cards;
     int seasons[100], season_at[101]; /* their numbers, and where their episodes begin */
-    Item *like;
+    Item *like;            /* what's similar, or a person's titles */
     Card *like_cards;
+    int like_times;        /* how often they were changed under it */
+    int like_asked;        /* the question whose answer is awaited: 0 the first, else a count of them * 100 + the person */
+    char who[120];         /* whose they are; empty: similar ones */
     Strip season, episode, likes;
     Zone zone;
     Button button;
@@ -37,14 +41,20 @@ typedef struct Page {
     int touched; /* by the keys, so the page no longer chooses the focus */
     int followed, in_folder, busy;
     Folder *folders;
-    int folders_n, folder, folder_first, folders_open;
-    float folders_in;
+    int folders_n;
+    struct { char name[120]; int directs; } person[34]; /* the first has no name: back to what's similar */
+    int people;
+    enum { NO_LIST, FOLDER_LIST, PEOPLE_LIST } list, drawn; /* over the page; drawn: goes on while it fades out */
+    int line, line_first;
+    float list_in;
+    Uint32 sure_at;        /* the yellow key on a season is to be pressed once more */
+    int sure;              /* on this one + 1 */
 } Page;
 
 static Page *top;
 
 /* What's drawn that the pointer can take. */
-static struct { float x, y, w, h; int zone, k; } hits[80]; /* zone ZONES: a folder */
+static struct { float x, y, w, h; int zone, k; } hits[80]; /* zone ZONES: a line of the list */
 static int hits_n;
 
 static void hit(float x, float y, float w, float h, int zone, int k)
@@ -62,7 +72,7 @@ static int season_begin(const Page *p) { return p->season_at[p->season.focus]; }
 
 static int has_zone(const Page *p, int z)
 {
-    return z == BUTTONS || (z == SEASONS && p->season.n > 1) || (z == EPISODES && episodic(p)) || (z == LIKE && p->likes.n);
+    return z == BUTTONS || (z == SEASONS && p->season.n && p->t.ep[0].season) || (z == EPISODES && episodic(p)) || (z == LIKE && p->likes.n);
 }
 
 static int has_button(const Page *p, int b)
@@ -71,6 +81,7 @@ static int has_button(const Page *p, int b)
     case FOLLOW: return p->t.it.serial;
     case SEEN: return p->t.n == 1 && !p->t.ep[0].season;
     case TRAILER: return p->t.trailer[0] != 0;
+    case PEOPLE: return p->people > 1;
     default: return 1;
     }
 }
@@ -90,16 +101,16 @@ static void ask_page(const Page *p)
 }
 
 /* Pictures near the focus are kept, the others let go; none on a page another covers. */
-static void keep(Page *p, Card *cards, int begin, int from, int to, int n, int focus, int tag, int w, int h)
+static void keep(Page *p, Card *cards, int base, int begin, int from, int to, int n, int focus, int tag, int w, int h)
 {
     for (int k = 0; k < n; k++) {
         Card *c = &cards[k];
         const char *url = tag == TAG_THUMB ? p->t.ep[k].thumb : p->like[k].poster;
-        if (c->asked && !c->poster && job_drop(tag, k, p->serial)) c->asked = 0;
+        if (c->asked && !c->poster && job_drop(tag, base + k, p->serial)) c->asked = 0;
         int near_it = p == top && k >= begin + from && k < begin + to;
         if (near_it && !c->asked && !c->failed && *url) {
             c->asked = 1;
-            job_image(url, tag, k, p->serial, w * 11 / 10, h * 11 / 10, 2 + abs(k - focus));
+            job_image(url, tag, base + k, p->serial, w * 11 / 10, h * 11 / 10, 2 + abs(k - focus));
         } else if (!near_it && c->poster) {
             r_tex_free(&c->poster);
             c->asked = 0;
@@ -111,8 +122,18 @@ static void keep(Page *p, Card *cards, int begin, int from, int to, int n, int f
 static void keep_pictures(Page *p)
 {
     int begin = season_begin(p), end = begin + p->episode.n, last = begin + p->episode.first + EP_SEEN + 3;
-    if (episodic(p)) keep(p, p->ep_cards, begin, p->episode.first > 2 ? p->episode.first - 2 : 0, (last < end ? last : end) - begin, p->t.n, begin + p->episode.focus, TAG_THUMB, EP_W, EP_H);
-    if (p->like) keep(p, p->like_cards, 0, p->likes.first - 3, p->likes.first + LIKE_SEEN + 4, p->likes.n, p->likes.focus, TAG_LIKE_POSTER, CARD_W, CARD_H);
+    if (episodic(p)) keep(p, p->ep_cards, 0, begin, p->episode.first > 2 ? p->episode.first - 2 : 0, (last < end ? last : end) - begin, p->t.n, begin + p->episode.focus, TAG_THUMB, EP_W, EP_H);
+    if (p->like) keep(p, p->like_cards, p->like_times * 1000, 0, p->likes.first - 3, p->likes.first + LIKE_SEEN + 4, p->likes.n, p->likes.focus, TAG_LIKE_POSTER, CARD_W, CARD_H);
+}
+
+/* What the last strip shows: a person's titles, or what's similar. */
+static void ask_like(const Page *p, int person)
+{
+    char path[500], name[370] = "";
+    if (person) kp_encode(name, sizeof name, p->person[person].name);
+    if (person) snprintf(path, sizeof path, "/v1/items?%s=%s&sort=views-&perpage=50", p->person[person].directs ? "director" : "actor", name);
+    else snprintf(path, sizeof path, "/v1/items/similar?id=%d", p->t.it.id);
+    job_api(path, NULL, TAG_LIKE, p->like_asked, p->serial);
 }
 
 void title_open(const Item *it)
@@ -130,12 +151,26 @@ void title_open(const Item *it)
     if (p->under) keep_pictures(p->under);
     say("page of title %d", it->id);
     /* the last asked goes first (net.c) */
-    snprintf(path, sizeof path, "/v1/items/similar?id=%d", it->id);
-    ask(p, path, TAG_LIKE);
+    ask_like(p, 0);
     snprintf(path, sizeof path, "/v1/bookmarks/get-item-folders?item=%d", it->id);
     ask(p, path, TAG_IN_FOLDERS);
     if (it->serial) ask(p, "/v1/watching/serials?subscribed=1", TAG_FOLLOWED);
     ask_page(p);
+}
+
+static void drop_likes(Page *p)
+{
+    for (int k = 0; k < p->likes.n; k++) {
+        if (p->like_cards[k].asked && !p->like_cards[k].poster) job_drop(TAG_LIKE_POSTER, p->like_times * 1000 + k, p->serial);
+        r_tex_free(&p->like_cards[k].poster);
+        kp_item_free(&p->like[k]);
+    }
+    free(p->like);
+    free(p->like_cards);
+    p->like = NULL;
+    p->like_cards = NULL;
+    p->likes = (Strip){ 0 };
+    p->like_times++;
 }
 
 static void close_page(void)
@@ -143,15 +178,10 @@ static void close_page(void)
     Page *p = top;
     top = p->under;
     for (int k = 0; p->ep_cards && k < p->t.n; k++) r_tex_free(&p->ep_cards[k].poster);
-    for (int k = 0; k < p->likes.n; k++) {
-        r_tex_free(&p->like_cards[k].poster);
-        kp_item_free(&p->like[k]);
-    }
+    drop_likes(p);
     kp_item_free(&p->t.it);
     free(p->t.ep);
     free(p->ep_cards);
-    free(p->like);
-    free(p->like_cards);
     free(p->folders);
     free(p);
     if (top) keep_pictures(top);
@@ -188,6 +218,21 @@ static void go_to_next(Page *p)
     p->episode.x = (float)p->episode.first;
 }
 
+/* The names in a list of them, with commas between. */
+static void people(Page *p, const char *names, int directs)
+{
+    while (*names && p->people < (int)(sizeof p->person / sizeof *p->person)) {
+        names += strspn(names, " ,");
+        int n = (int)strcspn(names, ",");
+        if (!names[n] && strlen(names) && !directs && strlen(p->t.cast) >= sizeof p->t.cast - 4) return; /* cut short */
+        if (n && n < (int)sizeof p->person->name) {
+            snprintf(p->person[p->people].name, sizeof p->person->name, "%.*s", n, names);
+            p->person[p->people++].directs = directs;
+        }
+        names += n;
+    }
+}
+
 static void take_page(Page *p, const Result *r)
 {
     int before = p->t.n;
@@ -212,10 +257,19 @@ static void take_page(Page *p, const Result *r)
         p->season_at[p->season.n] = p->t.n;
         p->touched = 0;
     }
+    p->people = 1;
+    people(p, p->t.director, 1);
+    people(p, p->t.cast, 0);
     if (!has_zone(p, p->zone)) p->zone = BUTTONS;
     if (!has_button(p, p->button)) p->button = PLAY;
     if (!p->touched) go_to_next(p);
     keep_pictures(p);
+}
+
+static void open_list(Page *p, int list)
+{
+    p->list = p->drawn = list;
+    p->line = p->line_first = 0;
 }
 
 void title_take(Result *r)
@@ -226,8 +280,8 @@ void title_take(Result *r)
     if (!p) return;
     switch (r->tag) {
     case TAG_THUMB: case TAG_LIKE_POSTER: {
-        int n = r->tag == TAG_THUMB ? p->t.n : p->likes.n;
-        Card *c = r->a < n ? &(r->tag == TAG_THUMB ? p->ep_cards : p->like_cards)[r->a] : NULL;
+        int like = r->tag == TAG_LIKE_POSTER, n = like ? p->likes.n : p->t.n, k = like ? r->a - p->like_times * 1000 : r->a;
+        Card *c = k >= 0 && k < n ? &(like ? p->like_cards : p->ep_cards)[k] : NULL;
         if (!c || !c->asked) return;
         if (!r->rgba) c->failed = 1;
         else if (!c->poster) c->poster = r_tex(r->rgba, r->w, r->h);
@@ -236,8 +290,16 @@ void title_take(Result *r)
     }
     case TAG_PAGE: take_page(p, r); break;
     case TAG_LIKE:
-        if (p->like) return;
+        if (r->a != p->like_asked) return;
+        if (failed && p->like) {
+            message(T("Кинопаб не отвечает"), 4000);
+            break;
+        }
+        drop_likes(p);
         p->like = kp_items(r->body, &p->likes.n);
+        strcpy(p->who, r->a ? p->person[r->a % 100].name : "");
+        if (p->like_asked) p->zone = p->likes.n ? LIKE : BUTTONS;
+        if (p->like_asked && !p->likes.n) message(T("Ничего не нашлось"), 4000);
         p->like_cards = calloc((size_t)p->likes.n + 1, sizeof *p->like_cards);
         keep_pictures(p);
         break;
@@ -262,14 +324,13 @@ void title_take(Result *r)
         if (r->a) {
             p->busy = 0;
             if (failed) message(T("Кинопаб не отвечает"), 4000);
-            else if (p == top) p->folders_open = 1;
+            else if (p == top) open_list(p, FOLDER_LIST);
         }
         break;
     }
     case TAG_FOLDERS: {
         free(p->folders);
         p->folders = kp_folders(r->body, "items", &p->folders_n);
-        p->folder = p->folder_first = 0;
         if (p->folders_n) {
             char path[80];
             snprintf(path, sizeof path, "/v1/bookmarks/get-item-folders?item=%d", p->t.it.id);
@@ -284,7 +345,8 @@ void title_take(Result *r)
     case TAG_SEEN:
         p->busy = 0;
         if (failed) message(T("Не получилось отметить"), 4000);
-        if (failed && r->a < p->t.n) p->t.ep[r->a].seen ^= 1;
+        if (r->a < 0) ask_page(p); /* a season: KinoPub knows best what's been watched now */
+        else if (failed && r->a < p->t.n) p->t.ep[r->a].seen ^= 1;
         break;
     case TAG_FOLLOW:
         p->busy = 0;
@@ -318,13 +380,32 @@ static void toggle_seen(Page *p, int k)
     job_api(path, NULL, TAG_SEEN, k, p->serial);
 }
 
+static void toggle_season(Page *p)
+{
+    char path[120], s[160];
+    int season = p->seasons[p->season.focus];
+    if (p->busy) return;
+    if (p->sure != season + 1 || SDL_GetTicks() - p->sure_at > 5000) {
+        p->sure = season + 1;
+        p->sure_at = SDL_GetTicks();
+        snprintf(s, sizeof s, T("Изменить отметку у всего сезона %d? Нажми жёлтую ещё раз."), season);
+        message(s, 5000);
+        return;
+    }
+    p->sure = 0;
+    p->busy = 1;
+    message("", 0);
+    snprintf(path, sizeof path, "/v1/watching/toggle?id=%d&season=%d", p->t.it.id, season);
+    job_api(path, NULL, TAG_SEEN, -1, p->serial);
+}
+
 static void toggle_folder(Page *p)
 {
     char body[80];
-    Folder *f = &p->folders[p->folder];
+    Folder *f = &p->folders[p->line];
     if (p->busy) return;
     snprintf(body, sizeof body, "{\"item\":%d,\"folder\":%d}", p->t.it.id, f->id);
-    job_api(f->has ? "/v1/bookmarks/remove-item" : "/v1/bookmarks/add", body, TAG_FOLDER, p->folder, p->serial);
+    job_api(f->has ? "/v1/bookmarks/remove-item" : "/v1/bookmarks/add", body, TAG_FOLDER, p->line, p->serial);
     f->has ^= 1;
     f->count += f->has ? 1 : -1;
     p->busy = 1;
@@ -362,30 +443,39 @@ static void press(Page *p)
         break;
     case SEEN: toggle_seen(p, 0); break;
     case TRAILER: play_trailer(&p->t.it, p->t.trailer); break;
+    case PEOPLE: open_list(p, PEOPLE_LIST); break;
     default: break;
     }
 }
 
 int title_yellow(void)
 {
-    if (!top || top->folders_open || top->zone != EPISODES) return 0;
-    toggle_seen(top, season_begin(top) + top->episode.focus);
+    if (!top || top->list || (top->zone != EPISODES && top->zone != SEASONS)) return 0;
+    if (top->zone == SEASONS) toggle_season(top);
+    else toggle_seen(top, season_begin(top) + top->episode.focus);
     return 1;
 }
 
-static void folders_key(Page *p, SDL_Keycode k)
+static int lines(const Page *p) { return p->drawn == FOLDER_LIST ? p->folders_n : p->people; }
+
+static void list_key(Page *p, SDL_Keycode k)
 {
-    if (k == SDLK_ESCAPE) p->folders_open = 0;
-    else if (k == SDLK_RETURN) toggle_folder(p);
-    else strip_move(p->folders_n, &p->folder, &p->folder_first, FOLDERS_SEEN, (k == SDLK_DOWN) - (k == SDLK_UP));
+    if (k == SDLK_ESCAPE) p->list = NO_LIST;
+    else if (k == SDLK_RETURN && p->list == FOLDER_LIST) toggle_folder(p);
+    else if (k == SDLK_RETURN) {
+        p->list = NO_LIST;
+        p->like_asked = (p->like_asked / 100 + 1) * 100 + p->line;
+        ask_like(p, p->line);
+    }
+    else strip_move(lines(p), &p->line, &p->line_first, LINES_SEEN, (k == SDLK_DOWN) - (k == SDLK_UP));
 }
 
 void title_key(SDL_Keycode k)
 {
     Page *p = top;
     if (!p) return;
-    if (p->folders_open) {
-        folders_key(p, k);
+    if (p->list) {
+        list_key(p, k);
         return;
     }
     if (k == SDLK_ESCAPE) {
@@ -400,6 +490,7 @@ void title_key(SDL_Keycode k)
     int dx = (k == SDLK_RIGHT) - (k == SDLK_LEFT), dy = (k == SDLK_DOWN) - (k == SDLK_UP), z = p->zone;
     if (dy) {
         do z += dy; while (z >= 0 && z < ZONES && !has_zone(p, z));
+        if (z == SEASONS && dy > 0 && p->season.n == 1) z = EPISODES; /* nothing to choose; the way up leads through it */
         if (z >= 0 && z < ZONES) p->zone = (Zone)z;
     } else if (z == BUTTONS) {
         int b = p->button;
@@ -422,11 +513,11 @@ int title_point(int x, int y)
     for (int i = hits_n - 1; p && i >= 0; i--) { /* the last drawn is over the others */
         if (x < hits[i].x || y < hits[i].y || x >= hits[i].x + hits[i].w || y >= hits[i].y + hits[i].h) continue;
         int z = hits[i].zone, k = hits[i].k;
-        if (p->folders_open != (z == ZONES)) return 0;
+        if ((p->list != NO_LIST) != (z == ZONES)) return 0;
         /* (the answers since may have changed what's there) */
         if (z == ZONES) {
-            if (k >= p->folders_n) return 0;
-            p->folder = k;
+            if (k >= lines(p)) return 0;
+            p->line = k;
             return 1;
         }
         if (!has_zone(p, z)) return 0;
@@ -460,7 +551,7 @@ void title_update(float dt)
     if (!p) return;
     int begin = season_begin(p), rest = p->zone >= SEASONS;
     fade(&p->in, 1, 0.25f, dt);
-    fade(&p->folders_in, (float)p->folders_open, 0.18f, dt);
+    fade(&p->list_in, p->list != NO_LIST, 0.18f, dt);
     /* one step down shows the episodes and what's like it together; without episodes the step is shorter */
     spring(&p->y, &p->yv, (float)rest, 0.5f, 1, dt);
     spring(&p->season.x, &p->season.xv, (float)p->season.first, 0.45f, 1, dt);
@@ -513,6 +604,7 @@ static void button_text(const Page *p, int b, char *s, size_t cap)
     case FOLLOW: snprintf(s, cap, p->followed ? T("✓  Буду смотреть") : T("Буду смотреть")); break;
     case SEEN: snprintf(s, cap, e && e->seen ? T("✓  Просмотрено") : T("Отметить просмотренным")); break;
     case TRAILER: snprintf(s, cap, T("Трейлер")); break;
+    case PEOPLE: snprintf(s, cap, T("Актёры")); break;
     }
 }
 
@@ -559,25 +651,30 @@ static void draw_episode(const Page *p, int k, float x, float y, float a)
     }
 }
 
-static void draw_folders(const Page *p, float a)
+static void draw_list(const Page *p, float a)
 {
-    int shown = p->folders_n < FOLDERS_SEEN ? p->folders_n : FOLDERS_SEEN;
-    float w = 720, h = 150 + shown * FOLDER_H, x = (W - w) / 2, y = (H - h) / 2;
+    int n = lines(p), shown = n < LINES_SEEN ? n : LINES_SEEN;
+    float w = 720, h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
     r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
-    put(U.bold, 38, T("Закладки"), x + 48, y + 62, 0, 0, a);
-    for (int k = p->folder_first; k < p->folders_n && k < p->folder_first + shown; k++) {
-        const Folder *f = &p->folders[k];
-        float fy = y + 112 + (k - p->folder_first) * FOLDER_H;
-        int on = k == p->folder;
+    put(U.bold, 38, p->drawn == FOLDER_LIST ? T("Закладки") : T("Другие фильмы и сериалы"), x + 48, y + 62, 0, 0, a);
+    for (int k = p->line_first; k < n && k < p->line_first + shown; k++) {
+        float fy = y + 112 + (k - p->line_first) * LINE_H;
+        int on = k == p->line;
         char s[20];
-        if (on) r_shape(x + 24, fy, w - 48, FOLDER_H - 6, 24, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
+        if (on) r_shape(x + 24, fy, w - 48, LINE_H - 6, 24, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
+        hit(x + 24, fy, w - 48, LINE_H - 6, ZONES, k);
+        if (p->drawn == PEOPLE_LIST) {
+            put_grey(U.semi, 28, k ? p->person[k].name : T("Похожие"), x + 50, fy + 33, 460, 0, a, on ? 20 : 255);
+            if (p->person[k].directs) put_grey(U.medium, 24, T("режиссёр"), x + w - 52, fy + 33, 0, 2, a * 0.7f, on ? 20 : 255);
+            continue;
+        }
+        const Folder *f = &p->folders[k];
         put_grey(U.semi, 28, f->title, x + 50, fy + 33, 480, 0, a, on ? 20 : 255);
         snprintf(s, sizeof s, "%d", f->count);
         put_grey(U.medium, 26, s, x + w - 52, fy + 33, 0, 2, a * 0.7f, on ? 20 : 255);
         if (f->has) put_grey(U.bold, 30, "✓", x + w - 130, fy + 33, 0, 1, a, on ? 20 : 255);
-        hit(x + 24, fy, w - 48, FOLDER_H - 6, ZONES, k);
     }
 }
 
@@ -596,16 +693,17 @@ void title_draw(void)
         if (t->director[0]) snprintf(s, sizeof s, T("Режиссёр: %s"), t->director), put(U.medium, 24, s, LEFT, 556 + y, 1000, 0, hero * 0.66f);
         if (t->cast[0]) snprintf(s, sizeof s, T("В ролях: %s"), t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1000, 0, hero * 0.66f);
         part("words");
-        draw_buttons(p, BUTTON_Y + y, hero * (1 - p->folders_in)); /* (the list of folders lies over them) */
+        draw_buttons(p, BUTTON_Y + y, hero * (1 - p->list_in)); /* (a list lies over them) */
         part("buttons");
     }
     if (small > 0) {
         put(U.bold, 50, t->it.title, LEFT, 92, 1300, 0, small);
+        if (p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
         if (p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
     }
     float next = NEXT_Y + y;
     if (episodic(p)) {
-        if (p->season.n > 1) {
+        if (p->season.n && t->ep[0].season) {
             for (int k = 0; k < p->season.n; k++) {
                 float x = LEFT + (k - p->season.x) * CHIP_PITCH;
                 if (x < -CHIP_W || x > W) continue;
@@ -616,7 +714,7 @@ void title_draw(void)
                 hit(x, next - 28, CHIP_W, 56, SEASONS, k);
             }
         } else {
-            put(U.semi, 30, t->ep[0].season ? T("Серии") : T("Части"), LEFT, next, 0, 0, a);
+            put(U.semi, 30, T("Части"), LEFT, next, 0, 0, a);
         }
         for (int pass = 0; pass < 2; pass++)
             for (int k = 0; k < p->episode.n; k++) {
@@ -629,7 +727,7 @@ void title_draw(void)
         part("episodes");
     }
     if (p->likes.n) {
-        int after = put(U.semi, 30, T("Похожие"), LEFT, next, 0, 0, a);
+        int after = put(U.semi, 30, p->who[0] ? p->who : T("Похожие"), LEFT, next, 0, 0, a);
         if (p->zone == LIKE) {
             const Item *it = &p->like[p->likes.focus];
             snprintf(s, sizeof s, it->year ? "%s, %d" : "%s", it->title, it->year);
@@ -645,6 +743,6 @@ void title_draw(void)
             }
     }
     part("similar");
-    if (p->busy && !p->folders_open && p->zone == BUTTONS && p->button == FOLDERS) draw_spinner(W / 2.0f, 400, 30, a);
-    if (p->folders_in > 0 && p->folders_n) draw_folders(p, p->folders_in * a);
+    if (p->busy && !p->list && p->zone == BUTTONS && p->button == FOLDERS) draw_spinner(W / 2.0f, 400, 30, a);
+    if (p->list_in > 0) draw_list(p, p->list_in * a);
 }
