@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "log.h"
+#include "words.h"
 
 struct Ui U;
 
@@ -235,9 +236,9 @@ void draw_about(const Item *it, float foot, float a)
     if (it->genres[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->genres);
     n = strlen(meta);
     if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
-    if (it->minutes >= 60) ADD("%d ч %02d мин", it->minutes / 60, it->minutes % 60);
-    else if (it->minutes) ADD("%d мин", it->minutes);
-    if (it->kinopoisk > 0) ADD("КП %.1f", it->kinopoisk);
+    if (it->minutes >= 60) ADD(T("%d ч %02d мин"), it->minutes / 60, it->minutes % 60);
+    else if (it->minutes) ADD(T("%d мин"), it->minutes);
+    if (it->kinopoisk > 0) ADD(T("КП %.1f"), it->kinopoisk);
     if (it->imdb > 0) ADD("IMDb %.1f", it->imdb);
 #undef ADD
     /* from the bottom up, so its foot stays where it is */

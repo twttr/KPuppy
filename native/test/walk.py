@@ -18,8 +18,8 @@ FAILS = "1000 Right;1400 Return;2600 Return;9500 shot /dev/null;9700 Escape;1000
 # the menu, every part of it, each setting, and out of the account
 MENU = """500 Up;600 Right;700 Return;1500 Down;1600 Up;1700 Up;1800 Right;1900 Return;2700 Up;2800 Right;2900 Return;3700 Up;3800 Right;3820 Right;3840 Right;3900 Return;
 4500 Return;4600 Up;4700 Return;4800 Down;4900 Return;5000 Down;5100 Return;5200 Down;5300 Return;5400 Down;5500 Return;5600 Down;5700 Return;5900 shot /dev/null;
-6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7720 Right;7740 Right;7800 Return;
-8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8600 Down;8650 Down;8700 Return;8900 Return;10000 quit"""
+6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6550 Escape;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7720 Right;7740 Right;7800 Return;
+8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8600 Return;8700 Down;8720 Down;8740 Return;8900 shot /dev/null;9000 Down;9100 Return;9300 Return;10400 quit"""
 # the catalogue: a genre, its filters, pages, a title and back; the search: letters, a title, nothing found, no answer
 CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1250 Right;1300 Return;1900 shot /dev/null;2000 Up;2100 Right;2200 Return;2300 Down;2400 Return;2900 Up;
 2950 Right;3000 Return;3050 Down;3100 Return;3500 Down;3550 Down;3600 Down;3650 Down;3700 Down;3750 Down;3800 Down;3850 Down;3900 Down;3950 Down;4000 Down;4050 Down;4100 Down;4150 Down;4200 Down;4250 Down;

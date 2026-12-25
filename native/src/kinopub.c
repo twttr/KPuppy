@@ -1,6 +1,7 @@
 #include "kinopub.h"
 #include "cJSON.h"
 #include "log.h"
+#include "words.h"
 
 #include <ctype.h>
 #include <fcntl.h>
@@ -424,7 +425,7 @@ static const char *language(const char *code)
         { "ger", "немецкий" }, { "deu", "немецкий" }, { "spa", "испанский" }, { "ita", "итальянский" }, { "jpn", "японский" }, { "kor", "корейский" }, { "chi", "китайский" },
         { "zho", "китайский" }, { "pol", "польский" }, { "por", "португальский" }, { "tur", "турецкий" }, { "kaz", "казахский" }, { "swe", "шведский" }, { "dan", "датский" },
         { "nor", "норвежский" }, { "fin", "финский" }, { "dut", "нидерландский" }, { "nld", "нидерландский" }, { "cze", "чешский" }, { "heb", "иврит" }, { "ara", "арабский" }, { "hin", "хинди" } };
-    for (unsigned i = 0; i < sizeof names / sizeof *names; i++) if (!strncmp(code, names[i][0], 3)) return names[i][1];
+    for (unsigned i = 0; i < sizeof names / sizeof *names; i++) if (!strncmp(code, names[i][0], 3)) return T(names[i][1]);
     return code;
 }
 
@@ -441,13 +442,13 @@ static void tracks(Play *p, const cJSON *video)
         if (p->voices == sizeof p->voice / sizeof *p->voice) break;
         Track *v = &p->voice[p->voices++]; /* (none left out: the streams count them all) */
         const char *type = str(at(t, "type"), "title"), *author = str(at(t, "author"), "title"), *lang = language(str(t, "lang"));
-        const char *name = *author ? author : *type ? type : *lang ? lang : "Без названия";
+        const char *name = *author ? author : *type ? type : *lang ? lang : T("Без названия");
         int channels = (int)num(t, "channels");
         snprintf(v->lang, sizeof v->lang, "%s", str(t, "lang"));
         copy(v->name, sizeof v->name, name, strlen(name));
         if (name != type) append(v->more, sizeof v->more, type);
         if (name != lang) append(v->more, sizeof v->more, lang);
-        if (channels > 2) append(v->more, sizeof v->more, channels == 8 ? "7.1" : channels == 6 ? "5.1" : "многоканальный");
+        if (channels > 2) append(v->more, sizeof v->more, channels == 8 ? "7.1" : channels == 6 ? "5.1" : T("многоканальный"));
     }
     cJSON_ArrayForEach(t, at(video, "subtitles")) {
         if (p->subs == sizeof p->sub / sizeof *p->sub) break;
@@ -456,8 +457,9 @@ static void tracks(Play *p, const cJSON *video)
         if (!*url || strlen(url) >= sizeof s->url) continue;
         strcpy(s->url, url);
         snprintf(s->lang, sizeof s->lang, "%s", str(t, "lang"));
-        copy(s->name, sizeof s->name, *lang ? lang : "без названия", *lang ? strlen(lang) : strlen("без названия"));
-        if (truth(at(t, "forced"))) strcpy(s->more, "только надписи");
+        if (!*lang) lang = T("без названия");
+        copy(s->name, sizeof s->name, lang, strlen(lang));
+        if (truth(at(t, "forced"))) strcpy(s->more, T("только надписи"));
         s->shift = (int)(num(t, "shift") * 1000);
         /* two of one language are told apart by their number */
         int same = 1;
@@ -510,7 +512,7 @@ int kp_play(const char *json, int season, int video, Play *p)
             p->next_video = e[1].number;
             p->next_season = e[1].season;
         }
-        if (e->season) snprintf(p->label, sizeof p->label, "Сезон %d, серия %d%s%.120s", e->season, e->number, *e->title ? ": " : "", e->title);
+        if (e->season) snprintf(p->label, sizeof p->label, T("Сезон %d, серия %d%s%.120s"), e->season, e->number, *e->title ? ": " : "", e->title);
         else if (t.n > 1) snprintf(p->label, sizeof p->label, "%.180s", e->title);
     }
     kp_item_free(&t.it);

@@ -8,6 +8,7 @@
 
 #include "log.h"
 #include "ui.h"
+#include "words.h"
 
 enum { TAG_THUMB = TAG_TITLE, TAG_LIKE_POSTER, TAG_PAGE, TAG_LIKE, TAG_FOLLOWED, TAG_IN_FOLDERS, TAG_FOLDERS, TAG_SEEN, TAG_FOLLOW, TAG_FOLDER };
 typedef enum { BUTTONS, SEASONS, EPISODES, LIKE, ZONES } Zone;
@@ -192,7 +193,7 @@ static void take_page(Page *p, const Result *r)
     int before = p->t.n;
     if (!kp_title(r->body, &p->t)) {
         p->t.it.detailed = 1; /* what the list said will do */
-        if (!before) message("Кинопаб не отвечает", 4000);
+        if (!before) message(T("Кинопаб не отвечает"), 4000);
         return;
     }
     if (p->t.n != before || !p->ep_cards) {
@@ -259,7 +260,7 @@ void title_take(Result *r)
         /* asked again for the list of folders, which is shown once both are there */
         if (r->a) {
             p->busy = 0;
-            if (failed) message("Кинопаб не отвечает", 4000);
+            if (failed) message(T("Кинопаб не отвечает"), 4000);
             else if (p == top) p->folders_open = 1;
         }
         break;
@@ -274,25 +275,25 @@ void title_take(Result *r)
             job_api(path, NULL, TAG_IN_FOLDERS, 1, p->serial);
         } else {
             p->busy = 0;
-            message(failed ? "Кинопаб не отвечает" : "Папок закладок ещё нет. Создать первую можно в разделе «Моё».", 4000);
+            message(failed ? T("Кинопаб не отвечает") : T("Папок закладок ещё нет. Создать первую можно в разделе «Моё»."), 4000);
         }
         break;
     }
     /* what was shown as done at once, and wasn't */
     case TAG_SEEN:
         p->busy = 0;
-        if (failed) message("Не получилось отметить", 4000);
+        if (failed) message(T("Не получилось отметить"), 4000);
         if (failed && r->a < p->t.n) p->t.ep[r->a].seen ^= 1;
         break;
     case TAG_FOLLOW:
         p->busy = 0;
-        if (failed) message("Не получилось изменить список", 4000), p->followed ^= 1;
+        if (failed) message(T("Не получилось изменить список"), 4000), p->followed ^= 1;
         break;
     case TAG_FOLDER:
         p->busy = 0;
         if (failed && r->a < p->folders_n) {
             Folder *f = &p->folders[r->a];
-            message("Не получилось изменить закладки", 4000);
+            message(T("Не получилось изменить закладки"), 4000);
             f->has ^= 1;
             f->count += f->has ? 1 : -1;
         }
@@ -503,14 +504,14 @@ static void button_text(const Page *p, int b, char *s, size_t cap)
     *s = 0;
     switch (b) {
     case PLAY:
-        if (e && e->season) snprintf(s, cap, "%s: сезон %d, серия %d", e->time > 0 ? "Продолжить" : "Смотреть", e->season, e->number);
-        else if (e && e->time > 0 && !e->seen) clock_text(at, sizeof at, e->time * 1000), snprintf(s, cap, "Продолжить с %s", at);
-        else snprintf(s, cap, "Смотреть");
+        if (e && e->season) snprintf(s, cap, T("%s: сезон %d, серия %d"), e->time > 0 ? T("Продолжить") : T("Смотреть"), e->season, e->number);
+        else if (e && e->time > 0 && !e->seen) clock_text(at, sizeof at, e->time * 1000), snprintf(s, cap, T("Продолжить с %s"), at);
+        else snprintf(s, cap, T("Смотреть"));
         break;
-    case FOLDERS: snprintf(s, cap, p->in_folder ? "✓  В закладках" : "В закладки"); break;
-    case FOLLOW: snprintf(s, cap, p->followed ? "✓  Буду смотреть" : "Буду смотреть"); break;
-    case SEEN: snprintf(s, cap, e && e->seen ? "✓  Просмотрено" : "Отметить просмотренным"); break;
-    case TRAILER: snprintf(s, cap, "Трейлер"); break;
+    case FOLDERS: snprintf(s, cap, p->in_folder ? T("✓  В закладках") : T("В закладки")); break;
+    case FOLLOW: snprintf(s, cap, p->followed ? T("✓  Буду смотреть") : T("Буду смотреть")); break;
+    case SEEN: snprintf(s, cap, e && e->seen ? T("✓  Просмотрено") : T("Отметить просмотренным")); break;
+    case TRAILER: snprintf(s, cap, T("Трейлер")); break;
     }
 }
 
@@ -546,13 +547,13 @@ static void draw_episode(const Page *p, int k, float x, float y, float a)
         float part = fminf(1, (float)e->time / e->seconds), bw = w - 36;
         r_shape(px + 18, py + h - 22, bw, 7, 3.5f, 0, 0, 0, (Uint8)(150 * a), 0, 1, 1);
         r_shape(px + 18, py + h - 22, fmaxf(7, bw * part), 7, 3.5f, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
-        snprintf(left, sizeof left, "  ·  осталось %d мин", (e->seconds - e->time + 59) / 60);
+        snprintf(left, sizeof left, T("  ·  осталось %d мин"), (e->seconds - e->time + 59) / 60);
     }
     float focus = 0.72f + 0.28f * fminf(1, fmaxf(0, c->s));
-    snprintf(s, sizeof s, e->title[0] ? "%d. %s" : "Серия %d", e->number, e->title);
+    snprintf(s, sizeof s, e->title[0] ? "%d. %s" : T("Серия %d"), e->number, e->title);
     put(U.semi, 25, s, x, y + EP_H + 38, EP_W, 0, a * focus);
     if (e->seconds) {
-        snprintf(s, sizeof s, "%d мин%s", (e->seconds + 30) / 60, left);
+        snprintf(s, sizeof s, T("%d мин%s"), (e->seconds + 30) / 60, left);
         put(U.medium, 22, s, x, y + EP_H + 72, EP_W, 0, a * 0.62f);
     }
 }
@@ -564,7 +565,7 @@ static void draw_folders(const Page *p, float a)
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
     r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
-    put(U.bold, 38, "Закладки", x + 48, y + 62, 0, 0, a);
+    put(U.bold, 38, T("Закладки"), x + 48, y + 62, 0, 0, a);
     for (int k = p->folder_first; k < p->folders_n && k < p->folder_first + shown; k++) {
         const Folder *f = &p->folders[k];
         float fy = y + 112 + (k - p->folder_first) * FOLDER_H;
@@ -591,15 +592,15 @@ void title_draw(void)
     char s[500];
     if (hero > 0) {
         draw_about(&t->it, 500 + y, hero);
-        if (t->director[0]) snprintf(s, sizeof s, "Режиссёр: %s", t->director), put(U.medium, 24, s, LEFT, 556 + y, 1000, 0, hero * 0.66f);
-        if (t->cast[0]) snprintf(s, sizeof s, "В ролях: %s", t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1000, 0, hero * 0.66f);
+        if (t->director[0]) snprintf(s, sizeof s, T("Режиссёр: %s"), t->director), put(U.medium, 24, s, LEFT, 556 + y, 1000, 0, hero * 0.66f);
+        if (t->cast[0]) snprintf(s, sizeof s, T("В ролях: %s"), t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1000, 0, hero * 0.66f);
         part("words");
         draw_buttons(p, BUTTON_Y + y, hero * (1 - p->folders_in)); /* (the list of folders lies over them) */
         part("buttons");
     }
     if (small > 0) {
         put(U.bold, 50, t->it.title, LEFT, 92, 1300, 0, small);
-        if (p->zone == EPISODES) put(U.medium, 24, "Жёлтая кнопка ставит отметку о просмотре", LEFT, 146, 0, 0, small * 0.6f);
+        if (p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
     }
     float next = NEXT_Y + y;
     if (episodic(p)) {
@@ -607,14 +608,14 @@ void title_draw(void)
             for (int k = 0; k < p->season.n; k++) {
                 float x = LEFT + (k - p->season.x) * CHIP_PITCH;
                 if (x < -CHIP_W || x > W) continue;
-                snprintf(s, sizeof s, "Сезон %d", p->seasons[k]);
+                snprintf(s, sizeof s, T("Сезон %d"), p->seasons[k]);
                 float chosen = k == p->season.focus ? 1 : 0.55f;
                 if (k == p->season.focus && p->chip[k] < 0.99f) r_shape(x, next - 28, CHIP_W, 56, 28, 255, 255, 255, (Uint8)(60 * a), 0, 1, 1);
                 pill(s, 25, x, next - 28, CHIP_W, 56, p->chip[k], a * fmaxf(chosen, fminf(1, p->chip[k])));
                 hit(x, next - 28, CHIP_W, 56, SEASONS, k);
             }
         } else {
-            put(U.semi, 30, t->ep[0].season ? "Серии" : "Части", LEFT, next, 0, 0, a);
+            put(U.semi, 30, t->ep[0].season ? T("Серии") : T("Части"), LEFT, next, 0, 0, a);
         }
         for (int pass = 0; pass < 2; pass++)
             for (int k = 0; k < p->episode.n; k++) {
@@ -627,7 +628,7 @@ void title_draw(void)
         part("episodes");
     }
     if (p->likes.n) {
-        int after = put(U.semi, 30, "Похожие", LEFT, next, 0, 0, a);
+        int after = put(U.semi, 30, T("Похожие"), LEFT, next, 0, 0, a);
         if (p->zone == LIKE) {
             const Item *it = &p->like[p->likes.focus];
             snprintf(s, sizeof s, it->year ? "%s, %d" : "%s", it->title, it->year);

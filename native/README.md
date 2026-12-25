@@ -10,7 +10,7 @@ or an episode plays from where it was left, with pause and seeking, and the posi
 subtitles, quality (1080p until another is chosen) and the next episode, which also begins by itself 8 seconds after the end of
 one. What's chosen is kept for each title. A menu at the top (Up from the first row) has films, series, the
 rest (documentaries, concerts, TV shows, 3D) and the settings: quality, a fixed or an adaptive stream, what KinoPub keeps for this TV
-(its server, 4K, HDR, HEVC, HTTPS, mixed playlists), and the account. The catalogue opens by genre and filters by genre, country and year, in one of six
+(its server, 4K, HDR, HEVC, HTTPS, mixed playlists), the app's language (Russian, English, German), and the account. The catalogue opens by genre and filters by genre, country and year, in one of six
 orders; the search has a keyboard with both alphabets on it and looks as you type; one of its keys brings up the TV's own keyboard. There are the history, the watchlist with a mark for new episodes, bookmark folders,
 collections and TV channels. Video is tried on webOS 4.5; what webOS 5 and
 later need is written and tried on a computer only.
@@ -56,6 +56,7 @@ or the next run doesn't get it.
 
 From webOS 5 on there's no such plane. The TV makes a window for the film (`SDL_webOSCreateExportedWindow`), its name goes to
 the media server with the address, and the server shows the picture there by itself. `make test` runs this on a made-up server.
+No such TV has run this app yet. The same way of loading has shown HLS on webOS 5.4 and other films on 5.6, 10 and 11, as testers of [Plyn](https://github.com/plyn-tv/plyn/blob/main/docs/uri-mode.md) report.
 
 Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound, seeking, pause and resume work. The app asks for a
 film's `hls` address first, which is of one quality: the TV begins the adaptive ones (`hls2`, `hls4`) at their worst, and

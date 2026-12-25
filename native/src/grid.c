@@ -4,6 +4,7 @@
 #include "player.h"
 #include "title.h"
 #include "ui.h"
+#include "words.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -85,10 +86,10 @@ static void years(int k, char *shown, char *sent, size_t cap)
 {
     int now = this_year(), decade = 2010 - 10 * (k - 1 - SINGLE_YEARS);
     *sent = 0;
-    if (!k) snprintf(shown, cap, "Любой год");
+    if (!k) snprintf(shown, cap, T("Любой год"));
     else if (k <= SINGLE_YEARS) snprintf(shown, cap, "%d", now - k + 1), snprintf(sent, cap, "%d", now - k + 1);
     else if (k < YEARS - 1) snprintf(shown, cap, "%d–%d", decade, decade + 9), snprintf(sent, cap, "%d-%d", decade, decade + 9);
-    else snprintf(shown, cap, "До %d", decade + 10), snprintf(sent, cap, "1900-%d", decade + 9);
+    else snprintf(shown, cap, T("До %d"), decade + 10), snprintf(sent, cap, "1900-%d", decade + 9);
 }
 
 static void ask(void)
@@ -228,7 +229,7 @@ static void create_folder(void)
     }
     strcpy(body + n, "\"}");
     if (!letters) {
-        message("Сначала набери название папки", 3000);
+        message(T("Сначала набери название папки"), 3000);
         return;
     }
     P.changing = 1;
@@ -239,7 +240,7 @@ static void take_change(const Result *r)
 {
     P.changing = 0;
     if (r->status != 200) {
-        message(P.open == NAMING ? "Не получилось создать папку" : "Не получилось изменить закладки", 4000);
+        message(P.open == NAMING ? T("Не получилось создать папку") : T("Не получилось изменить закладки"), 4000);
     } else if (P.open == NAMING) {
         part_again();
     } else {
@@ -320,12 +321,12 @@ static int options(int f) { return f == SORT ? SORTS : f == YEAR ? YEARS : 1 + P
 static const char *option_name(int f, int k)
 {
     static char shown[40], sent[40];
-    if (f == SORT) return sorts[k].name;
+    if (f == SORT) return T(sorts[k].name);
     if (f == YEAR) {
         years(k, shown, sent, sizeof shown);
         return shown;
     }
-    return k ? P.opt[f][k - 1].title : f == GENRE ? "Все жанры" : "Все страны";
+    return k ? P.opt[f][k - 1].title : f == GENRE ? T("Все жанры") : T("Все страны");
 }
 
 static int option_now(int f)
@@ -362,7 +363,7 @@ static const char *key_at(int row, int i, float *x, float *w)
     if (row < 3 && i < 11) s = cyrillic[row * 11 + i];
     else if (row < 3) one[0] = row * 9 + i - 11 < 26 ? (char)('A' + row * 9 + i - 11) : '-';
     else if (i < 10) one[0] = (char)('0' + i);
-    else s = P.open == NAMING && i == READY ? "Готово" : others[i - 10], col = from[i - 10], span = from[i - 9] - col;
+    else s = P.open == NAMING && i == READY ? T("Готово") : T(others[i - 10]), col = from[i - 10], span = from[i - 9] - col;
     *x = LEFT + (float)col * KEY_W + (col >= 11 ? KEYS_GAP : 0);
     *w = (float)span * KEY_W;
     return s;
@@ -607,7 +608,7 @@ static void draw_list(void)
 static void draw_keyboard(int focused, float a, float up)
 {
     float x, w;
-    int n = put(U.bold, 44, P.q[0] ? P.q : P.open == NAMING ? "Название папки" : "Название фильма или сериала", LEFT, 172 - up, 1700, 0, a * (P.q[0] ? 1 : 0.4f));
+    int n = put(U.bold, 44, P.q[0] ? P.q : P.open == NAMING ? T("Название папки") : T("Название фильма или сериала"), LEFT, 172 - up, 1700, 0, a * (P.q[0] ? 1 : 0.4f));
     if (P.q[0]) r_shape(LEFT + (float)n + 6, 150 - up, 3, 44, 1.5f, 255, 255, 255, (Uint8)(200 * a), 0, 1, 1);
     r_shape(LEFT - 16, KEYS_Y - 14 - up, 11 * KEY_W + 32, KEY_ROWS * KEY_H + 28, 32, 255, 255, 255, (Uint8)(20 * a), 0, 1, 1);
     r_shape(LEFT + 11 * KEY_W + KEYS_GAP - 16, KEYS_Y - 14 - up, 9 * KEY_W + 32, KEY_ROWS * KEY_H + 28, 32, 255, 255, 255, (Uint8)(20 * a), 0, 1, 1);
@@ -632,7 +633,7 @@ static void draw_info(float y)
     s[0] = 0;
     if (it->year) n += snprintf(s + n, sizeof s - (size_t)n, "%d", it->year);
     if (it->genres[0]) n += snprintf(s + n, sizeof s - (size_t)n, "%s%s", n ? "  ·  " : "", it->genres);
-    if (it->kinopoisk > 0) n += snprintf(s + n, sizeof s - (size_t)n, "  ·  КП %.1f", it->kinopoisk);
+    if (it->kinopoisk > 0) n += snprintf(s + n, sizeof s - (size_t)n, T("  ·  КП %.1f"), it->kinopoisk);
     if (it->imdb > 0) snprintf(s + n, sizeof s - (size_t)n, "  ·  IMDb %.1f", it->imdb);
     put(U.medium, 28, s, x, y + 1, (int)(W - LEFT - x), 0, 0.7f);
 }
@@ -676,8 +677,8 @@ void grid_draw(int focused)
     if (P.open == CATALOGUE) draw_bar(focused);
     else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, folder_shown() ? 900 : 1500, 0, 1);
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
-    if (P.open == NAMING) put(U.bold, 38, "Новая папка закладок", LEFT, 80, 1500, 0, 1);
-    if (folder_shown() && P.n) put(U.medium, 26, "Красная кнопка уберёт название из папки", W - 240, 80, 0, 2, 0.6f);
+    if (P.open == NAMING) put(U.bold, 38, T("Новая папка закладок"), LEFT, 80, 1500, 0, 1);
+    if (folder_shown() && P.n) put(U.medium, 26, T("Красная кнопка уберёт название из папки"), W - 240, 80, 0, 2, 0.6f);
     part("over the posters");
     float middle = (CARDS_Y + lower + H) / 2;
     if (P.n) {
@@ -685,13 +686,13 @@ void grid_draw(int focused)
     } else if (P.asked || P.changing) {
         draw_spinner(W / 2.0f, middle, 34, 1);
     } else if (P.failed) {
-        put(U.medium, 32, P.open != SEARCH ? "Кинопаб не ответил. Нажми OK, чтобы попробовать ещё раз." : "Кинопаб не ответил. Измени запрос, чтобы попробовать ещё раз.", W / 2.0f, middle, 0, 1, 0.8f);
+        put(U.medium, 32, P.open != SEARCH ? T("Кинопаб не ответил. Нажми OK, чтобы попробовать ещё раз.") : T("Кинопаб не ответил. Измени запрос, чтобы попробовать ещё раз."), W / 2.0f, middle, 0, 1, 0.8f);
     } else if (P.open == NAMING) {
-        put(U.medium, 32, "Набери название и нажми «Готово»", W / 2.0f, middle, 0, 1, 0.5f);
+        put(U.medium, 32, T("Набери название и нажми «Готово»"), W / 2.0f, middle, 0, 1, 0.5f);
     } else if (P.open != SEARCH || P.looked_for) {
-        put(U.medium, 32, P.open == LIST ? "Здесь пока пусто" : "Ничего не нашлось", W / 2.0f, middle, 0, 1, 0.7f);
+        put(U.medium, 32, P.open == LIST ? T("Здесь пока пусто") : T("Ничего не нашлось"), W / 2.0f, middle, 0, 1, 0.7f);
     } else {
-        put(U.medium, 32, "Начни вводить название, хватит двух букв", W / 2.0f, middle, 0, 1, 0.5f);
+        put(U.medium, 32, T("Начни вводить название, хватит двух букв"), W / 2.0f, middle, 0, 1, 0.5f);
     }
     if (P.open == CATALOGUE) draw_list();
 }

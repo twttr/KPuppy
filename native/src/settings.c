@@ -5,6 +5,7 @@
 #include "log.h"
 #include "title.h"
 #include "ui.h"
+#include "words.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,8 +13,8 @@
 #include <time.h>
 
 enum { TAG_DEVICE = TAG_SETTINGS, TAG_USER, TAG_SAVED };
-enum { QUALITY, STREAM, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, LEAVE, ROWS };
-enum { TOP = 176, ROW_H = 78, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
+enum { QUALITY, STREAM, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, LANGUAGE, LEAVE, ROWS };
+enum { TOP = 176, ROW_H = 72, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
 
 static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Качество видео", NULL, "С каким качеством начинать фильм. Если такого у фильма нет, берётся ближайшее. В плеере можно выбрать другое, и для этого фильма оно запомнится." },
@@ -25,9 +26,11 @@ static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Защищённое соединение", "supportSsl", "Загружать видео по HTTPS." },
     { "Смешанный плейлист", "mixedPlaylist", "Собирать в одном потоке варианты HEVC и H.264." },
     { "«Продолжить просмотр» на главной", NULL, "Ряды с начатыми фильмами и твоими сериалами на главном экране." },
+    { "Язык", NULL, "Язык приложения. Названия и описания приходят от Кинопаба на русском." },
     { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится код на сайте Кинопаба." },
 };
 static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2160p)" }, { "1080p", "Full HD (1080p)" }, { "720p", "HD (720p)" }, { "480p", "SD (480p)" } };
+static const struct { const char *id, *name; } languages[] = { { "ru", "Русский" }, { "en", "English" }, { "de", "Deutsch" } };
 static const char *const streams[] = { "Фиксированный", "Адаптивный" };
 
 Settings settings = { .quality = "1080p", .watching = 1 };
@@ -50,6 +53,7 @@ static void save(void)
     cJSON_AddStringToObject(o, "quality", settings.quality);
     cJSON_AddBoolToObject(o, "adaptive", settings.adaptive);
     cJSON_AddBoolToObject(o, "watching", settings.watching);
+    cJSON_AddStringToObject(o, "language", languages[words_language].id);
     char *text = cJSON_PrintUnformatted(o);
     snprintf(fresh, sizeof fresh, "%s.new", P.file);
     FILE *f = text ? fopen(fresh, "w") : NULL;
@@ -73,6 +77,8 @@ void settings_init(const char *data_dir)
     cJSON *o = cJSON_Parse(text);
     const cJSON *q = cJSON_GetObjectItemCaseSensitive(o, "quality");
     for (int i = 0; i < 4; i++) if (cJSON_IsString(q) && !strcmp(q->valuestring, qualities[i].id)) strcpy(settings.quality, qualities[i].id);
+    const cJSON *l = cJSON_GetObjectItemCaseSensitive(o, "language");
+    for (int i = 0; i < 3; i++) if (cJSON_IsString(l) && !strcmp(l->valuestring, languages[i].id)) words_language = i;
     settings.adaptive = kp_adaptive = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "adaptive"));
     settings.watching = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(o, "watching"));
     cJSON_Delete(o);
@@ -117,9 +123,9 @@ static void take_user(const char *json)
     time_t t = cJSON_IsNumber(end) ? (time_t)end->valuedouble : 0;
     struct tm tm;
     if (cJSON_IsString(name)) snprintf(P.user, sizeof P.user, "%s", name->valuestring);
-    if (!number(cJSON_GetObjectItemCaseSensitive(s, "active"))) snprintf(P.until, sizeof P.until, "Подписка неактивна");
-    else if (t > 0 && localtime_r(&t, &tm)) snprintf(P.until, sizeof P.until, "Подписка до %d %s %d", tm.tm_mday, months[tm.tm_mon], tm.tm_year + 1900);
-    else snprintf(P.until, sizeof P.until, "Подписка активна");
+    if (!number(cJSON_GetObjectItemCaseSensitive(s, "active"))) snprintf(P.until, sizeof P.until, T("Подписка неактивна"));
+    else if (t > 0 && localtime_r(&t, &tm)) snprintf(P.until, sizeof P.until, T("Подписка до %d %s %d"), tm.tm_mday, T(months[tm.tm_mon]), tm.tm_year + 1900);
+    else snprintf(P.until, sizeof P.until, T("Подписка активна"));
     cJSON_Delete(o);
 }
 
@@ -131,7 +137,7 @@ void settings_take(Result *r)
         if (r->status == 200) take_device(r->body);
         else P.failed = 1;
     } else if (r->status != 200) {
-        message("Кинопаб не сохранил настройку", 4000);
+        message(T("Кинопаб не сохранил настройку"), 4000);
         job_api("/v1/device/info", NULL, TAG_DEVICE, 0, 0);
     }
 }
@@ -146,17 +152,18 @@ static void tell(const char *key, int value)
 
 /* ---- options ---- */
 
-static int options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == SERVER ? P.servers : 0; }
+static int options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == LANGUAGE ? 3 : row == SERVER ? P.servers : 0; }
 
 static int option_now(void)
 {
     if (P.row == STREAM) return settings.adaptive;
     if (P.row == SERVER) return P.server_now;
+    if (P.row == LANGUAGE) return words_language;
     for (int i = 0; i < 4; i++) if (!strcmp(settings.quality, qualities[i].id)) return i;
     return 1;
 }
 
-static const char *option_name(int row, int k) { return row == QUALITY ? qualities[k].name : row == STREAM ? streams[k] : P.server[k].name; }
+static const char *option_name(int row, int k) { return row == QUALITY ? qualities[k].name : row == STREAM ? T(streams[k]) : row == LANGUAGE ? languages[k].name : P.server[k].name; }
 
 static void choose(void)
 {
@@ -168,14 +175,18 @@ static void choose(void)
         return;
     }
     if (P.row == QUALITY) strcpy(settings.quality, qualities[P.option].id);
-    else settings.adaptive = kp_adaptive = P.option;
+    else if (P.row == STREAM) settings.adaptive = kp_adaptive = P.option;
+    else {
+        words_language = P.option;
+        job_api("/v1/user", NULL, TAG_USER, 0, 0); /* how long the subscription lasts is said in words */
+    }
     save();
 }
 
 static void press(void)
 {
     if (rows[P.row].key && !P.device) {
-        message(P.failed ? "Кинопаб не ответил, спрашиваю ещё раз" : "Жду ответа Кинопаба", 3000);
+        message(P.failed ? T("Кинопаб не ответил, спрашиваю ещё раз") : T("Жду ответа Кинопаба"), 3000);
         if (P.failed) settings_open();
         return;
     }
@@ -188,7 +199,7 @@ static void press(void)
         save();
     } else if (P.row == LEAVE) {
         if (P.sure) sign_out();
-        else message("Нажми OK ещё раз, чтобы выйти", 4000);
+        else message(T("Нажми OK ещё раз, чтобы выйти"), 4000);
         P.sure = !P.sure;
     } else if (rows[P.row].key && P.row != SERVER) {
         P.on[P.row] = !P.on[P.row];
@@ -249,7 +260,7 @@ void settings_draw(int focused)
         float y = TOP + i * ROW_H, mid = y + ROW_H / 2.0f;
         int lit = focused && i == P.row, ink = lit ? 20 : 255;
         if (lit) r_shape(LEFT + 12, y + 2, LIST_W - 24, ROW_H - 4, 26, 255, 255, 255, P.open ? 150 : 245, 0, 1, 1);
-        put_grey(U.semi, 30, rows[i].name, LEFT + 44, mid, 620, 0, 1, ink);
+        put_grey(U.semi, 30, T(rows[i].name), LEFT + 44, mid, 620, 0, 1, ink);
         if (i == LEAVE) continue;
         if (rows[i].key && !P.device) {
             put_grey(U.medium, 28, "…", LEFT + LIST_W - 44, mid, 0, 2, 0.6f, ink);
@@ -258,12 +269,12 @@ void settings_draw(int focused)
         } else {
             int row = P.row;
             P.row = i; /* (option_now() is about it) */
-            put_grey(U.medium, 28, i == SERVER && !P.servers ? "не указан" : option_name(i, option_now()), LEFT + LIST_W - 44, mid, 330, 2, 0.75f, ink);
+            put_grey(U.medium, 28, i == SERVER && !P.servers ? T("не указан") : option_name(i, option_now()), LEFT + LIST_W - 44, mid, 330, 2, 0.75f, ink);
             P.row = row;
         }
     }
     float a = P.open_in;
-    if (a < 1 && focused) put_lines(U.medium, 30, rows[P.row].about, SIDE_X, TOP + 30, SIDE_W, 7, 44, (1 - a) * 0.8f, 0);
+    if (a < 1 && focused) put_lines(U.medium, 30, T(rows[P.row].about), SIDE_X, TOP + 30, SIDE_W, 7, 44, (1 - a) * 0.8f, 0);
     int n = options(P.row), shown = n < 8 ? n : 8;
     if (a > 0 && n) {
         r_shape(SIDE_X, TOP, SIDE_W, shown * OPTION_H + 40, 36, 255, 255, 255, (Uint8)(24 * a), 0, 1, 1);

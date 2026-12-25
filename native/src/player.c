@@ -6,6 +6,7 @@
 #include "subs.h"
 #include "title.h"
 #include "ui.h"
+#include "words.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -238,13 +239,13 @@ static void play_other(const char *title, const char *label, const char *kind, c
 void play_trailer(const Item *it, const char *url)
 {
     P.live = 0;
-    play_other(it->title, "Трейлер", "trailer", url);
+    play_other(it->title, T("Трейлер"), "trailer", url);
 }
 
 void play_channel(const char *title, const char *url)
 {
     P.live = 1;
-    play_other(title, "Прямой эфир", "channel", url);
+    play_other(title, T("Прямой эфир"), "channel", url);
 }
 
 static void play_next(void)
@@ -283,7 +284,7 @@ void player_take(Result *r)
         if (!player_mine(r)) return;
         P.asked = 0;
         if (!kp_play(r->body, P.season, P.video, &P.p)) {
-            message(r->status == 200 ? "У этого названия нет видео" : "Кинопаб не отвечает", 5000);
+            message(r->status == 200 ? T("У этого названия нет видео") : T("Кинопаб не отвечает"), 5000);
             player_leave();
             return;
         }
@@ -300,7 +301,7 @@ void player_take(Result *r)
         if (r->b != P.subs_serial) return;
         P.cue = r->status == 200 ? subs_read(r->body, &P.cues) : NULL;
         say("subtitles: status %d, %d lines", r->status, P.cues);
-        if (!P.cues) message("Субтитры не загрузились", 4000);
+        if (!P.cues) message(T("Субтитры не загрузились"), 4000);
         break;
     }
 }
@@ -345,7 +346,7 @@ static int current_row(int list)
 static void open_list(int list)
 {
     if (!has_pill(list)) {
-        message(list == VOICE ? "Здесь одна озвучка" : "Здесь нет субтитров", 3000);
+        message(list == VOICE ? T("Здесь одна озвучка") : T("Здесь нет субтитров"), 3000);
         return;
     }
     int n = rows_n(list);
@@ -538,10 +539,10 @@ static void draw_subs(float foot)
 static void pill_text(int k, char *s, size_t cap)
 {
     const char *kind = P.p.from_where[P.address].kind;
-    if (k == VOICE) snprintf(s, cap, "Озвучка: %s", P.p.voice[P.voice].name);
-    else if (k == SUBS) snprintf(s, cap, "Субтитры: %s", P.subs < 0 ? "выключены" : P.p.sub[P.subs].name);
-    else if (k == QUALITY) snprintf(s, cap, "Качество: %.*s", (int)strcspn(kind, " "), kind);
-    else snprintf(s, cap, "Следующая серия");
+    if (k == VOICE) snprintf(s, cap, T("Озвучка: %s"), P.p.voice[P.voice].name);
+    else if (k == SUBS) snprintf(s, cap, T("Субтитры: %s"), P.subs < 0 ? T("выключены") : P.p.sub[P.subs].name);
+    else if (k == QUALITY) snprintf(s, cap, T("Качество: %.*s"), (int)strcspn(kind, " "), kind);
+    else snprintf(s, cap, T("Следующая серия"));
 }
 
 static void draw_list(float x, float a)
@@ -555,7 +556,7 @@ static void draw_list(float x, float a)
     r_shape(x, y, LIST_W, h, 40, 26, 26, 31, (Uint8)(254 * a), 0, 1, 1);
     for (int k = P.first; k < n && k < P.first + shown; k++) {
         const Track *t = list == VOICE ? &P.p.voice[k] : list == SUBS && k ? &P.p.sub[k - 1] : NULL;
-        const char *name = t ? t->name : list == SUBS ? "Выключить" : quality_row(k);
+        const char *name = t ? t->name : list == SUBS ? T("Выключить") : quality_row(k);
         float ry = y + 20 + (k - P.first) * ROW_H, mid = ry + ROW_H / 2.0f;
         int on = k == P.row, ink = on ? 20 : 255;
         if (on) r_shape(x + 20, ry + 2, LIST_W - 40, ROW_H - 4, 22, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
@@ -595,20 +596,20 @@ void player_draw(const VideoInfo *v)
     if (P.next_at) {
         int left = (int)(P.next_at - SDL_GetTicks()) / 1000 + 1;
         put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
-        snprintf(s, sizeof s, "Следующая серия через %d", left > 0 ? left : 1);
+        snprintf(s, sizeof s, T("Следующая серия через %d"), left > 0 ? left : 1);
         put(U.semi, 36, s, W / 2.0f, 520, 0, 1, 0.9f);
-        put(U.medium, 28, "OK включит её сразу, Назад закроет плеер.", W / 2.0f, 590, 0, 1, 0.6f);
+        put(U.medium, 28, T("OK включит её сразу, Назад закроет плеер."), W / 2.0f, 590, 0, 1, 0.6f);
         return;
     }
     if (P.live && !v->shown && SDL_GetTicks() - P.tried_at < CHANNEL_FOR) {
-        if (SDL_GetTicks() - P.tried_at > 6000) put(U.medium, 30, "Канал запускается, это может занять до минуты", W / 2.0f, 640, 0, 1, 0.7f);
+        if (SDL_GetTicks() - P.tried_at > 6000) put(U.medium, 30, T("Канал запускается, это может занять до минуты"), W / 2.0f, 640, 0, 1, 0.7f);
     } else if (v->state == VIDEO_FAILED && !P.asked) {
-        put(U.bold, 48, "Видео не запустилось", W / 2.0f, 440, 0, 1, 1);
+        put(U.bold, 48, T("Видео не запустилось"), W / 2.0f, 440, 0, 1, 1);
         /* the TV says the same of a file that isn't there and of one it can't play */
-        if (P.look_status == 403 || P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, "У Кинопаба сейчас нет этого файла (%d)", P.look_status);
+        if (P.look_status == 403 || P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("У Кинопаба сейчас нет этого файла (%d)"), P.look_status);
         else snprintf(s, sizeof s, "%s", v->error);
         put(U.medium, 30, s, W / 2.0f, 520, 1500, 1, 0.8f);
-        put(U.medium, 28, "Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер.", W / 2.0f, 600, 0, 1, 0.6f);
+        put(U.medium, 28, T("Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер."), W / 2.0f, 600, 0, 1, 0.6f);
         return;
     }
     if (!v->shown || v->buffering) draw_spinner(W / 2.0f, 540, 34, 1);
@@ -621,7 +622,7 @@ void player_draw(const VideoInfo *v)
     put(U.bold, 46, P.title, LEFT, 806, 1500, 0, a);
     if (P.asked) return;
     if (P.live) {
-        if (v->state == VIDEO_PAUSED) put(U.semi, 26, "Пауза", LEFT, 868, 0, 0, a);
+        if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), LEFT, 868, 0, 0, a);
         return;
     }
     int at = now_at(v);
@@ -635,7 +636,7 @@ void player_draw(const VideoInfo *v)
         clock_text(s, sizeof s, P.length);
         put(U.semi, 26, s, x + w, 916, 0, 2, a * 0.8f);
     }
-    if (v->state == VIDEO_PAUSED) put(U.semi, 26, "Пауза", W / 2.0f, 916, 0, 1, a);
+    if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), W / 2.0f, 916, 0, 1, a);
     draw_pills(a);
 }
 

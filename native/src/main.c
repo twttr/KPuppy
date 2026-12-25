@@ -19,6 +19,7 @@
 #include "title.h"
 #include "ui.h"
 #include "video.h"
+#include "words.h"
 
 enum { SEEN = 7 };
 enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44, CARD_Y = PANEL_Y + 36 };
@@ -157,7 +158,7 @@ static void catalogues(Row *r)
     int n = sizeof types / sizeof *types;
     r->items = calloc((size_t)n, sizeof *r->items);
     r->cards = calloc((size_t)n, sizeof *r->cards);
-    for (int i = 0; i < n; i++) add_tile(r, i, types[i].name);
+    for (int i = 0; i < n; i++) add_tile(r, i, T(types[i].name));
     r->state = 1;
 }
 
@@ -166,7 +167,7 @@ static void genres(Row *r, const char *json)
     int n;
     Option *all = kp_options(json, grid_genres(r->type), &n);
     r->items = calloc((size_t)n + 1, sizeof *r->items);
-    add_tile(r, 0, "Все жанры");
+    add_tile(r, 0, T("Все жанры"));
     for (int i = 0; i < n; i++) add_tile(r, all[i].id, all[i].title);
     free(all);
 }
@@ -178,9 +179,9 @@ static void folders(Row *r, const char *json)
     r->items = calloc((size_t)n + 1, sizeof *r->items);
     for (int i = 0; i < n; i++) {
         add_tile(r, all[i].id, all[i].title);
-        snprintf(r->items[i].original, sizeof r->items->original, "Названий: %d", all[i].count);
+        snprintf(r->items[i].original, sizeof r->items->original, T("Названий: %d"), all[i].count);
     }
-    add_tile(r, 0, "+ Новая папка");
+    add_tile(r, 0, T("+ Новая папка"));
     free(all);
 }
 
@@ -213,8 +214,8 @@ static void open_focused(void)
     }
     int id = -1 - it->id;
     char path[60];
-    if (r->kind == GENRES) grid_open(r->type, parts[S.part].name, id);
-    if (r->kind == CATALOGUES) grid_open(types[id].type, types[id].name, 0);
+    if (r->kind == GENRES) grid_open(r->type, T(parts[S.part].name), id);
+    if (r->kind == CATALOGUES) grid_open(types[id].type, T(types[id].name), 0);
     if (r->kind == COLLECTIONS) snprintf(path, sizeof path, "/v1/collections/view?id=%d", id), grid_list(path, it->title);
     if (r->kind == FOLDERS && !id) grid_name();
     else if (r->kind == FOLDERS) snprintf(path, sizeof path, "/v1/bookmarks/%d", id), grid_list(path, it->title);
@@ -289,7 +290,7 @@ static void red(void)
     if (S.sure != it || SDL_GetTicks() - S.sure_at > 5000) {
         S.sure = it;
         S.sure_at = SDL_GetTicks();
-        snprintf(s, sizeof s, r->kind == FOLDERS ? "Удалить папку «%.120s»? Нажми красную ещё раз." : "Убрать из истории «%.120s»? Нажми красную ещё раз.", it->title);
+        snprintf(s, sizeof s, r->kind == FOLDERS ? T("Удалить папку «%.120s»? Нажми красную ещё раз.") : T("Убрать из истории «%.120s»? Нажми красную ещё раз."), it->title);
         message(s, 5000);
         return;
     }
@@ -526,7 +527,7 @@ static void take(Result *r)
                 S.moved = SDL_GetTicks() - 1000;
             }
         } else if (S.screen == LOADING && known == rows_n) {
-            message("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз.", 3600000);
+            message(T("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
         }
         if (S.screen == HOME) keep_posters();
         break;
@@ -564,7 +565,7 @@ static void take(Result *r)
     case TAG_CHANGED:
         if (r->b != S.gen) return;
         if (r->status == 200 && S.screen == HOME) part_again();
-        else if (r->status != 200) message("Не получилось удалить", 4000);
+        else if (r->status != 200) message(T("Не получилось удалить"), 4000);
         break;
     case TAG_CODE:
         S.code_shown = r->status == 200;
@@ -657,7 +658,7 @@ static void draw_clock(void)
 static void draw_menu(void)
 {
     float x = LEFT;
-    for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += text_w(U.semi, 28, parts[i].name) + 56;
+    for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += text_w(U.semi, 28, T(parts[i].name)) + 56;
     S.pill_x[PARTS] = x;
     glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
     for (int i = 0; i < PARTS; i++) {
@@ -665,7 +666,7 @@ static void draw_menu(void)
         int on = S.menu && i == S.pill;
         if (on) r_shape(S.pill_x[i], 52, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
         else if (i == S.part) r_shape(S.pill_x[i] + 4, 56, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
-        put_grey(U.semi, 28, parts[i].name, S.pill_x[i] + w / 2, 80, 0, 1, on || i == S.part ? 1 : 0.7f, on ? 20 : 255);
+        put_grey(U.semi, 28, T(parts[i].name), S.pill_x[i] + w / 2, 80, 0, 1, on || i == S.part ? 1 : 0.7f, on ? 20 : 255);
     }
 }
 
@@ -720,9 +721,9 @@ static void draw_rows(void)
         /* a row that has gone up clears the way for the words above */
         float alpha = d < 0 ? fmaxf(0, 1 + d * 2.2f) : 1;
         if (alpha <= 0 || PANEL_Y + y - 60 > H) continue;
-        int said = put(U.semi, 30, r->title, LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
+        int said = put(U.semi, 30, T(r->title), LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
         if (i == S.row && r->state == 1 && (r->kind == FOLDERS ? r->items[r->focus].id != -1 : is_history(r)))
-            put(U.medium, 24, r->kind == FOLDERS ? "Красная кнопка удалит папку" : "Красная кнопка уберёт из истории", LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
+            put(U.medium, 24, r->kind == FOLDERS ? T("Красная кнопка удалит папку") : T("Красная кнопка уберёт из истории"), LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
                 float x = CARD_X + k * PITCH - r->x * PITCH;
@@ -743,20 +744,20 @@ static void draw_rows(void)
 
 static void draw_login(void)
 {
-    put(U.bold, 60, "Вход в Кинопаб", W / 2.0f, 250, 0, 1, 1);
+    put(U.bold, 60, T("Вход в Кинопаб"), W / 2.0f, 250, 0, 1, 1);
     if (S.code_failed) {
-        put(U.medium, 32, "Кинопаб не отвечает. Пробую ещё раз.", W / 2.0f, 520, 0, 1, 0.8f);
+        put(U.medium, 32, T("Кинопаб не отвечает. Пробую ещё раз."), W / 2.0f, 520, 0, 1, 0.8f);
         return;
     }
     if (!S.code_shown) {
         draw_spinner(W / 2.0f, 540, 30, 1);
         return;
     }
-    put(U.medium, 32, "Открой на телефоне или компьютере", W / 2.0f, 350, 0, 1, 0.75f);
+    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 350, 0, 1, 0.75f);
     put(U.semi, 40, kp_code.address, W / 2.0f, 410, 1600, 1, 1);
     glass(W / 2.0f - 420, 490, 840, 230, 60, 0.6f, 1);
     put(U.bold, 120, kp_code.user_code, W / 2.0f, 605, 780, 1, 1);
-    put(U.medium, 32, "и введи этот код. Дальше всё произойдёт само.", W / 2.0f, 800, 0, 1, 0.75f);
+    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 800, 0, 1, 0.75f);
 }
 
 static struct Pace {
@@ -790,7 +791,7 @@ static void draw_diagnostics(void)
     char s[240];
     const struct Pace P = pace[S.screen];
     r_shape(40, 40, W - 80, H - 80, 30, 0, 0, 0, 243, 0, 1, 1);
-    snprintf(s, sizeof s, "Кадров: %u, опоздало: %u, работа на кадр: %.1f мс, худший: %.1f мс, память: %d МБ, картинки: %d МБ", P.frames, P.late,
+    snprintf(s, sizeof s, T("Кадров: %u, опоздало: %u, работа на кадр: %.1f мс, худший: %.1f мс, память: %d МБ, картинки: %d МБ"), P.frames, P.late,
              P.work, P.worst, resident_mb(), (int)(r_texture_bytes(NULL) >> 20));
     put(U.semi, 27, s, 80, 90, W - 160, 0, 1);
     for (int i = 0; log_line(i, s, sizeof s); i++) put(U.medium, 23, s, 80, 145 + i * 36, W - 160, 0, 0.85f);

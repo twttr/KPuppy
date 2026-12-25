@@ -3,6 +3,7 @@
 #include "video.h"
 #include "cJSON.h"
 #include "log.h"
+#include "words.h"
 
 #include <dlfcn.h>
 #include <pthread.h>
@@ -368,7 +369,7 @@ static void plane_step(void)
         V.retried = 1;
         say("plane: an earlier run still holds it, once more");
         if (!plane_open()) {
-            fail("Телевизор не отдаёт видеослой");
+            fail(T("Телевизор не отдаёт видеослой"));
             return;
         }
         if (V.step) V.step = NAME, V.on_plane = 0, V.due = SDL_GetTicks() + 200;
@@ -421,7 +422,7 @@ static void refused(const char *why)
         V.media[0] = 0;
         V.typed = !V.typed;
         V.step = 0;
-        if (!plane_open()) fail("Телевизор не отдаёт видеослой");
+        if (!plane_open()) fail(T("Телевизор не отдаёт видеослой"));
         else ask();
     } else {
         fail(why);
@@ -497,7 +498,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             set_state(VIDEO_ENDED);
         } else if (!strcmp(k, "error") || (!strcmp(k, "errorCode") && v->valuedouble)) {
             const cJSON *t = deep(o, "errorText"), *c = deep(o, "errorCode");
-            snprintf(why, sizeof why, "%.0f %.120s", cJSON_IsNumber(c) ? c->valuedouble : 0, cJSON_IsString(t) ? t->valuestring : "ошибка плеера");
+            snprintf(why, sizeof why, "%.0f %.120s", cJSON_IsNumber(c) ? c->valuedouble : 0, cJSON_IsString(t) ? t->valuestring : T("ошибка плеера"));
         } else {
             continue;
         }
@@ -529,7 +530,7 @@ static int on_load(LSHandle *sh, LSMessage *m, void *of)
     } else if (!*media || strlen(media) >= sizeof V.media || strpbrk(media, "\"\\")) {
         const cJSON *t = deep(o, "errorText");
         char why[160];
-        snprintf(why, sizeof why, "Медиасервер отказал: %.100s", cJSON_IsString(t) ? t->valuestring : "без причины");
+        snprintf(why, sizeof why, T("Медиасервер отказал: %.100s"), cJSON_IsString(t) ? t->valuestring : T("без причины"));
         refused(why);
     } else {
         char payload[200];
@@ -612,10 +613,10 @@ static void start(Order *o)
     pthread_mutex_unlock(&lock);
     const char *app = getenv("APPID");
     snprintf(V.app, sizeof V.app, "%s", app && *app ? app : "com.kpuppy.prototype");
-    if (!open_bus()) fail("Нет связи с медиасервером телевизора");
+    if (!open_bus()) fail(T("Нет связи с медиасервером телевизора"));
     else if (X.id[0]) ask();
-    else if (!plane_library()) fail("Этот телевизор не даёт приложению показать видео");
-    else if (!plane_open()) fail("Телевизор не отдаёт видеослой");
+    else if (!plane_library()) fail(T("Этот телевизор не даёт приложению показать видео"));
+    else if (!plane_open()) fail(T("Телевизор не отдаёт видеослой"));
     else ask();
 }
 
@@ -655,7 +656,7 @@ static void *run(void *arg)
         if (B.ctx) while (B.Iteration(B.ctx, 0)) { }
         if (state != VIDEO_OFF && state != VIDEO_FAILED) {
             plane_step();
-            if (V.url && !V.loaded && SDL_GetTicks() - V.asked > (!V.heard ? 10000u : V.tries < 2 ? 20000u : 40000u)) refused("Медиасервер молчит");
+            if (V.url && !V.loaded && SDL_GetTicks() - V.asked > (!V.heard ? 10000u : V.tries < 2 ? 20000u : 40000u)) refused(T("Медиасервер молчит"));
         }
         usleep(state == VIDEO_OFF ? 50000 : 10000);
     }
