@@ -106,6 +106,7 @@ static struct {
     Uint32 moved;             /* the focus's last move */
     int touched;              /* a key or the pointer has been there since the part was opened */
     Uint32 ok_at;             /* OK went down on a card, and hasn't come up; 0: it isn't down */
+    Uint32 ok_seen;           /* the last sign of it from the remote, the first or a repeat */
     int ok_done;              /* it was held long enough, and what follows of it means nothing */
     int stale;                /* what the account has watched or keeps has changed: its rows are to be asked for anew */
     const Item *sure;         /* what the red key is to be pressed for once more */
@@ -1371,7 +1372,10 @@ int main(void)
                 break;
             case SDL_KEYDOWN:
                 if (remote_key(e.key.keysym.sym) == SDLK_RETURN) {
-                    if (e.key.repeat && (S.ok_at || S.ok_done)) break;
+                    say("OK: down, repeat %d", e.key.repeat);
+                    int held = (S.ok_at || S.ok_done) && SDL_GetTicks() - S.ok_seen < 1000; /* (the TV may not mark repeats as such) */
+                    S.ok_seen = SDL_GetTicks();
+                    if (held) break;
                     S.ok_done = 0;
                     if (to_hold()) { /* its own work is done once it comes up */
                         S.ok_at = SDL_GetTicks() | 1;
@@ -1382,17 +1386,20 @@ int main(void)
                 break;
             case SDL_KEYUP:
                 if (remote_key(e.key.keysym.sym) != SDLK_RETURN) break;
+                say("OK: up");
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = S.ok_done = 0;
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
+                say("pointer: down");
                 if (S.screen == LOGIN || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
                     if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
                 break;
             case SDL_MOUSEBUTTONUP:
+                say("pointer: up");
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = 0;
                 break;
