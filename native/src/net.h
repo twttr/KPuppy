@@ -12,6 +12,7 @@ typedef struct {
 
 /* Blocking. post NULL: GET; a form, or JSON when it begins with a brace. bearer may be NULL. */
 Reply http(const char *url, const char *post, const char *bearer);
+Reply http_piece(const char *url, int n); /* only the first n bytes of a file: status 200, or a mistake's */
 
 typedef struct Result {
     int tag, a, b;   /* the caller's own */

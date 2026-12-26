@@ -1,4 +1,5 @@
 /* See player.h. */
+#include "mkv.h"
 #include "player.h"
 #include "cJSON.h"
 #include "grid.h"
@@ -15,7 +16,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD };
+enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD, TAG_NAMES };
 enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
@@ -24,7 +25,8 @@ enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still
 enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
 enum { PIECE = 12000 }; /* ms: a seek lands at the beginning of a piece of the stream, up to that much early. So nearer to its end an intro isn't passed over: it could go back */
 enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
-static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
+static const char *const qualities[] = { "2160p", "1080p", "1080p60", "720p", "480p" };
+enum { QUALITIES = sizeof qualities / sizeof *qualities };
 
 /* What was chosen for a title, kept for its next episodes and evenings. */
 typedef struct { char voice[250], subs[250], quality[8], source[40]; int delay; } Choice; /* subs "-": none; "": as the settings say; delay: theirs, ms */
@@ -48,6 +50,8 @@ static struct {
     int breaks, again, place, failed; /* how many in a row; again: what's asked for goes on from place, in s; failed: given up */
     Uint32 back_at, moved_at;         /* when to go on; when the film's position last changed */
     int by_choice;                    /* again, as another source or voice was chosen */
+    char *names;                      /* the file's own for its voices, a line for each (mkv.h) */
+    int names_serial;
     int first_address;                /* tried of those there are */
     unsigned gone;                    /* the sources that gave no video, a bit for each */
     int position, steady, searched, search; /* searched: another server was looked for; search: its number */
@@ -134,7 +138,7 @@ static int chosen(const Track *t, int n, const char *key, int other)
 {
     int by_name = -1, by_lang = -1;
     const char *lang = strrchr(key, '|');
-    size_t name = strcspn(key, "|");
+    size_t name = kp_key_name(key);
     for (int i = n - 1; i >= 0 && *key; i--) {
         char k[250];
         key_name(&t[i], k, sizeof k);
@@ -184,6 +188,10 @@ static void play_address(int i)
     if (P.inside) P.inside = P.p.voices = P.voice = 0; /* another file may have others */
     int by_address = kp_voice_address(P.p.from_where[i].url, P.p.apart ? 0 : P.voice, url, sizeof url) || P.p.apart;
     P.address = i;
+    free(P.names);
+    P.names = NULL;
+    P.names_serial++;
+    if (strstr(P.p.from_where[i].url, ".mkv")) job_call(mkv_look, P.p.from_where[i].url, TAG_NAMES, P.names_serial);
     if (P.p.season) say("play: season %d, episode %d", P.p.season, P.p.video);
     say("play: %s %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, P.p.from_where[i].codec, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
     video_play(url, P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
@@ -246,7 +254,7 @@ static void start(void)
     P.voice = P.p.apart ? P.p.voice_now : chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
     take_subs(!strcmp(P.c.subs, "-") ? -1 : chosen(P.p.sub, P.p.subs, P.c.subs, in_language(P.p.sub, P.p.subs, settings.subs, -1)));
     int i = of_quality(P.c.quality);
-    for (int q = 0, on = 0; i < 0 && q < 4; q++) { /* the one set for all, or the next lower */
+    for (int q = 0, on = 0; i < 0 && q < QUALITIES; q++) { /* the one set for all, or the next lower */
         on |= !strcmp(qualities[q], settings.quality);
         if (on) i = of_quality(qualities[q]);
     }
@@ -505,6 +513,12 @@ void player_take(Result *r)
         rows_stale();
         if (!P.on) title_refresh();
         break;
+    case TAG_NAMES:
+        if (r->b != P.names_serial || r->status != 200) return;
+        free(P.names);
+        P.names = strdup(r->body);
+        if (P.inside) P.inside = P.p.voices = 0; /* player_tick() takes them once more, with these */
+        break;
     case TAG_LOOK:
         if (r->b == P.look_serial) P.look_status = r->status;
         break;
@@ -541,13 +555,13 @@ static int rows_n(int list)
     if (list == EPISODES) return P.t.n;
     if (list == STYLE) return STYLES;
     int n = 0;
-    for (int q = 0; q < 4; q++) n += of_quality(qualities[q]) >= 0;
+    for (int q = 0; q < QUALITIES; q++) n += of_quality(qualities[q]) >= 0;
     return n;
 }
 
 static const char *quality_row(int k)
 {
-    for (int q = 0; q < 4; q++) if (of_quality(qualities[q]) >= 0 && !k--) return qualities[q];
+    for (int q = 0; q < QUALITIES; q++) if (of_quality(qualities[q]) >= 0 && !k--) return qualities[q];
     return "";
 }
 
@@ -795,6 +809,10 @@ int player_point(int x, int y)
 
 static void take_voices(const VideoInfo *v)
 {
+    int lines = 0, was = P.voice;
+    const char *line = P.names ? P.names : "";
+    for (const char *c = line; *c; c++) lines += *c == '\n';
+    if (lines != v->voices) line = ""; /* the server left some out: whose they are isn't known */
     P.inside = 1;
     P.p.voices = v->voices;
     for (int i = 0; i < v->voices; i++) {
@@ -803,10 +821,15 @@ static void take_voices(const VideoInfo *v)
         snprintf(t->lang, sizeof t->lang, "%s", v->voice[i].lang);
         snprintf(t->name, sizeof t->name, T("Дорожка %d"), i + 1);
         snprintf(t->more, sizeof t->more, "%s%s", kp_language(t->lang), v->voice[i].channels == 6 ? ", 5.1" : v->voice[i].channels == 8 ? ", 7.1" : "");
+        if (!*line) continue;
+        size_t name = strcspn(line, "\t"), codec = strcspn(line + name + 1, "\n"), had = strlen(t->more);
+        if (name) snprintf(t->name, sizeof t->name, "%.*s", (int)name, line);
+        if (codec) snprintf(t->more + had, sizeof t->more - had, ", %.*s", (int)codec, line + name + 1);
+        line += name + codec + 2;
     }
     P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
-    say("play: %d voices in the stream, the %d. of them", P.p.voices, P.voice + 1);
-    if (P.voice) video_voice(P.voice);
+    say("play: %d voices in the stream, the %d. of them, %s", P.p.voices, P.voice + 1, P.p.voice[P.voice].name);
+    if (P.voice != was) video_voice(P.voice);
 }
 
 void player_tick(Uint32 now, const VideoInfo *v)

@@ -108,7 +108,7 @@ struct Cinema {
     void (*ask_person)(const char *name, int directs, int tag, int a, int b); /* the titles they directed or played in */
     void (*ask_similar)(int id, int tag, int a, int b);
     void (*ask_about)(int id, int tag, int a, int b);
-    /* All about a title, for kp_play(). From that source and with that voice (up to a "|" in it), where it has them; "": as it likes. */
+    /* All about a title, for kp_play(). From that source and with the voice of that key (kp_key_name), where it has them; "": as it likes. */
     void (*ask_files)(int id, const char *source, const char *voice, int tag, int a, int b);
     void (*ask_folders_of)(int id, int tag, int a, int b); /* those the title is in */
     void (*ask_user)(int tag, int a, int b);
@@ -151,6 +151,7 @@ int kp_title(const char *json, Title *t);
 int kp_next(const Title *t);
 /* video 0: the one kp_next() gives. */
 int kp_play(const char *json, int season, int video, Play *p);
+size_t kp_key_name(const char *key); /* how much of a voice's key ("name|more|lang") is its name, which may have a "|" itself */
 int kp_same_language(const char *a, const char *b); /* "ger" and "deu" */
 const char *kp_language(const char *code);          /* its name */
 /* What introdb.app knows of an episode. */

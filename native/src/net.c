@@ -256,6 +256,15 @@ static Reply http_with(const char *url, const char *post, const char *bearer, co
 
 Reply http(const char *url, const char *post, const char *bearer) { return http_with(url, post, bearer, ""); }
 
+Reply http_piece(const char *url, int n)
+{
+    char range[60];
+    snprintf(range, sizeof range, "Range: bytes=0-%d\r\n", n - 1);
+    Reply a = http_with(url, NULL, NULL, range);
+    if (a.status == 206) a.status = 200;
+    return a;
+}
+
 /* ---- pictures ---- */
 
 /* Shrinks to nw x nh by averaging the area each new pixel covers. */
@@ -635,8 +644,8 @@ int stream_status(const char *address)
     char url[2048], next[2048];
     snprintf(url, sizeof url, "%s", address);
     for (int hop = 0; hop < 3; hop++) {
-        Reply a = http_with(url, NULL, NULL, hop || strstr(url, ".m3u8") ? "" : "Range: bytes=0-999\r\n"); /* (else it's a whole film) */
-        status = a.status == 206 ? 200 : a.status;
+        Reply a = hop || strstr(url, ".m3u8") ? http(url, NULL, NULL) : http_piece(url, 1000); /* (else it's a whole film) */
+        status = a.status;
         int list = a.status == 200 && a.body && !strncmp(a.body, "#EXTM3U", 7), named = 0;
         say("look: %s: status %d, %zu bytes%s", what[hop], a.status, a.len, list ? "" : ", not a playlist");
         for (const char *s = list ? a.body : ""; *s && !named;) {

@@ -1,5 +1,6 @@
 /* What reads KinoPub's answers and keeps its sign-in, with the network made up. */
 #undef NDEBUG
+#include "mkv.h"
 #include "disk.h"
 #include "cinema.h"
 #include "subs.h"
@@ -29,6 +30,7 @@ void job_api(const char *path, const char *post, int tag, int a, int b)
     snprintf(said_post, sizeof said_post, "%s", post ? post : "none");
 }
 
+Reply http_piece(const char *url, int n) { return (Reply){ 0 }; }
 int stream_status(const char *url) { return 0; }
 
 int main(void)
@@ -172,6 +174,21 @@ int main(void)
     assert(!strcmp(said_path, "/v1/watching/toggle?id=7&video=1"));
     kinopub.tell_new_folder("Моё \"1\\2\"\n", 0, 0, 0);
     assert(!strcmp(said_post, "{\"title\":\"Моё \\\"1\\\\2\\\"\"}"));
+
+    /* a voice's key, whose name may have a bar in it */
+    assert(kp_key_name("MVO | Jaskier|русский, 5.1|rus") == strlen("MVO | Jaskier") && kp_key_name("A||") == 1 && !kp_key_name(""));
+
+    /* the names of a Matroska file's voices: a picture, two voices and an unknown element, in a segment of unknown size */
+    static const unsigned char mkv[] = "\x1A\x45\xDF\xA3\x80" "\x18\x53\x80\x67\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF" "\xEC\x82\0\0"
+        "\x16\x54\xAE\x6B\xA8" "\xAE\x83\x83\x81\x01" "\xAE\x92\x83\x81\x02\x53\x6E\x84" "Dub\n" "\x86\x86" "A_EAC3" "\xAE\x8A\x83\x81\x02\x86\x85" "A_AAC" "\x1F\x43\xB6\x75";
+    MkvVoice name[4];
+    assert(mkv_voices(mkv, sizeof mkv - 1, name, 4) == 2 && !strcmp(name[0].name, "Dub ") && !strcmp(name[0].codec, "A_EAC3") && !name[1].name[0] && !strcmp(name[1].codec, "A_AAC"));
+    for (size_t n = 0; n < sizeof mkv - 5; n++) { /* what's cut off anywhere: none, and nothing is read past it */
+        unsigned char *cut = malloc(n + !n);
+        memcpy(cut, mkv, n);
+        assert(!mkv_voices(cut, n, name, 4));
+        free(cut);
+    }
 
     /* what VoKino is told */
     int id = kp_id("64a1b2c3d4e5f60718290011");

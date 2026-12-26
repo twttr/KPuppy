@@ -502,21 +502,22 @@ static cJSON *place(const cJSON *channel)
 /* A video's address, among those of its other qualities. */
 static void add_file(cJSON *files, const cJSON *c)
 {
-    static const char *const known[] = { "2160p", "1080p", "720p", "480p" };
+    static const char *const known[] = { "2160p", "1080p", "720p", "480p", "1080p60" };
     const char *url = str(c, "stream_url"), *q = str(c, "quality_full");
-    int k = 1; /* "Авто", "60FPS", or the film's name */
+    int k = 1; /* "Авто", or the film's name */
     if (strncmp(url, "http", 4)) return;
     for (int i = 0; i < 4; i++) if (strstr(q, known[i])) k = i;
     if (strstr(q, "4K")) k = 0;
-    if (strstr(q, "360p")) k = 3;
+    if (strstr(q, "360p") || strstr(q, "240p")) k = 3;
+    if (strstr(q, "60FPS")) k = 4; /* (the smaller file, too) */
     cJSON *f = cJSON_CreateObject();
     cJSON_AddStringToObject(f, "quality", known[k]);
     cJSON_AddStringToObject(f, "codec", strstr(q, "HDR") ? "HDR" : "");
     cJSON_AddStringToObject(cJSON_AddObjectToObject(f, "url"), strstr(url, ".m3u8") ? "hls" : "http", url);
-    /* the 60 frames a second are made of the film's 24: after the plain ones */
-    int to = cJSON_GetArraySize(files), smooth = strstr(q, "60FPS") || strstr(str(c, "title"), "60FPS");
-    if (smooth) cJSON_AddTrueToObject(f, "smooth");
-    while (!smooth && to && cJSON_HasObjectItem(cJSON_GetArrayItem(files, to - 1), "smooth")) to--;
+    /* the TV begins a playlist of all qualities at its worst: after those of one */
+    int to = cJSON_GetArraySize(files), any = !strncasecmp(q, "auto", 4) || !strncmp(q, "Авто", 8);
+    if (any) cJSON_AddTrueToObject(f, "any");
+    while (!any && to && cJSON_HasObjectItem(cJSON_GetArrayItem(files, to - 1), "any")) to--;
     cJSON_InsertItemInArray(files, to, f);
 }
 
@@ -585,6 +586,36 @@ static void voices(cJSON *item, const cJSON *answer, const char *wanted, char *p
     }
 }
 
+/* A series' answer has its videos in one quality, and the others' addresses in a menu: they're put to the same episodes. */
+static void qualities(cJSON *item, const cJSON *answer, const char *id)
+{
+    const cJSON *m, *q, *s, *e, *files;
+    char path[1000];
+    int got;
+    const char *there = str(at(at(answer, "channels")->child, "submenu")->child, "quality_full");
+    cJSON_ArrayForEach(m, at(answer, "menu")) {
+        if (strcmp(str(m, "title"), "Качество") || !cJSON_IsArray(at(m, "submenu"))) continue;
+        cJSON_ArrayForEach(q, at(m, "submenu")) {
+            const char *name = str(q, "title");
+            if (!strpbrk(name, "0123456789") || !strcmp(name, there)) continue; /* (one is "Не выбрано") */
+            path_of(str(q, "playlist_url"), path, sizeof path);
+            cJSON *a = *path ? look(path, 1, &got) : NULL, *other = cJSON_CreateObject();
+            videos(other, at(a, "channels"), id, 1);
+            const cJSON *season = cJSON_GetArrayItem(at(item, "seasons"), 0);
+            for (s = at(other, "seasons") ? at(other, "seasons")->child : NULL; s && season; s = s->next, season = season->next) {
+                const cJSON *episode = at(season, "episodes")->child;
+                for (e = at(s, "episodes")->child; e && episode; e = e->next, episode = episode->next) {
+                    if (num(e, "number") != num(episode, "number") || num(s, "number") != num(season, "number")) break;
+                    files = at(e, "files");
+                    while (files->child) cJSON_AddItemToArray((cJSON *)at(episode, "files"), cJSON_DetachItemFromArray((cJSON *)files, 0));
+                }
+            }
+            cJSON_Delete(other);
+            cJSON_Delete(a);
+        }
+    }
+}
+
 /* The titles of a list's first pages in one answer: a row shows them all. */
 static char *many(const char *path, int pages, int *status)
 {
@@ -638,6 +669,7 @@ static char *title(const char *id, const char *source, const char *voice, int pl
             else cJSON_ReplaceItemInObjectCaseSensitive(item, "voice", cJSON_CreateString(""));
         }
         there = videos(item, at(a, "channels"), id, play);
+        if (there && play && at(item, "seasons") && !at(item, "voices")) qualities(item, a, id);
         cJSON_Delete(a);
         if (there) cJSON_AddStringToObject(item, "source", s->string);
         else cJSON_DeleteItemFromObjectCaseSensitive(item, "voices"), cJSON_DeleteItemFromObjectCaseSensitive(item, "voice"), say("vokino: nothing from %s", s->string);
@@ -820,7 +852,7 @@ static void tell_folder(int folder, int id, int in, int tag, int a, int b)
 static void ask_files(int id, const char *source, const char *voice, int tag, int a, int b)
 {
     char path[400];
-    snprintf(path, sizeof path, "files %s|%s|%.*s", kp_key(id), source, (int)strcspn(voice, "|"), voice);
+    snprintf(path, sizeof path, "files %s|%s|%.*s", kp_key(id), source, (int)kp_key_name(voice), voice);
     job_api(path, NULL, tag, a, b);
 }
 

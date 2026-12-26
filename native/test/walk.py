@@ -77,7 +77,7 @@ OTHER = """200 click 1450,80;1200 shot /dev/null;1300 Return;3000 Up;%s3400 Retu
 SEARCHED = """200 click 501,80;3000 Down;3050 Down;3100 Right;3150 Return;5000 shot /dev/null;5100 Down;5200 Down;6500 Up;6550 Up;6600 Up;6650 Right;6700 Return;6750 Down;6800 Return;8500 Right;8550 Right;8600 Return;8650 Down;8700 Return;
 10500 shot /dev/null;10600 Right;10650 Return;10900 shot /dev/null;11000 Escape;11100 Escape;11500 click 164,80;12500 click 300,250;12700 click 468,318;14500 shot /dev/null;14600 click 1000,80;15600 Down;15650 Down;15900 shot /dev/null;16000 quit"""
 # there: a film's page, its people, the film, another voice of the stream's, another source, a voice that's a video of its own, a lower quality; then a series
-THERE = """300 Down;600 Right;700 Return;4500 shot /dev/null;4600 Right;4700 Return;4900 shot /dev/null;5000 Down;5050 Down;5100 Return;7000 shot /dev/null;7100 Up;7200 Up;7250 Left;7300 Return;11000 shot /dev/null;
+THERE = """300 Down;600 Right;700 Return;4500 shot /dev/null;4600 Right;4630 Right;4660 Right;4700 Return;4900 shot /dev/null;5000 Down;5050 Down;5100 Return;7000 shot /dev/null;7100 Up;7200 Up;7250 Left;7270 Left;7290 Left;7300 Return;11000 shot /dev/null;
 11100 V;11200 Down;11300 shot /dev/null;11400 Return;12000 Down;12100 Right;12200 Right;12250 shot /dev/null;12300 Return;12400 Down;12500 Return;17500 V;17600 Down;17700 shot /dev/null;17800 Return;22500 shot /dev/null;22600 Escape;22700 Escape;22800 Escape;23500 quit"""
 SERIES = """300 Down;400 Right;500 Right;600 Right;700 Right;800 Return;5000 shot /dev/null;5100 Down;5200 Down;5300 Right;5400 Return;9500 shot /dev/null;9600 PageUp;14000 Escape;17000 shot /dev/null;17500 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
@@ -172,10 +172,10 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (WEBP, ["WebP is there", "the end;"], {"WEBP": "1"}),
         (OTHER, ["cinema: VoKino", "VoKino's sign-in: done", "cinema: Кинопаб", "/v2/compilations/content/", "the end;"], {"VOKINO": "out"}),
         (SEARCHED, ["&genre=%D0%B1", "&country=%D0%A1%D0%A8%D0%90&uhd=true", "/v2/search: 200", "/v2/check_auth: 200", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
-        (THERE, ["1080p-dub.mkv", "3 voices in the stream", "video: voice 1 of the stream", "1080p-dub.m3u8", "1080p-cube.m3u8", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
-        (SERIES, ["play: season 1, episode 2", "play: season 1, episode 3", "_1_3-dub.mkv", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
+        (THERE, ["1080p-dub.mkv", "3 voices in the stream, the 1. of them, Dub, iTunes", "video: voice 1 of the stream", "1080p-dub.m3u8", "1080p-cube.m3u8", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
+        (SERIES, ["play: season 1, episode 2", "play: season 1, episode 3", "_1_3-1080p-dub.mkv", "1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
         (ACCOUNT, ["/v2/bookmarks/add: 200", "/v2/timeline/watch: 200", "mark: ", "/v2/timeline/unwatch: 200", "/v2/timeline/list: 200", "/v2/bookmarks/bookmark_list: 200", "row 0: anew, 1", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
-        (UNFIT, ["play: 2160p http HDR, 3 of 3", "play: 1080p http , 1 of 3", "status 206, 1000 bytes", "the end;"], {"VOKINO": "in", "KPUPPY_FAIL": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}))
+        (UNFIT, ["play: 2160p http HDR, 3 of 3", "play: 1080p http , 1 of 3", "status 200, 1000 bytes", "the end;"], {"VOKINO": "in", "KPUPPY_FAIL": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
