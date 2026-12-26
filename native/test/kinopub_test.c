@@ -1,5 +1,6 @@
 /* What reads KinoPub's answers and keeps the sign-in, with the network made up. */
 #undef NDEBUG
+#include "disk.h"
 #include "kinopub.h"
 #include "subs.h"
 #include "words.h"
@@ -144,6 +145,22 @@ int main(void)
     free(a.body);
     kp_sign_out();
     assert(!kp_signed_in());
+
+    /* what's kept for the next run */
+    size_t len;
+    disk_init(dir);
+    assert(!disk_get("/v1/a", &len, 1) && disk_put("/v1/a", "one", 3) && !disk_put("/v1/a", "one", 3) && disk_put("/v1/a", "two!", 4));
+    char *kept = disk_get("/v1/a", &len, 1);
+    assert(kept && len == 4 && !strcmp(kept, "two!") && !disk_get("/v1/b", &len, 1) && !disk_get("/v1/a", &len, 0));
+    free(kept);
+    char *much = calloc(1, 4 << 20);
+    for (int i = 0; i < 9; i++) snprintf(file, sizeof file, "big %d", i), assert(disk_put(file, much, 4 << 20)); /* more than there's room for */
+    free(much);
+    int left = 0;
+    for (int i = 0; i < 9; i++) snprintf(file, sizeof file, "big %d", i), kept = disk_get(file, &len, 1), left += kept != NULL, free(kept);
+    assert(left >= 5 && left < 8);
+    disk_clear();
+    assert(!disk_get("/v1/a", &len, 1) && !disk_get("big 8", &len, 1));
     snprintf(file, sizeof file, "rm -r %s", dir);
     assert(system(file) == 0);
     puts("kinopub: ok");

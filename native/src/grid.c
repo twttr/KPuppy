@@ -490,6 +490,8 @@ static void to_cards(void)
     if (P.n) P.area = CARDS;
 }
 
+const Item *grid_item(void) { return P.open && P.open != CHANNELS && P.area == CARDS && !P.list && !P.tv && P.focus < P.n ? &P.items[P.focus] : NULL; }
+
 void grid_channel_stays(void) { if (P.open == CHANNELS && P.focus < P.n) settings_channel(-P.items[P.focus].id); }
 
 void grid_next_channel(int way)

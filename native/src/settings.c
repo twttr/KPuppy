@@ -65,6 +65,7 @@ void settings_save(void)
     cJSON_AddNumberToObject(o, "subs_size", settings.subs_size);
     cJSON_AddNumberToObject(o, "subs_place", settings.subs_place);
     cJSON_AddNumberToObject(o, "subs_back", settings.subs_back);
+    cJSON_AddNumberToObject(o, "reminded", settings.reminded);
     cJSON_AddItemToObject(o, "channels", cJSON_CreateIntArray(settings.channel, CHANNELS));
     cJSON_AddStringToObject(o, "language", languages[words_language].id);
     char *text = cJSON_PrintUnformatted(o);
@@ -137,6 +138,7 @@ void settings_init(const char *data_dir)
     settings.subs_size = saved_number(o, "subs_size", 3, 1);
     settings.subs_place = saved_number(o, "subs_place", 3, 0);
     settings.subs_back = saved_number(o, "subs_back", 2, 0);
+    settings.reminded = saved_number(o, "reminded", 1000000, 0);
     const cJSON *channels = cJSON_GetObjectItemCaseSensitive(o, "channels");
     for (int i = 0; i < CHANNELS; i++) {
         const cJSON *c = cJSON_GetArrayItem(channels, i);
@@ -151,6 +153,8 @@ void settings_open(void)
     job_api("/v1/user", NULL, TAG_USER, 0, 0);
     job_api("/v1/device/info", NULL, TAG_DEVICE, 0, 0);
 }
+
+void settings_remind(void) { job_api("/v1/user", NULL, TAG_USER, 1, 0); }
 
 static int number(const cJSON *v) { return cJSON_IsNumber(v) ? (int)v->valuedouble : cJSON_IsString(v) ? atoi(v->valuestring) : cJSON_IsTrue(v); }
 
@@ -175,7 +179,7 @@ static void take_device(const char *json)
     cJSON_Delete(o);
 }
 
-static void take_user(const char *json)
+static void take_user(const char *json, int remind)
 {
     static const char *const months[] = { "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря" };
     cJSON *o = cJSON_Parse(json);
@@ -187,13 +191,22 @@ static void take_user(const char *json)
     if (!number(cJSON_GetObjectItemCaseSensitive(s, "active"))) snprintf(P.until, sizeof P.until, T("Подписка неактивна"));
     else if (t > 0 && localtime_r(&t, &tm)) snprintf(P.until, sizeof P.until, T("Подписка до %d %s %d"), tm.tm_mday, T(months[tm.tm_mon]), tm.tm_year + 1900);
     else snprintf(P.until, sizeof P.until, T("Подписка активна"));
+    time_t now = time(NULL);
+    if (remind && t > now && t - now < 7 * 86400 && settings.reminded != (int)(now / 86400) && localtime_r(&t, &tm)) {
+        char s[160];
+        snprintf(s, sizeof s, T("Подписка на Кинопаб закончится %d %s"), tm.tm_mday, T(months[tm.tm_mon]));
+        message(s, 8000);
+        say("the subscription ends in %d days", (int)((t - now) / 86400));
+        settings.reminded = (int)(now / 86400);
+        settings_save();
+    }
     cJSON_Delete(o);
 }
 
 void settings_take(Result *r)
 {
     if (r->tag == TAG_USER) {
-        if (r->status == 200) take_user(r->body);
+        if (r->status == 200) take_user(r->body, r->a);
     } else if (r->tag == TAG_DEVICE) {
         if (r->status == 200) take_device(r->body);
         else P.failed = 1;
