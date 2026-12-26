@@ -29,10 +29,21 @@ adb shell settings put secure immersive_mode_confirmations confirmed # its dialo
 adb install android/app/build/outputs/apk/debug/app-debug.apk
 
 shot() { sleep "${2:-2}"; adb exec-out screencap -p >$OUT/$1.png; }
+logged() { # waits till the app's log has it, below $2 if that's given
+    for _ in $(seq 60); do
+        adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
+        grep -q "$1" <(sed -n "/${2:-.}/,\$p" $OUT/kpuppy.log) && return
+        sleep 1
+    done
+    tail -60 $OUT/kpuppy.log
+    echo "not in the log: $1"
+    exit 1
+}
 keys() { for k; do adb shell input keyevent $k; sleep 0.3; done; }
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099
 shot 0-sign-in 6
-shot 1-home 25
+logged 'rows: as the cinema has them'
+shot 1-home 5
 keys DPAD_DOWN DPAD_RIGHT
 shot 2-remote
 read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
@@ -40,28 +51,28 @@ adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 40
 shot 3-swipe
 touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
 touch 200 800
-shot 4-title 12
+logged 'page of title'
+shot 4-title 5
 touch 300 960 # its first episode, from the start; by finger, as Android keeps the first key after one for itself
-shot 5-player 12
+logged 'video: playing, shown'
+shot 5-player 8 # its bar has gone
 adb shell input swipe $((300 * w / 1920)) $((500 * w / 1920)) $((300 * w / 1920)) $((900 * w / 1920)) 400 # darker
 adb shell input swipe $((1600 * w / 1920)) $((900 * w / 1920)) $((1600 * w / 1920)) $((600 * w / 1920)) 400 # louder
 touch 900 300
 sleep 1
 touch 1240 988 # the film's bar
+logged "play: a finger's jump"
+logged 'level: light'
+logged 'level: sound'
 shot 6-seek 4
 keys HOME # the film waits
 sleep 2
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity
+logged 'back in front'
 shot 7-again 4
 touch 960 600
+logged 'video: playing, shown' 'back in front'
 shot 8-goes-on 3
 keys BACK BACK
 shot 9-back
-adb logcat -d -s KPuppy:* >$OUT/kpuppy.log
 adb shell pidof com.kpuppy.app
-grep -q 'video: playing, shown' $OUT/kpuppy.log
-grep -q "play: a finger's jump" $OUT/kpuppy.log
-grep -q 'level: light' $OUT/kpuppy.log
-grep -q 'level: sound' $OUT/kpuppy.log
-grep -q 'back in front' $OUT/kpuppy.log
-sed -n '/back in front/,$p' $OUT/kpuppy.log | grep -q 'video: playing, shown'
