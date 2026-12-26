@@ -38,22 +38,26 @@ shot 2-remote
 read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
 adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 400
 shot 3-swipe
-adb shell input tap $((w / 2)) $((h * 3 / 4))
-shot 4-title 4
-keys DPAD_CENTER
-shot 5-player 8
-keys DPAD_RIGHT DPAD_CENTER
+touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
+touch 200 800
+shot 4-title 12
+touch 200 688 # play; by finger, as Android keeps the first key after one for itself
+shot 5-player 12
+touch 900 300
+sleep 1
+touch 1240 988 # the film's bar
 shot 6-seek 4
 keys HOME # the film waits
 sleep 2
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity
 shot 7-again 4
-adb shell input tap $((w / 2)) $((h / 2))
+touch 960 600
 shot 8-goes-on 3
 keys BACK BACK
 shot 9-back
 adb logcat -d -s KPuppy:* >$OUT/kpuppy.log
 adb shell pidof com.kpuppy.app
 grep -q 'video: playing, shown' $OUT/kpuppy.log
+grep -q "play: a finger's jump" $OUT/kpuppy.log
 grep -q 'back in front' $OUT/kpuppy.log
 sed -n '/back in front/,$p' $OUT/kpuppy.log | grep -q 'video: playing, shown'
