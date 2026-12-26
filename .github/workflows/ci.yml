@@ -97,3 +97,10 @@ jobs:
         with:
           name: android-screens
           path: native/build/emulator/
+
+      - name: Screens in the log (temporary)
+        if: always()
+        run: |
+          cd native/build/emulator
+          for f in *.png; do echo "SHOT $f $(ffmpeg -loglevel error -i $f -vf scale=960:-1 -q:v 6 -f mjpeg - | base64 -w0)"; done
+          tail -150 kpuppy.log; grep -E 'AndroidRuntime|DEBUG|FATAL|ExoPlayer' logcat.txt | tail -60
