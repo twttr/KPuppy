@@ -52,6 +52,7 @@ static struct {
     int by_choice;                    /* again, as another source or voice was chosen */
     char *names;                      /* the file's own for its voices, a line for each (mkv.h) */
     int names_serial;
+    int below;                        /* the best of the qualities that may still be tried, after what broke off; 0: all */
     int first_address;                /* tried of those there are */
     unsigned gone;                    /* the sources that gave no video, a bit for each */
     int position, steady, searched, search; /* searched: another server was looked for; search: its number */
@@ -258,6 +259,15 @@ static void start(void)
         on |= !strcmp(qualities[q], settings.quality);
         if (on) i = of_quality(qualities[q]);
     }
+    for (int q = P.below; q && q < QUALITIES; q++) {
+        char s[120];
+        int lower = of_quality(qualities[q]);
+        if (lower < 0) continue;
+        snprintf(s, sizeof s, T("Видео не успевает загружаться, качество теперь %s"), qualities[q]);
+        message(s, 6000);
+        i = lower;
+        break;
+    }
     P.first_address = i < 0 ? 0 : i;
     play_address(P.first_address);
 }
@@ -281,7 +291,7 @@ static void ask(int season, int video)
 {
     P.season = season;
     P.video = video;
-    P.breaks = P.again = P.by_choice = P.searched = P.skips_asked = 0;
+    P.breaks = P.again = P.by_choice = P.searched = P.skips_asked = P.below = 0;
     P.gone = 0;
     P.back_at = 0;
     memset(P.skip, 0, sizeof P.skip);
@@ -295,6 +305,8 @@ static int go_on(const VideoInfo *v)
 {
     static const int waits[] = { 300, 2000, 4000, 8000, 15000, 15000, 15000, 15000 };
     if (P.breaks == sizeof waits / sizeof *waits) return 0;
+    /* a source's files are large, and no other server has them: the second time a lower quality */
+    for (int q = 0; P.breaks && P.p.sources > 1 && P.p.n && q < QUALITIES; q++) if (is_quality(P.address, qualities[q])) P.below = q + 1;
     if (!P.breaks || v->shown) P.place = now_at(v) / 1000;
     mark();
     say("play: broke off at %d s, once more in %d ms", P.place, waits[P.breaks]);
@@ -660,6 +672,7 @@ static void choose(void)
         play_episode(P.t.ep[P.row].season, P.t.ep[P.row].number);
         return;
     } else {
+        P.below = 0;
         snprintf(P.c.quality, sizeof P.c.quality, "%s", quality_row(P.row));
         play_again(of_quality(P.c.quality));
     }
