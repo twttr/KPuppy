@@ -21,23 +21,20 @@ enum { BAR, KEYS, CARDS }; /* where the focus is */
 enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
 enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58, LIST_SEEN = 13 };
 
-static const struct { const char *name, *id; } sorts[] = {
-    { "Сначала новые", "created-" }, { "Популярные", "views-" }, { "Любимое у зрителей", "rating-" }, { "По оценке Кинопоиска", "kinopoisk_rating-" },
-    { "По оценке IMDb", "imdb_rating-" }, { "По году", "year-" },
+static const struct { const char *name; int what; } sorts[] = {
+    { "Сначала новые", KP_NEW }, { "Популярные", KP_VIEWED }, { "Любимое у зрителей", KP_LIKED }, { "По оценке Кинопоиска", KP_BY_KINOPOISK },
+    { "По оценке IMDb", KP_BY_IMDB }, { "По году", KP_BY_YEAR },
 };
-static const struct { const char *name, *condition; } ratings[] = {
-    { "Любая", NULL }, { "Кинопоиск от 6", "kinopoisk_rating%3E%3D6" }, { "Кинопоиск от 7", "kinopoisk_rating%3E%3D7" }, { "Кинопоиск от 8", "kinopoisk_rating%3E%3D8" },
-    { "IMDb от 6", "imdb_rating%3E%3D6" }, { "IMDb от 7", "imdb_rating%3E%3D7" }, { "IMDb от 8", "imdb_rating%3E%3D8" },
+static const struct { const char *name; int kinopoisk, imdb; } ratings[] = {
+    { "Любая", 0, 0 }, { "Кинопоиск от 6", 6, 0 }, { "Кинопоиск от 7", 7, 0 }, { "Кинопоиск от 8", 8, 0 }, { "IMDb от 6", 0, 6 }, { "IMDb от 7", 0, 7 }, { "IMDb от 8", 0, 8 },
 };
 enum { RATINGS = sizeof ratings / sizeof *ratings };
 enum { SORTS = sizeof sorts / sizeof *sorts, SINGLE_YEARS = 10, YEARS = 1 + SINGLE_YEARS + 6 };
 
-/* KinoPub's search looks in titles alone, unless it's told where: once those end, people follow. */
-static const char *const fields[] = { "", "&field=director", "&field=cast" };
-
 static struct {
     int open, gen;             /* what it is, 0: closed; gen: an answer to what was asked before the last change is dropped */
-    char type[16], name[160], path[120]; /* path: a list's */
+    char name[160];
+    List wanted;               /* all but the search */
     Item *items;
     Card *cards;
     int n, page, more, asked, failed; /* page: the last one there; more: there's a next */
@@ -48,18 +45,13 @@ static struct {
     int opts[2];
     float pill_x[FILTERS + 1], list_in;
     char q[160];
-    int field;                        /* of fields[], where q is looked for now */
+    int where;                        /* q is looked for now: IN_TITLES... */
     int looked_for;                   /* q's answer is here or on its way */
     Uint32 typed;
     int changing;                     /* an answer to a change of the bookmarks is awaited */
     int key_row, key_i, tv, found;    /* tv: the TV's own keyboard was asked for; found: to go on to what's found */
     float y, yv, down, downv;         /* the scroll in rows; from the keyboard to the posters */
 } P;
-
-const char *grid_genres(const char *type)
-{
-    return !strcmp(type, "concert") ? "music" : !strncmp(type, "docu", 4) ? "docu" : !strcmp(type, "tvshow") ? "tvshow" : "movie";
-}
 
 int grid_is_open(void) { return P.open; }
 int grid_is_part(void) { return P.open == SEARCH || P.open == CHANNELS; }
@@ -78,53 +70,40 @@ static void drop_items(void)
     free(P.cards);
     P.items = NULL;
     P.cards = NULL;
-    P.n = P.page = P.more = P.asked = P.failed = P.focus = P.changing = P.field = 0;
+    P.n = P.page = P.more = P.asked = P.failed = P.focus = P.changing = P.where = 0;
     P.y = P.yv = 0;
     P.gen++;
 }
 
-int this_year(void)
-{
-    time_t t = time(NULL);
-    struct tm tm;
-    return localtime_r(&t, &tm) ? tm.tm_year + 1900 : 2026;
-}
-
-/* The k-th choice of years, as shown and as KinoPub takes it. */
-static void years(int k, char *shown, char *sent, size_t cap)
+/* The k-th choice of years, as shown; from and to: as KinoPub takes it. */
+static void years(int k, char *shown, size_t cap, int *from, int *to)
 {
     int now = this_year(), decade = 2010 - 10 * (k - 1 - SINGLE_YEARS);
-    *sent = 0;
+    *from = *to = 0;
     if (!k) snprintf(shown, cap, T("Любой год"));
-    else if (k <= SINGLE_YEARS) snprintf(shown, cap, "%d", now - k + 1), snprintf(sent, cap, "%d", now - k + 1);
-    else if (k < YEARS - 1) snprintf(shown, cap, "%d–%d", decade, decade + 9), snprintf(sent, cap, "%d-%d", decade, decade + 9);
-    else snprintf(shown, cap, T("До %d"), decade + 10), snprintf(sent, cap, "1900-%d", decade + 9);
+    else if (k <= SINGLE_YEARS) snprintf(shown, cap, "%d", *from = *to = now - k + 1);
+    else if (k < YEARS - 1) snprintf(shown, cap, "%d–%d", *from = decade, *to = decade + 9);
+    else snprintf(shown, cap, T("До %d"), decade + 10), *from = 1900, *to = decade + 9;
 }
 
 static void ask(void)
 {
-    char path[900], shown[40], year[40];
-    int n;
-    if (P.open == LIST || P.open == CHANNELS) {
-        snprintf(path, sizeof path, "%s%cperpage=%d&page=%d", P.path, strchr(P.path, '?') ? '&' : '?', PER_PAGE, P.page + 1);
-        if (P.open == CHANNELS) strcpy(path, P.path);
-    } else if (P.open == SEARCH) {
-        n = snprintf(path, sizeof path, "/v1/items/search?perpage=%d&page=%d%s&q=", PER_PAGE, P.page + 1, fields[P.field]);
-        for (const unsigned char *c = (const unsigned char *)P.q; *c && n + 4 < (int)sizeof path; c++) n += snprintf(path + n, sizeof path - (size_t)n, "%%%02X", *c);
+    if (P.open == SEARCH) {
+        kp_ask_search(P.q, P.where, PER_PAGE, P.page + 1, TAG_PAGE, P.page + 1, P.gen);
     } else {
-        n = snprintf(path, sizeof path, "/v1/items?type=%s&sort=%s&perpage=%d&page=%d", P.type, sorts[P.pick[SORT]].id, PER_PAGE, P.page + 1);
-        if (P.pick[GENRE]) n += snprintf(path + n, sizeof path - (size_t)n, "&genre=%d", P.pick[GENRE]);
-        if (P.pick[COUNTRY]) n += snprintf(path + n, sizeof path - (size_t)n, "&country=%d", P.pick[COUNTRY]);
-        years(P.pick[YEAR], shown, year, sizeof year);
-        if (*year) n += snprintf(path + n, sizeof path - (size_t)n, "&year=%s", year);
-        if (P.pick[RATING]) n += snprintf(path + n, sizeof path - (size_t)n, "&conditions%%5B0%%5D=%s", ratings[P.pick[RATING]].condition);
-        if (P.pick[QUALITY]) n += snprintf(path + n, sizeof path - (size_t)n, "&quality=4");
-        if (P.pick[STATUS]) snprintf(path + n, sizeof path - (size_t)n, "&finished=1"); /* (KinoPub ignores 0) */
-        say("asked: %s", path);
+        int page = P.open == CHANNELS ? 0 : P.page + 1;
+        if (P.open == CATALOGUE) {
+            char shown[40];
+            List *l = &P.wanted;
+            *l = (List){ sorts[P.pick[SORT]].what, l->type, PER_PAGE, .genre = P.pick[GENRE], .country = P.pick[COUNTRY], .kinopoisk = ratings[P.pick[RATING]].kinopoisk,
+                         .imdb = ratings[P.pick[RATING]].imdb, .uhd = P.pick[QUALITY], .finished = P.pick[STATUS] };
+            years(P.pick[YEAR], shown, sizeof shown, &l->from, &l->to);
+            say("asked: %s", kp_list_address(l, page));
+        }
+        kp_ask_list(&P.wanted, page, TAG_PAGE, P.page + 1, P.gen);
     }
     P.asked = 1;
     P.failed = 0;
-    job_api(path, NULL, TAG_PAGE, P.page + 1, P.gen);
 }
 
 /* Posters of the rows near the focus are kept, the others let go. What still waits is asked for anew, the nearest first. */
@@ -157,33 +136,33 @@ static void open_as(int what)
 void grid_open(const char *type, const char *name, int genre)
 {
     open_as(CATALOGUE);
-    snprintf(P.type, sizeof P.type, "%s", type);
+    P.wanted.type = type;
     snprintf(P.name, sizeof P.name, "%s", name);
     memset(P.pick, 0, sizeof P.pick);
     P.pick[GENRE] = genre;
     P.area = CARDS;
     P.down = 1;
     say("catalogue: %s, genre %d", type, genre);
-    if (!P.opts[1]) job_api("/v1/countries", NULL, TAG_COUNTRIES, 0, 0);
+    if (!P.opts[1]) kp_ask_list(&(List){ KP_COUNTRIES }, 0, TAG_COUNTRIES, 0, 0);
     free(P.opt[0]);
     P.opt[0] = NULL;
     P.opts[0] = 0;
-    job_api("/v1/genres", NULL, TAG_GENRES, 0, 0);
+    kp_ask_list(&(List){ KP_GENRES }, 0, TAG_GENRES, 0, 0);
     ask();
 }
 
-static void open_list(int what, const char *path, const char *name)
+static void open_list(int what, List list, const char *name)
 {
     open_as(what);
-    snprintf(P.path, sizeof P.path, "%s", path);
+    P.wanted = list;
     snprintf(P.name, sizeof P.name, "%s", name);
     P.area = CARDS;
     P.down = 1;
     ask();
 }
 
-void grid_list(const char *path, const char *name) { open_list(LIST, path, name); }
-void grid_channels(void) { open_list(CHANNELS, "/v1/tv", ""); }
+void grid_list(int what, int id, const char *name) { open_list(LIST, (List){ what, .many = PER_PAGE, .id = id }, name); }
+void grid_channels(void) { open_list(CHANNELS, (List){ KP_CHANNELS }, ""); }
 
 void grid_search(void)
 {
@@ -214,38 +193,24 @@ void grid_close(void)
 
 /* ---- changes of the bookmarks ---- */
 
-static int folder_shown(void)
-{
-    int id = 0;
-    return P.open == LIST && sscanf(P.path, "/v1/bookmarks/%d", &id) == 1 ? id : 0;
-}
+static int folder_shown(void) { return P.open == LIST && P.wanted.what == KP_FOLDER ? P.wanted.id : 0; }
 
 void grid_red(void)
 {
-    char body[80];
     if (!folder_shown() || !P.n || P.changing) return;
     P.changing = 1;
-    snprintf(body, sizeof body, "{\"item\":%d,\"folder\":%d}", P.items[P.focus].id, folder_shown());
-    job_api("/v1/bookmarks/remove-item", body, TAG_CHANGE, 0, P.gen);
+    kp_tell_folder(folder_shown(), P.items[P.focus].id, 0, TAG_CHANGE, 0, P.gen);
 }
 
 static void create_folder(void)
 {
-    char body[240];
-    int n = snprintf(body, sizeof body, "{\"title\":\""), letters = 0;
     if (P.changing) return;
-    for (const char *c = P.q; *c; c++) {
-        letters += *c != ' ';
-        if (*c == '"' || *c == '\\') body[n++] = '\\';
-        if ((unsigned char)*c >= ' ') body[n++] = *c;
-    }
-    strcpy(body + n, "\"}");
-    if (!letters) {
+    if (!P.q[strspn(P.q, " ")]) {
         message(T("Сначала набери название папки"), 3000);
         return;
     }
     P.changing = 1;
-    job_api("/v1/bookmarks/create", body, TAG_CHANGE, 0, P.gen);
+    kp_tell_new_folder(P.q, TAG_CHANGE, 0, P.gen);
 }
 
 static void take_change(const Result *r)
@@ -294,7 +259,7 @@ static void take_page(Result *r)
             P.cards = cards;
             for (int i = 0; i < n; i++) {
                 int there = 0;
-                for (int k = 0; k < P.n && P.field; k++) there |= P.items[k].id == items[i].id;
+                for (int k = 0; k < P.n && P.where; k++) there |= P.items[k].id == items[i].id;
                 if (there) kp_item_free(&items[i]);
                 else P.cards[P.n] = (Card){ 0 }, P.items[P.n++] = items[i];
             }
@@ -305,8 +270,8 @@ static void take_page(Result *r)
     if (P.focus >= P.n) P.focus = P.n ? P.n - 1 : 0; /* the last one was taken out */
     P.more = kp_more(r->body);
     if (P.failed) P.page--, P.more = P.n > 0;
-    else if (P.open == SEARCH && !P.more && P.field < 2) {
-        P.field++;
+    else if (P.open == SEARCH && !P.more && P.where < PLACES - 1) {
+        P.where++;
         P.page = 0;
         P.more = 1;
         if (P.n < 3 * ACROSS) ask(); /* else on the way down */
@@ -322,7 +287,7 @@ void grid_take(Result *r)
         int k = r->tag == TAG_COUNTRIES;
         if (r->status != 200) return;
         free(P.opt[k]);
-        P.opt[k] = kp_options(r->body, k ? NULL : grid_genres(P.type), &P.opts[k]);
+        P.opt[k] = kp_options(r->body, k ? NULL : P.wanted.type, &P.opts[k]);
         return;
     }
     if (!P.open || r->b != P.gen) return;
@@ -353,18 +318,19 @@ int grid_tick(Uint32 now)
 /* ---- filters ---- */
 
 /* Only what has episodes can be finished. */
-static int has_filter(int f) { return f != STATUS || !strcmp(P.type, "serial") || !strcmp(P.type, "docuserial") || !strcmp(P.type, "tvshow"); }
+static int has_filter(int f) { return f != STATUS || !strcmp(P.wanted.type, "serial") || !strcmp(P.wanted.type, "docuserial") || !strcmp(P.wanted.type, "tvshow"); }
 static int options(int f) { return f == SORT ? SORTS : f == YEAR ? YEARS : f == RATING ? RATINGS : f == QUALITY || f == STATUS ? 2 : 1 + P.opts[f]; }
 
 static const char *option_name(int f, int k)
 {
-    static char shown[40], sent[40];
+    static char shown[40];
+    int from, to;
     if (f == SORT) return T(sorts[k].name);
     if (f == RATING) return T(ratings[k].name);
     if (f == QUALITY) return k ? "4K" : T("Любое");
     if (f == STATUS) return k ? T("Завершённые") : T("Любой");
     if (f == YEAR) {
-        years(k, shown, sent, sizeof shown);
+        years(k, shown, sizeof shown, &from, &to);
         return shown;
     }
     return k ? P.opt[f][k - 1].title : f == GENRE ? T("Все жанры") : T("Все страны");
