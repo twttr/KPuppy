@@ -95,23 +95,11 @@ static int has_button(const Page *p, int b)
 
 static void ask_page(const Page *p) { kp_ask_about(p->t.it.id, TAG_PAGE, 0, p->serial); }
 
-/* Pictures near the focus are kept, the others let go; none on a page another covers. */
+/* None on a page another covers. */
 static void keep(Page *p, Card *cards, int base, int begin, int from, int to, int n, int focus, int tag, int w, int h)
 {
-    for (int k = 0; k < n; k++) {
-        Card *c = &cards[k];
-        const char *url = tag == TAG_THUMB ? p->t.ep[k].thumb : p->like[k].poster;
-        if (c->asked && !c->poster && job_drop(tag, base + k, p->serial)) c->asked = 0;
-        int near_it = p == shown() && k >= begin + from && k < begin + to;
-        if (near_it && !c->asked && !c->failed && *url) {
-            c->asked = 1;
-            job_image(url, tag, base + k, p->serial, w * 11 / 10, h * 11 / 10, 2 + abs(k - focus));
-        } else if (!near_it && c->poster) {
-            r_tex_free(&c->poster);
-            c->asked = 0;
-            c->in = 0;
-        }
-    }
+    for (int k = 0; k < n; k++)
+        keep_picture(&cards[k], tag == TAG_THUMB ? p->t.ep[k].thumb : p->like[k].poster, p == shown() && k >= begin + from && k < begin + to, tag, base + k, p->serial, w * 11 / 10, h * 11 / 10, 2 + abs(k - focus));
 }
 
 static void keep_pictures(Page *p)

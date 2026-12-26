@@ -164,6 +164,7 @@ void parts_say(int frames)
 /* ---- motion ---- */
 
 int moving;
+Uint32 focus_moved;
 
 void spring(float *x, float *v, float to, float response, float damping, float dt)
 {
@@ -192,6 +193,19 @@ void fade(float *x, float to, float seconds, float dt)
 }
 
 /* ---- pieces ---- */
+
+void keep_picture(Card *c, const char *url, int near, int tag, int a, int b, int w, int h, int rank)
+{
+    if (c->asked && !c->poster && job_drop(tag, a, b)) c->asked = 0;
+    if (near && !c->asked && !c->failed && *url) {
+        c->asked = 1;
+        job_image(url, tag, a, b, w, h, rank);
+    } else if (!near && c->poster) {
+        r_tex_free(&c->poster);
+        c->asked = 0;
+        c->in = 0;
+    }
+}
 
 int strip_move(int n, int *focus, int *first, int seen, int dx)
 {
