@@ -63,6 +63,7 @@ static const struct { const char *is[3]; } all[] = {
         "Bilder: %u, zu spät: %u, Arbeit pro Bild: %.1f ms, längstes: %.1f ms, Speicher: %d MB, Grafiken: %d MB" } },
     /* signing in */
     { { "Кинопаб", "KinoPub", "KinoPub" } },
+    { { "Выбери кинотеатр", "Choose a cinema", "Wähle ein Kino" } },
     { { "Вход в %s", "Sign in to %s", "Bei %s anmelden" } },
     { { "%s не отвечает. Пробую ещё раз.", "%s isn't answering. Trying again.", "%s antwortet nicht. Neuer Versuch läuft." } },
     { { "Открой на телефоне или компьютере", "On your phone or computer, open", "Öffne auf dem Handy oder Computer" } },

@@ -440,25 +440,46 @@ static void draw_menu(void)
     }
 }
 
+/* The cinemas at the top of the sign-in, side by side: the one at x, or NULL. */
+enum { TAB_W = 300, TAB_Y = 150, TAB_H = 72 };
+static const Cinema *const tabs[] = { &kinopub, &vokino };
+
+static const Cinema *tab_at(int x, int y)
+{
+    if (y < TAB_Y || y >= TAB_Y + TAB_H || x < W / 2 - TAB_W || x >= W / 2 + TAB_W) return NULL;
+    return tabs[x >= W / 2];
+}
+
+static int sign_in_to(const Cinema *c)
+{
+    if (c && c != cinema) to_other_cinema();
+    return 1;
+}
+
 static void draw_login(void)
 {
-    float way = (float)text_w(U.semi, 28, part_name(OTHER_PART)) + 72;
-    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 250, 0, 1, 1);
-    r_shape((W - way) / 2, 900, way, 72, 36, 255, 255, 255, 245, 0, 1, 1);
-    put_grey(U.semi, 28, part_name(OTHER_PART), W / 2.0f, 936, 0, 1, 1, 20);
+    put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105, 0, 1, 0.75f);
+    glass(W / 2.0f - TAB_W, TAB_Y, 2 * TAB_W, TAB_H, TAB_H / 2.0f, 1, 1);
+    for (int i = 0; i < 2; i++) {
+        float x = W / 2.0f - TAB_W * (1 - i);
+        int on = tabs[i] == cinema;
+        if (on) r_shape(x, TAB_Y, TAB_W, TAB_H, TAB_H / 2.0f, 255, 255, 255, 245, 0, 1, 1);
+        put_grey(U.semi, 30, T(tabs[i]->name), x + TAB_W / 2.0f, TAB_Y + TAB_H / 2.0f, 0, 1, on ? 1 : 0.8f, on ? 20 : 255);
+    }
+    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 325, 0, 1, 1);
     if (S.code_failed) {
-        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 520, 0, 1, 0.8f);
+        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 580, 0, 1, 0.8f);
         return;
     }
     if (!S.code_shown) {
-        draw_spinner(W / 2.0f, 540, 30, 1);
+        draw_spinner(W / 2.0f, 600, 30, 1);
         return;
     }
-    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 350, 0, 1, 0.75f);
-    put(U.semi, 40, kp_code.address, W / 2.0f, 410, 1600, 1, 1);
-    glass(W / 2.0f - 420, 490, 840, 230, 60, 0.6f, 1);
-    put(U.bold, 120, kp_code.user_code, W / 2.0f, 605, 780, 1, 1);
-    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 800, 0, 1, 0.75f);
+    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 425, 0, 1, 0.75f);
+    put(U.semi, 40, kp_code.address, W / 2.0f, 485, 1600, 1, 1);
+    glass(W / 2.0f - 420, 565, 840, 230, 60, 0.6f, 1);
+    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680, 780, 1, 1);
+    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 875, 0, 1, 0.75f);
 }
 
 static struct Pace {
@@ -699,7 +720,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (S.screen == LOGIN) {
-        if (k == SDLK_RETURN) to_other_cinema();
+        if (k == SDLK_LEFT || k == SDLK_RIGHT) sign_in_to(tabs[k == SDLK_RIGHT]);
         return !is_back(k);
     }
     if (S.menu) {
@@ -841,7 +862,11 @@ static int finger(const SDL_TouchFingerEvent *f)
         down = 1;
         dragged = S.ok_done = 0;
         x = to_x, y = to_y;
-        on = (S.screen == LOGIN && y >= 900 && y < 972) || (S.screen == LOADING && S.message[0]) || point((int)x, (int)y);
+        if (S.screen == LOGIN) {
+            on = 0;
+            return sign_in_to(tab_at((int)x, (int)y));
+        }
+        on = (S.screen == LOADING && S.message[0]) || point((int)x, (int)y);
         if (on && to_hold()) S.ok_at = SDL_GetTicks() | 1;
         return 1;
     }
@@ -955,7 +980,8 @@ int main(int argc, char *argv[])
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                if ((S.screen == LOGIN && e.button.y >= 900 && e.button.y < 972) || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
+                if (S.screen == LOGIN) sign_in_to(tab_at(e.button.x, e.button.y));
+                else if ((S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
                     if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
