@@ -156,6 +156,10 @@ int kp_same_language(const char *a, const char *b); /* "ger" and "deu" */
 const char *kp_language(const char *code);          /* its name */
 /* What introdb.app knows of an episode. */
 void kp_skips(const char *json, Skip skip[SKIPS]);
+/* A series' IMDb number, for a cinema that doesn't tell it: where Cinemeta, Stremio's open catalogue, is asked for it by name, and
+ * what that answered. A number is taken only with the same year and, unless it's written otherwise there, the same name; "": none. */
+void kp_imdb_address(const Item *it, char *path, size_t cap);
+void kp_imdb(const char *json, const Item *it, char out[16]);
 void kp_find_for(int number);                   /* that search is waited for, any other gives up; 0: none is */
 void kp_finding(char *server, size_t cap);      /* which one is tried; "": still the one it had */
 /* What titles are filtered by. */

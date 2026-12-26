@@ -16,7 +16,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD, TAG_NAMES };
+enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD, TAG_NAMES, TAG_NUMBER };
 enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
@@ -64,6 +64,8 @@ static struct {
     int ahead_asked; /* the title's id; 0: not yet */
     Uint32 ahead_at;
     Skip skip[SKIPS];
+    char imdb[16]; /* the series' number, found by its name for all its episodes; imdb_of: whose it is */
+    int imdb_of;
     int offer; /* the part it's in, or -1 */
     Uint32 offer_at;
     float bar;
@@ -482,6 +484,23 @@ void player_leave(void)
 /* (a search says its number, not the title's) */
 int player_mine(const Result *r) { return r->tag == TAG_PLAY && P.asked && (P.searching ? r->b == P.search : r->a == P.asked && !r->b); }
 
+/* Where the episode's intro and credits are. The series' number first, when the cinema doesn't tell it. */
+static void ask_skips(void)
+{
+    char url[640], path[540];
+    const char *other = getenv("KPUPPY_SKIPS"); /* (a stand-in, on a computer) */
+    P.skips_asked = 1;
+    if (!P.p.imdb[0] && P.imdb_of == P.id) strcpy(P.p.imdb, P.imdb);
+    if (P.p.imdb[0]) {
+        snprintf(url, sizeof url, "%s/segments?imdb_id=%s&season=%d&episode=%d", other ? other : "https://api.introdb.app", P.p.imdb, P.p.season, P.p.video);
+        job_file(url, TAG_SKIPS, P.id, P.p.season * 10000 + P.p.video);
+    } else if (P.imdb_of != P.id) {
+        kp_imdb_address(&P.t.it, path, sizeof path);
+        snprintf(url, sizeof url, "%s%s", other ? other : "https://v3-cinemeta.strem.io", path);
+        job_file(url, TAG_NUMBER, P.id, 0);
+    }
+}
+
 void player_take(Result *r)
 {
     switch (r->tag) {
@@ -516,13 +535,14 @@ void player_take(Result *r)
         drop_ahead();
         kp_title(r->body, &P.t);
         start();
-        if (settings.skips && P.p.season && P.p.imdb[0] && !P.skips_asked) {
-            P.skips_asked = 1;
-            char url[160];
-            const char *other = getenv("KPUPPY_SKIPS"); /* (a stand-in, on a computer) */
-            snprintf(url, sizeof url, "%s/segments?imdb_id=%s&season=%d&episode=%d", other ? other : "https://api.introdb.app", P.p.imdb, P.p.season, P.p.video);
-            job_file(url, TAG_SKIPS, P.id, P.p.season * 10000 + P.p.video);
-        }
+        if (settings.skips && P.p.season && !P.skips_asked) ask_skips();
+        break;
+    case TAG_NUMBER:
+        if (!P.on || r->a != P.id) return;
+        kp_imdb(r->status == 200 ? r->body : NULL, &P.t.it, P.imdb);
+        say("skips: Cinemeta, status %d: %s", r->status, *P.imdb ? P.imdb : "not known");
+        if (r->status == 200) P.imdb_of = P.id;
+        if (*P.imdb) ask_skips();
         break;
     case TAG_SKIPS:
         if (!P.on || r->a != P.id || r->b != P.p.season * 10000 + P.p.video) return;

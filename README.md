@@ -38,7 +38,7 @@
 | Cinema | What's there | Since |
 |---|---|---|
 | KinoPub | Everything above | 1.0.0 |
-| [VoKino](https://vokino.pro) | Films and series from several sources, history and bookmarks; no live TV, no likes | the next version |
+| [VoKino](https://vokino.pro) | Films and series from several sources, history and bookmarks; no live TV, no likes | 1.3.0 |
 
 You need your own account with a subscription at one of them. KPuppy has no videos of its own. To add another cinema, see
 [Development](docs/development.md#cinemas).

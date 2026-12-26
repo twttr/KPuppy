@@ -135,6 +135,18 @@ int main(void)
     assert(skip[INTRO].from == 6000 && skip[INTRO].to == 105000 && !skip[RECAP].to && !skip[CREDITS].to);
     kp_skips("<html>", skip);
     assert(!skip[INTRO].to);
+    char number[16], where[540];
+    Item show = { .year = 2008, .original = "Breaking Bad", .title = "Во все тяжкие" }, ours = { .year = 2023, .title = "Слово пацана" };
+    const char *found = "{\"metas\":[{\"id\":\"tt2387761\",\"name\":\"Breaking Bad: Minisodes\",\"releaseInfo\":\"2008\"},{\"id\":\"tt1\",\"name\":\"Breaking Bad\",\"releaseInfo\":\"2009\"},"
+        "{\"id\":\"kitsu:5\",\"name\":\"Breaking Bad\",\"releaseInfo\":\"2008\"},{\"id\":\"tt0903747\",\"name\":\"Breaking bad\",\"releaseInfo\":\"2008-2013\"}]}";
+    kp_imdb(found, &show, number);
+    assert(!strcmp(number, "tt0903747"));
+    kp_imdb("{\"metas\":[{\"id\":\"tt28429213\",\"name\":\"The Boy's Word\",\"releaseInfo\":\"2023-\"}]}", &ours, number);
+    assert(!strcmp(number, "tt28429213"));
+    kp_imdb(found, &ours, number);
+    assert(!*number);
+    kp_imdb_address(&show, where, sizeof where);
+    assert(!strcmp(where, "/catalog/series/top/search=Breaking%20Bad.json"));
     assert(kp_same_language("ger", "deu") && !kp_same_language("rus", "ukr") && !kp_same_language("", ""));
 
     char dir[] = "/tmp/kpuppy-test-XXXXXX", file[100];
