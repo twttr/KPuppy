@@ -46,12 +46,18 @@ jobs:
           }
           EOF
 
+      - name: Take the version's part of the changelog
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "CHANGELOG.md says nothing about ${GITHUB_REF_NAME#v}"; exit 1; }
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             *.ipk
             com.kpuppy.app.manifest.json
+          body_path: notes.md
           generate_release_notes: true
 
       - name: Checkout homebrew repo

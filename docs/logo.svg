@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>KPuppy</title>
+<rect width="512" height="512" rx="112" fill="#16131F"/>
+<g transform="translate(256 256) scale(1.12) translate(-256 -262)">
+<path d="M190 150 C74 116 38 214 60 316 C70 362 118 372 138 330 C152 298 150 250 172 206 Z" fill="#C4703A"/>
+<path d="M322 150 C438 116 474 214 452 316 C442 362 394 372 374 330 C360 298 362 250 340 206 Z" fill="#C4703A"/>
+<path d="M256 112 C356 112 392 178 392 262 C392 356 336 412 256 412 C176 412 120 356 120 262 C120 178 156 112 256 112 Z" fill="#FFF4E4"/>
+<path d="M256 112 C356 112 392 178 392 262 C392 280 390 296 386 311 C340 312 296 280 288 220 C284 180 286 140 300 117 C286 113 272 112 256 112 Z" fill="#F0A860"/>
+<circle cx="192" cy="242" r="21" fill="#1B1420"/><circle cx="320" cy="242" r="21" fill="#1B1420"/>
+<circle cx="199" cy="235" r="7" fill="#fff"/><circle cx="327" cy="235" r="7" fill="#fff"/>
+<path d="M232 284 L232 340 L282 312 Z" fill="#FF4B3E" stroke="#FF4B3E" stroke-width="18" stroke-linejoin="round"/>
+</g>
+</svg>

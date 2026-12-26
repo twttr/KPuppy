@@ -25,6 +25,10 @@ CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1220 Down;1250 Right;1300 R
 2950 Right;3000 Return;3050 Down;3100 Return;3500 Down;3550 Down;3600 Down;3650 Down;3700 Down;3750 Down;3800 Down;3850 Down;3900 Down;3950 Down;4000 Down;4050 Down;4100 Down;4150 Down;4200 Down;4250 Down;
 4300 Down;4350 Down;4400 Down;4450 Down;4500 Return;5200 Escape;5300 Escape;5500 Escape;5600 Up;5700 Left;5800 Return;6000 Return;6050 Down;6100 Return;7300 shot /dev/null;
 7400 Down;7450 Down;7500 Down;7550 Down;7600 Return;8200 Escape;8300 Escape;8400 Up;8450 Right;8500 Right;8550 Right;8600 Right;8630 Right;8650 Return;9500 Return;10500 Up;11000 quit"""
+# the series' filters: a rating, 4K, finished ones; films have no such last one, so Right goes from 4K to the order
+FILTERS = """200 Up;250 Right;300 Right;350 Return;1000 Down;1050 Down;1100 Return;1900 Up;2000 Right;2050 Right;2100 Right;2150 Return;2200 Down;2250 Down;2300 Return;
+2500 Right;2550 Return;2600 Down;2650 Return;2800 Right;2850 Return;2900 Down;3300 shot /dev/null;3400 Return;3500 Right;3550 Return;3600 Down;3650 Return;3900 Escape;
+4000 Up;4050 Up;4080 Up;4100 Left;4150 Return;4800 Down;4850 Down;4900 Return;5500 Up;5550 Right;5600 Right;5650 Right;5700 Right;5750 Right;5800 Return;5850 Down;5900 Return;6500 shot /dev/null;6600 quit"""
 # the TV's keyboard: its key is the last of the digits' row
 TV_KEYS = """200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Ой;950 Clear;1000 type Тьма;1200 Backspace;1250 y;1300 Return;2700 shot /dev/null;2800 Return;3800 quit"""
 # TV channels, the history, a folder, a collection
@@ -85,7 +89,8 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (TV_KEYS, ["the TV's keyboard: asked for", "the TV's keyboard: 8 bytes", "backspace", "the TV's keyboard: let go", "the TV's keyboard: cleared", "/v1/items/search: 200", "page of title", "the end;"], {}),
         (CHANGES, ["/v1/history/clear-for-item: 200", "/v1/bookmarks/create: 200", "/v1/bookmarks/remove-folder: 200", "/v1/bookmarks/remove-item: 200", "row 0: anew, 9", "row 2: anew, 5", "row 2: anew, 4", "the end;"], {}),
         (PEOPLE, ["/v1/items: 200", "/v1/watching/toggle: 200", "row 1: anew, ", "the end;"], {}),
-        (VOTES, ["vote -1: {\"voted\": true", "vote 1: {\"voted\": false", "/v1/items/vote: 200", "the end;"], {}))
+        (VOTES, ["vote -1: {\"voted\": true", "vote 1: {\"voted\": false", "/v1/items/vote: 200", "the end;"], {}),
+        (FILTERS, ["type=serial&sort=views-&perpage=48&page=1&conditions%5B0%5D=kinopoisk_rating%3E%3D7&quality=4&finished=1", "asked: /v1/items?type=movie&sort=views-&perpage=48&page=1\n", "the end;"], {}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

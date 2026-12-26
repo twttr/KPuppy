@@ -1,0 +1,59 @@
+# Development
+
+KPuppy is a native app in C (`native/`), drawn by the TV's GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
+history up to the tag `v0.0.9`.
+
+| Folder | What's there |
+|---|---|
+| `native/src` | the app: `main.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `kinopub.c` KinoPub's API, `words.c` the translations |
+| `native/homeplus` | the renderer |
+| `native/test` | the tests, and `fake_kinopub.py`, a stand-in for KinoPub |
+| `native/webos` | the package's manifest and icons |
+
+## Building
+
+    cd native
+    make test                                                     # reading KinoPub's answers
+    make walk                                                     # the whole app under ASan and UBSan, through its screens
+    make preview && python3 test/fake_kinopub.py <folder> &       # the screen on a computer (Linux)
+    KPUPPY_API=http://127.0.0.1:8099 KPUPPY_DATA=/tmp/kp build/host/kpuppy
+    KPUPPY_CLIENT_SECRET=... make ipk WEBOS_SDK=...               # the package for the TV
+
+`WEBOS_SDK` is the [openlgtv/buildroot-nc4](https://github.com/openlgtv/buildroot-nc4/releases) toolchain; run its
+`relocate-sdk.sh` once after unpacking. CI builds the package too: it's in the run's artifacts (`.github/workflows/ci.yml`).
+
+## Video
+
+Before webOS 5 the picture is on a single video plane under the app's window, so the window over a film is transparent.
+The TV's media server (`luna://com.webos.media`) runs the stream, and `libAcbAPI.so.1` turns the plane on. The order
+matters: stream, load, connect, describe the picture, window. There are pauses of 200 to 300 ms in between: a step that
+comes too early is lost, and the film has sound but no picture. The plane has to be given back on exit and after a crash,
+or the next run doesn't get it.
+
+From webOS 5 on there's no such plane. The TV makes a window for the film (`SDL_webOSCreateExportedWindow`), its name goes to
+the media server with the address, and the server shows the picture there by itself. `make test` runs this on a made-up server.
+No such TV has run this app yet. The same way of loading has shown HLS on webOS 5.4 and other films on 5.6, 10 and 11, as testers of [Plyn](https://github.com/plyn-tv/plyn/blob/main/docs/uri-mode.md) report.
+
+Tried on a 2019 TV with webOS 4.5 (firmware 05.30.25, SDL 2.0.5): picture, sound, seeking, pause and resume work. The app asks for a
+film's `hls` address first, which is of one quality: the TV begins the adaptive ones (`hls2`, `hls4`) at their worst, and
+gives up on all of `hls4` when a single voice's or subtitle's playlist is missing on KinoPub's side (404). When an address
+fails, the next one is tried.
+
+KinoPub's `hls` address has the voice in its name (`master-v1aN.m3u8`), so another voice is the same film asked for again at the
+same place. In the other kinds of address the voice is picked by the media server's `selectTrack`, which hasn't been tried on a TV.
+Subtitles are KinoPub's SRT files, drawn by the app.
+
+## Log and scripts on the TV
+
+The log of the yellow button is in `/tmp/com.kpuppy.app.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.app/`). The app also
+takes key presses and pictures of its screen from a file there, `/tmp/com.kpuppy.app.do` (`src/script.h`):
+
+    0 Right;500 Return;5000 measure;20000 shot /tmp/screen.ppm
+
+`measure` logs what each part of the screen's frame costs.
+
+## Releasing
+
+1. Set the version in `native/webos/appinfo.json` and write it up in `CHANGELOG.md`.
+2. Push the tag `v<version>`. The workflow builds the package, makes the release with the text from the changelog, and updates
+   [webos-apps](https://github.com/twttr/webos-apps), where Homebrew Channel finds it.

@@ -1,33 +1,62 @@
-# KPuppy
+<p align="center">
+  <img src="docs/logo.svg" width="120" alt="KPuppy">
+</p>
 
-![CI](https://github.com/twttr/KPuppy/actions/workflows/ci.yml/badge.svg?branch=develop)
-![License](https://img.shields.io/github/license/twttr/KPuppy)
+<h1 align="center">KPuppy</h1>
 
-A KinoPub client for LG TVs with webOS, native and drawn by the TV's GPU.
+<p align="center">
+  A fast, native KinoPub client for LG TVs.<br><br>
+  <a href="https://github.com/twttr/KPuppy/releases/latest"><img src="https://img.shields.io/github/v/release/twttr/KPuppy?color=ff4b3e" alt="Latest release"></a>
+  <img src="https://github.com/twttr/KPuppy/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI">
+  <img src="https://img.shields.io/github/license/twttr/KPuppy" alt="MIT license">
+</p>
 
-## Features
+![Home](docs/screenshots/home.jpg)
 
-- Sign-in by a code on KinoPub's site
-- Films, series, documentaries, concerts, TV shows, collections and TV channels
-- A catalogue with filters, and a search with an on-screen keyboard
-- Continue watching, new episodes, the history, folders of bookmarks
-- Voices, subtitles, quality up to 4K HDR, the next episode by itself
-- Russian, English and German
+| | |
+|---|---|
+| ![A film's page](docs/screenshots/title.jpg) | ![A series' episodes](docs/screenshots/series.jpg) |
 
-Tried on webOS 4.5. It's written for webOS 3 and later; how video works on each is in [native/README.md](native/README.md).
+![The catalogue with its filters](docs/screenshots/catalogue.jpg)
+
+<sub>The screenshots show a test catalogue of old films. Real titles and plots come from KinoPub, mostly in Russian.</sub>
+
+## What it does
+
+- Films, series, documentaries, concerts, TV shows, collections and live TV
+- 4K, HDR and HEVC, a choice of voices, subtitles and quality, and the next episode by itself
+- Continue watching, new episodes, history and bookmark folders, shared with your KinoPub account
+- Ratings from KinoPub, Kinopoisk and IMDb, likes and dislikes
+- Search, and a catalogue filtered by genre, country, year, rating, 4K and finished series
+- In English, Russian and German
+
+You need a KinoPub account with a subscription.
+
+## What it runs on
+
+| webOS | TVs from | State |
+|---|---|---|
+| 4.5 | 2019 | Tested: films, series, live TV, 4K HDR |
+| 3.x, 4.0 | 2016–2018 | Should work the same way, not tested |
+| 5 and later | 2020 | The app is ready for it, but nobody has tested video there yet |
+
+If you have one of the untested TVs, please [tell us how it went](https://github.com/twttr/KPuppy/issues).
 
 ## Installing
 
-Add `https://twttr.github.io/webos-apps` to the repositories of [Homebrew Channel](https://www.webosbrew.org/) and choose
-KPuppy there, or install the `.ipk` of a [release](https://github.com/twttr/KPuppy/releases).
+1. Install [Homebrew Channel](https://www.webosbrew.org/) on the TV.
+2. In its settings, add the repository `https://twttr.github.io/webos-apps`.
+3. Choose KPuppy in the list and install it.
+4. Open it and enter the code from the screen on KinoPub's site.
 
-After an update from the web app (0.0.9 and earlier) you sign in once more.
+Or install the `.ipk` from the [latest release](https://github.com/twttr/KPuppy/releases/latest) yourself. Coming from version 0.x,
+you sign in once more. 4K, HDR and HEVC are switched on in the settings.
 
-## Building
+## More
 
-[native/README.md](native/README.md) has the commands, the remote's keys and how the app is made. To release a version, set it in
-`native/webos/appinfo.json` and push the tag `v<version>`.
+- [Guide](docs/guide.md): the remote's buttons and the settings
+- [Development](docs/development.md): building, testing and how video works
+- [Changelog](CHANGELOG.md)
+- [Credits and licences](docs/credits.md)
 
-## License
-
-MIT
+KPuppy is an unofficial app and isn't connected with KinoPub. [MIT](LICENSE) licensed.

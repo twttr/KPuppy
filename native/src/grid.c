@@ -14,7 +14,7 @@
 
 enum { TAG_PAGE = TAG_GRID, TAG_GRID_POSTER, TAG_GENRES, TAG_COUNTRIES, TAG_CHANGE };
 enum { ACROSS = 7, PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 146 };
-enum { GENRE, COUNTRY, YEAR, SORT, FILTERS };
+enum { GENRE, COUNTRY, YEAR, RATING, QUALITY, STATUS, SORT, FILTERS };
 enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS, NAMING }; /* open */
 enum { BAR, KEYS, CARDS }; /* where the focus is */
 enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
@@ -24,6 +24,11 @@ static const struct { const char *name, *id; } sorts[] = {
     { "Сначала новые", "created-" }, { "Популярные", "views-" }, { "Любимое у зрителей", "rating-" }, { "По оценке Кинопоиска", "kinopoisk_rating-" },
     { "По оценке IMDb", "imdb_rating-" }, { "По году", "year-" },
 };
+static const struct { const char *name, *condition; } ratings[] = {
+    { "Любая", NULL }, { "Кинопоиск от 6", "kinopoisk_rating%3E%3D6" }, { "Кинопоиск от 7", "kinopoisk_rating%3E%3D7" }, { "Кинопоиск от 8", "kinopoisk_rating%3E%3D8" },
+    { "IMDb от 6", "imdb_rating%3E%3D6" }, { "IMDb от 7", "imdb_rating%3E%3D7" }, { "IMDb от 8", "imdb_rating%3E%3D8" },
+};
+enum { RATINGS = sizeof ratings / sizeof *ratings };
 enum { SORTS = sizeof sorts / sizeof *sorts, SINGLE_YEARS = 10, YEARS = 1 + SINGLE_YEARS + 6 };
 
 static struct {
@@ -106,7 +111,11 @@ static void ask(void)
         if (P.pick[GENRE]) n += snprintf(path + n, sizeof path - (size_t)n, "&genre=%d", P.pick[GENRE]);
         if (P.pick[COUNTRY]) n += snprintf(path + n, sizeof path - (size_t)n, "&country=%d", P.pick[COUNTRY]);
         years(P.pick[YEAR], shown, year, sizeof year);
-        if (*year) snprintf(path + n, sizeof path - (size_t)n, "&year=%s", year);
+        if (*year) n += snprintf(path + n, sizeof path - (size_t)n, "&year=%s", year);
+        if (P.pick[RATING]) n += snprintf(path + n, sizeof path - (size_t)n, "&conditions%%5B0%%5D=%s", ratings[P.pick[RATING]].condition);
+        if (P.pick[QUALITY]) n += snprintf(path + n, sizeof path - (size_t)n, "&quality=4");
+        if (P.pick[STATUS]) snprintf(path + n, sizeof path - (size_t)n, "&finished=1"); /* (KinoPub ignores 0) */
+        say("asked: %s", path);
     }
     P.asked = 1;
     P.failed = 0;
@@ -315,18 +324,32 @@ int grid_tick(Uint32 now)
 
 /* ---- filters ---- */
 
-static int options(int f) { return f == SORT ? SORTS : f == YEAR ? YEARS : 1 + P.opts[f]; }
+/* Only what has episodes can be finished. */
+static int has_filter(int f) { return f != STATUS || !strcmp(P.type, "serial") || !strcmp(P.type, "docuserial") || !strcmp(P.type, "tvshow"); }
+static int options(int f) { return f == SORT ? SORTS : f == YEAR ? YEARS : f == RATING ? RATINGS : f == QUALITY || f == STATUS ? 2 : 1 + P.opts[f]; }
 
 static const char *option_name(int f, int k)
 {
     static char shown[40], sent[40];
     if (f == SORT) return T(sorts[k].name);
+    if (f == RATING) return T(ratings[k].name);
+    if (f == QUALITY) return k ? "4K" : T("Любое");
+    if (f == STATUS) return k ? T("Завершённые") : T("Любой");
     if (f == YEAR) {
         years(k, shown, sent, sizeof shown);
         return shown;
     }
     return k ? P.opt[f][k - 1].title : f == GENRE ? T("Все жанры") : T("Все страны");
 }
+
+/* On the bar: what's chosen, or what the filter is of. */
+static const char *pill_name(int f, int k)
+{
+    return k || f < RATING || f == SORT ? option_name(f, k) : f == RATING ? T("Оценка") : f == QUALITY ? T("Качество") : T("Статус");
+}
+
+/* Where the open list begins: under its filter, within the screen. */
+static float list_x(void) { return fminf(P.pill_x[P.pill], W - 48 - LIST_W); }
 
 static int option_now(int f)
 {
@@ -490,8 +513,8 @@ int grid_key(SDL_Keycode k)
     if (P.area == CARDS) {
         return card_key(k);
     } else if (P.area == BAR) {
-        if (k == SDLK_LEFT && P.pill) P.pill--;
-        if (k == SDLK_RIGHT && P.pill < FILTERS - 1) P.pill++;
+        if (k == SDLK_LEFT && P.pill) P.pill -= has_filter(P.pill - 1) ? 1 : 2;
+        if (k == SDLK_RIGHT && P.pill < FILTERS - 1) P.pill += has_filter(P.pill + 1) ? 1 : 2;
         if (k == SDLK_DOWN) P.area = CARDS;
         if (k == SDLK_RETURN) {
             P.list = 1;
@@ -516,7 +539,7 @@ int grid_point(int x, int y)
 {
     if (P.list) {
         int k = P.first + (y - LIST_Y - 14) / LIST_ROW;
-        if (x < P.pill_x[P.pill] || x > P.pill_x[P.pill] + LIST_W || y < LIST_Y + 14 || k >= options(P.pill) || k >= P.first + LIST_SEEN) return 0;
+        if (x < list_x() || x > list_x() + LIST_W || y < LIST_Y + 14 || k >= options(P.pill) || k >= P.first + LIST_SEEN) return 0;
         P.option = k;
         return 1;
     }
@@ -570,29 +593,38 @@ void grid_update(float dt)
 
 static void draw_bar(int focused)
 {
-    float x = LEFT;
+    float x = LEFT, all = 0;
     const int px = 28;
     char s[FILTERS][120];
+    int n = 0;
     for (int i = 0; i < FILTERS; i++) {
-        snprintf(s[i], sizeof s[i], "%s", option_name(i, option_now(i)));
+        if (!has_filter(i)) continue;
+        snprintf(s[i], sizeof s[i], "%s", pill_name(i, option_now(i)));
+        all += (float)text_w(U.semi, px, s[i]);
+        n++;
+    }
+    /* up to the clock at most: what's around the words gives way */
+    float pad = fminf(56, (W - 240 - LEFT - all) / (float)n);
+    for (int i = 0; i < FILTERS; i++) {
         P.pill_x[i] = x;
-        x += (float)text_w(U.semi, px, s[i]) + 56;
+        if (has_filter(i)) x += (float)text_w(U.semi, px, s[i]) + pad;
     }
     P.pill_x[FILTERS] = x;
     glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
     for (int i = 0; i < FILTERS; i++) {
+        if (!has_filter(i)) continue;
         float w = P.pill_x[i + 1] - P.pill_x[i];
         int on = focused && P.area == BAR && i == P.pill, set = option_now(i) != 0;
         if (on) r_shape(P.pill_x[i], 52, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
         else if (set) r_shape(P.pill_x[i] + 4, 56, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
         put_grey(U.semi, px, s[i], P.pill_x[i] + w / 2, 80, 0, 1, on || set ? 1 : 0.7f, on ? 20 : 255);
     }
-    put(U.bold, 32, P.name, W - 48 - 130 - 32, 80, (int)(W - 240 - x), 2, 0.9f);
+    if (text_w(U.bold, 32, P.name) < W - 240 - x) put(U.bold, 32, P.name, W - 48 - 130 - 32, 80, 0, 2, 0.9f);
 }
 
 static void draw_list(void)
 {
-    float a = P.list_in, x = P.pill_x[P.pill];
+    float a = P.list_in, x = list_x();
     int n = options(P.pill), shown = n < LIST_SEEN ? n : LIST_SEEN;
     if (a <= 0) return;
     r_shape(x, LIST_Y, LIST_W, (float)shown * LIST_ROW + 28, 30, 30, 30, 36, (Uint8)(250 * a), 0, 1, 1);
