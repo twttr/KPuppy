@@ -28,7 +28,7 @@ CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1220 Down;1250 Right;1300 R
 # the series' filters: a rating, 4K, finished ones; films have no such last one, so Right goes from 4K to the order
 FILTERS = """200 Up;250 Right;300 Right;350 Return;1000 Down;1050 Down;1100 Return;1900 Up;2000 Right;2050 Right;2100 Right;2150 Return;2200 Down;2250 Down;2300 Return;
 2500 Right;2550 Return;2600 Down;2650 Return;2800 Right;2850 Return;2900 Down;3300 shot /dev/null;3400 Return;3500 Right;3550 Return;3600 Down;3650 Return;3900 Escape;
-4000 Up;4050 Up;4080 Up;4100 Left;4150 Return;4800 Down;4850 Down;4900 Return;5500 Up;5550 Right;5600 Right;5650 Right;5700 Right;5750 Right;5800 Return;5850 Down;5900 Return;6500 shot /dev/null;6600 quit"""
+4000 Up;4050 Up;4080 Up;4100 Left;4150 Return;4800 Down;4850 Down;4900 Return;5500 Up;5550 Right;5600 Right;5650 Right;5700 Right;5750 Right;5800 Return;5850 Down;5900 Return;7200 shot /dev/null;7300 quit"""
 # the TV's keyboard: its key is the last of the digits' row
 TV_KEYS = """200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Ой;950 Clear;1000 type Тьма;1200 Backspace;1250 y;1300 Return;2700 shot /dev/null;2800 Return;3800 quit"""
 # TV channels, the history, a folder, a collection

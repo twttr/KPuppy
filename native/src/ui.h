@@ -13,6 +13,7 @@ extern struct Ui {
     float blurred; /* how blurred the picture under the glass is shown */
     int measure; /* part() counts */
 } U;
+extern Uint32 focus_moved; /* its last move, for what waits till it rests */
 extern int moving; /* set by whatever isn't at rest yet: there will be another frame */
 
 /* Draws a line from x (align 0), about x (1) or up to x (2), its middle at y; max > 0 cuts it. Returns its width. */
@@ -37,6 +38,9 @@ typedef struct {
     float s, sv, in; /* grown when focused; faded in */
 } Card;
 
+/* A card's picture is asked for when it's near the focus, and let go when it isn't; rank: the lowest goes first. What still waits is asked for anew
+ * each time, as the ranks have changed. w, h: what it's to cover. */
+void keep_picture(Card *c, const char *url, int near, int tag, int a, int b, int w, int h, int rank);
 /* Moves the focus along a row of n of which `seen` fit, and which is its first in sight. 0: it can't. */
 int strip_move(int n, int *focus, int *first, int seen, int dx);
 void glass(float x, float y, float w, float h, float radius, float legible, float alpha);

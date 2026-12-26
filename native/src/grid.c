@@ -106,22 +106,12 @@ static void ask(void)
     P.failed = 0;
 }
 
-/* Posters of the rows near the focus are kept, the others let go. What still waits is asked for anew, the nearest first. */
 static void keep_posters(void)
 {
-    int here = P.focus / ACROSS;
+    int logo = P.open == CHANNELS;
     for (int i = 0; i < P.n; i++) {
-        Card *c = &P.cards[i];
-        int off = i / ACROSS - here, near = off >= -2 && off <= 4;
-        if (c->asked && !c->poster && job_drop(TAG_GRID_POSTER, i, P.gen)) c->asked = 0;
-        if (near && !c->asked && !c->failed && P.items[i].poster[0]) {
-            c->asked = 1;
-            job_image(P.items[i].poster, TAG_GRID_POSTER, i, P.gen, P.open == CHANNELS ? LOGO : CARD_W * 11 / 10, P.open == CHANNELS ? LOGO : CARD_H * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
-        } else if (!near && c->poster) {
-            r_tex_free(&c->poster);
-            c->asked = 0;
-            c->in = 0;
-        }
+        int off = i / ACROSS - P.focus / ACROSS;
+        keep_picture(&P.cards[i], P.items[i].poster, off >= -2 && off <= 4, TAG_GRID_POSTER, i, P.gen, logo ? LOGO : CARD_W * 11 / 10, logo ? LOGO : CARD_H * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
     }
 }
 

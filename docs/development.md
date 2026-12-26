@@ -5,7 +5,7 @@ history up to the tag `v0.0.9`.
 
 | Folder | What's there |
 |---|---|
-| `native/src` | the app: `main.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `kinopub.c` KinoPub's API, `disk.c` what's kept for the next run, `words.c` the translations |
+| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `kinopub.c` KinoPub's API, `disk.c` what's kept for the next run, `words.c` the translations |
 | `native/homeplus` | the renderer |
 | `native/test` | the tests, and `fake_kinopub.py`, a stand-in for KinoPub |
 | `native/webos` | the package's manifest and icons |

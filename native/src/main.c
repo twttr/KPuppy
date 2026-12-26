@@ -1,4 +1,4 @@
-/* KPuppy: the home screen in the spirit of Home+, signing in, and one film playing.
+/* KPuppy: the window, the keys, the menu, signing in, and the picture behind it all.
  * Drawn by Home+'s renderer (homeplus/), in a space of 1920 x 1080. */
 #include <SDL.h>
 #include <math.h>
@@ -13,6 +13,7 @@
 #include "disk.h"
 #include "gfx.h"
 #include "grid.h"
+#include "home.h"
 #include "kinopub.h"
 #include "log.h"
 #include "net.h"
@@ -23,100 +24,31 @@
 #include "video.h"
 #include "words.h"
 
-enum { SEEN = 7 };
-enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44, CARD_Y = PANEL_Y + 36 };
-enum { ROW_PITCH = PANEL_H + 68 };
-enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TAG_NOTIFY, TAG_CHANGED }; /* (player.h and title.h have their own) */
+enum { TAG_PICTURE = 1, TAG_CODE, TAG_POLL, TAG_NOTIFY }; /* (home.h, player.h and title.h have their own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
 enum { KEY_PLAY = 450, KEY_CHANNEL_UP = 480, KEY_CHANNEL_DOWN = 481, KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
-typedef struct {
-    const char *title;
-    List list;               /* what: 0: types[]. Of genres, collections, folders and types it's tiles, their ids below 0 */
-    Item *items;
-    Card *cards;
-    int n, state, focus, first; /* state: 0 asked, 1 there, 2 empty or failed */
-    int times;               /* how often its titles were changed under it */
-    int old;                 /* what it had the last time, till KinoPub answers */
-    float x, xv;
-} Row;
-
-static Row home_rows[] = {
-    { "Продолжить просмотр", { KP_BEGUN } },
-    { "Мои сериалы", { KP_FOLLOWED } },
-    { "Популярные фильмы", { KP_LATELY, "movie", 20 } },
-    { "Новые фильмы", { KP_NEW, "movie", 20 } },
-    { "Популярные сериалы", { KP_LATELY, "serial", 20 } },
-    { "Новые сериалы", { KP_NEW, "serial", 20 } },
-};
-static Row movie_rows[] = {
-    { "Новые", { KP_NEW, "movie", 40 } },
-    { "Сейчас смотрят", { KP_HOT, "movie", 40 } },
-    { "Каталог по жанрам", { KP_GENRES, "movie" } },
-    { "Популярные", { KP_POPULAR, "movie", 40 } },
-    { "Любимое у зрителей", { KP_LIKED, "movie", 40 } },
-    { "С высокой оценкой", { KP_BY_KINOPOISK, "movie", 40 } },
-};
-static Row serial_rows[] = {
-    { "Новые", { KP_NEW, "serial", 40 } },
-    { "Сейчас смотрят", { KP_HOT, "serial", 40 } },
-    { "Каталог по жанрам", { KP_GENRES, "serial" } },
-    { "Популярные", { KP_POPULAR, "serial", 40 } },
-    { "Любимое у зрителей", { KP_LIKED, "serial", 40 } },
-    { "С высокой оценкой", { KP_BY_KINOPOISK, "serial", 40 } },
-};
-static const struct { const char *type, *name; } types[] = {
-    { "documovie", "Документальные фильмы" }, { "docuserial", "Документальные сериалы" }, { "concert", "Концерты" }, { "tvshow", "ТВ-шоу" }, { "3D", "3D" },
-};
-static Row more_rows[] = {
-    { "Документальные фильмы", { KP_NEW, "documovie", 40 } },
-    { "Подборки", { KP_COLLECTIONS } },
-    { "Каталоги", { 0 } },
-    { "Документальные сериалы", { KP_NEW, "docuserial", 40 } },
-    { "Концерты", { KP_NEW, "concert", 40 } },
-    { "ТВ-шоу", { KP_NEW, "tvshow", 40 } },
-    { "3D", { KP_NEW, "3D", 40 } },
-};
-static Row my_rows[] = {
-    { "История", { KP_HISTORY, .many = 40 } },
-    { "Мои сериалы", { KP_FOLLOWED } },
-    { "Закладки", { KP_FOLDERS } },
-};
 /* The menu. */
-#define PART(name, rows) { name, rows, sizeof rows / sizeof *rows }
-static const struct { const char *name; Row *rows; int n; } parts[] = {
-    { "Поиск", NULL, 0 }, PART("Главная", home_rows), PART("Фильмы", movie_rows), PART("Сериалы", serial_rows), PART("Ещё", more_rows),
-    { "Эфир", NULL, 0 }, PART("Моё", my_rows), { "Настройки", NULL, 0 },
+static const struct { const char *name; int rows; } parts[] = {
+    { "Поиск", NO_ROWS }, { "Главная", HOME_ROWS }, { "Фильмы", MOVIE_ROWS }, { "Сериалы", SERIAL_ROWS }, { "Ещё", MORE_ROWS },
+    { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Настройки", NO_ROWS },
 };
 enum { PARTS = sizeof parts / sizeof *parts, SEARCH_PART = 0, HOME_PART = 1, LIVE_PART = 5 };
-static Row *rows = home_rows; /* the part's that's open */
-static int rows_n;
-
 typedef enum { LOGIN, LOADING, HOME, GRID, SETTINGS, TITLE, PLAYER } Screen;
 
 static struct {
     SDL_Window *win;
     Tex *glow;
     Screen screen;
-    int gen;                  /* of the rows: an answer to an earlier sign-in's is dropped */
-    int row;
     int part, menu, pill;     /* the part that's open; whether the menu has the focus, and on which of the parts */
     float pill_x[PARTS + 1];  /* where the menu's words lie */
-    float y, yv;              /* the rows' scroll, in rows */
-    Uint32 moved;             /* the focus's last move */
     int touched;              /* a key or the pointer has been there since the part was opened */
     Uint32 ok_at;             /* OK went down on a card, and hasn't come up; 0: it isn't down */
     Uint32 ok_seen;           /* the last sign of it from the remote, the first or a repeat */
     int ok_done;              /* it was held long enough, and what follows of it means nothing */
-    int stale;                /* what the account has watched or keeps has changed: its rows are to be asked for anew */
-    const Item *sure;         /* what the red key is to be pressed for once more */
-    Uint32 sure_at;
-    Uint32 row_at;            /* the move to a row whose posters aren't all there yet */
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
     int pic_soft, pic_old_soft, pic_id, pic_asked, pic_stood_in;
     float pic_in;
-    int hero_id;              /* the title whose words are shown */
-    float hero_in;
     int hidden, dirty, diagnostics;
     /* signing in */
     int code_shown, code_failed;
@@ -125,28 +57,11 @@ static struct {
     Uint32 message_until;
 } S;
 
-/* ---- the rows ---- */
-
-static Item *focused(void)
-{
-    if (!rows_n) return NULL;
-    Row *r = &rows[S.row];
-    return r->state == 1 ? &r->items[r->focus] : NULL;
-}
-
 /* What the screen is about. */
 static const Item *about(void)
 {
     const Item *it = title_item();
-    return it ? it : focused();
-}
-
-/* Where a row is among those shown. */
-static int place(int row)
-{
-    int n = 0;
-    for (int i = 0; i < row; i++) n += rows[i].state != 2;
-    return n;
+    return it ? it : home_item();
 }
 
 void message(const char *s, Uint32 ms)
@@ -157,179 +72,37 @@ void message(const char *s, Uint32 ms)
 }
 
 /* A tile in place of a title: a genre, or a whole catalogue. */
-static void add_tile(Row *r, int id, const char *name)
-{
-    r->items[r->n].id = -1 - id;
-    snprintf(r->items[r->n++].title, sizeof r->items->title, "%s", name);
-}
 
-static void catalogues(Row *r)
+/* The rows' screen opens once those it starts with are known. */
+static void first_screen(void)
 {
-    int n = sizeof types / sizeof *types;
-    r->items = calloc((size_t)n, sizeof *r->items);
-    r->cards = calloc((size_t)n, sizeof *r->cards);
-    for (int i = 0; i < n; i++) add_tile(r, i, T(types[i].name));
-    r->state = 1;
+    if (S.screen != LOADING) return;
+    int known = home_known();
+    if (known > 0) S.screen = HOME;
+    else if (known) message(T("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
 }
-
-static void genres(Row *r, const char *json)
-{
-    int n;
-    Option *all = kp_options(json, r->list.type, &n);
-    r->items = calloc((size_t)n + 1, sizeof *r->items);
-    add_tile(r, 0, T("Все жанры"));
-    for (int i = 0; i < n; i++) add_tile(r, all[i].id, all[i].title);
-    free(all);
-}
-
-static void folders(Row *r, const char *json)
-{
-    int n;
-    Folder *all = kp_folders(json, "items", &n);
-    r->items = calloc((size_t)n + 1, sizeof *r->items);
-    for (int i = 0; i < n; i++) {
-        add_tile(r, all[i].id, all[i].title);
-        snprintf(r->items[i].original, sizeof r->items->original, T("Названий: %d"), all[i].count);
-    }
-    add_tile(r, 0, T("+ Новая папка"));
-    free(all);
-}
-
-/* What a row asks KinoPub for. */
-static int has_titles(const Row *r)
-{
-    return r->list.what && r->list.what != KP_GENRES && r->list.what != KP_COLLECTIONS && r->list.what != KP_FOLDERS;
-}
-
-/* What KinoPub answered to a row's question. */
-static void fill_row(Row *r, const char *json)
-{
-    if (r->list.what == KP_GENRES) genres(r, json);
-    else if (r->list.what == KP_FOLDERS) folders(r, json);
-    else r->items = kp_items(json, &r->n);
-    for (int i = 0; i < r->n && r->list.what == KP_COLLECTIONS; i++) r->items[i].id = -1 - r->items[i].id;
-    /* series with new episodes come first */
-    for (int i = 1, to = 0; i <= r->n && has_titles(r); i++) {
-        Item it = r->items[i - 1];
-        if (!it.fresh) continue;
-        memmove(&r->items[to + 1], &r->items[to], (size_t)(i - 1 - to) * sizeof it);
-        r->items[to++] = it;
-    }
-}
-
-/* A title's page, or a tile's catalogue. */
-static void open_focused(void)
-{
-    const Item *it = focused();
-    const Row *r = &rows[S.row];
-    if (!it) return;
-    if (it->id > 0) {
-        title_open(it);
-        S.screen = TITLE;
-        return;
-    }
-    int id = -1 - it->id;
-    if (r->list.what == KP_GENRES) grid_open(r->list.type, T(parts[S.part].name), id);
-    else if (r->list.what == KP_COLLECTIONS) grid_list(KP_COLLECTION, id, it->title);
-    else if (r->list.what == KP_FOLDERS && !id) grid_name();
-    else if (r->list.what == KP_FOLDERS) grid_list(KP_FOLDER, id, it->title);
-    else grid_open(types[id].type, T(types[id].name), 0);
-    S.screen = GRID;
-}
-
-static void first_screen(void);
 
 /* Opens a part of the menu, or asks for the same one anew. */
 static void open_part(int part)
 {
-    S.gen++;
-    for (int i = 0; i < rows_n; i++) {
-        Row *r = &rows[i];
-        for (int k = 0; k < r->n; k++) {
-            kp_item_free(&r->items[k]);
-            r_tex_free(&r->cards[k].poster);
-        }
-        free(r->items);
-        free(r->cards);
-        *r = (Row){ .title = r->title, .list = r->list };
-    }
     S.part = S.pill = part;
     S.menu = 0;
     S.message[0] = 0;
-    S.sure = NULL;
-    S.stale = 0;
     title_close();
     grid_close();
+    home_open(parts[part].rows, T(parts[part].name));
     if (part == SEARCH_PART || part == LIVE_PART) {
         S.screen = GRID;
-        rows_n = 0;
         if (part == SEARCH_PART) grid_search();
         else grid_channels();
-        return;
-    }
-    if (!parts[part].rows) {
+    } else if (!parts[part].rows) {
         S.screen = SETTINGS;
-        rows_n = 0;
         settings_open();
-        return;
+    } else {
+        S.touched = 0;
+        S.screen = LOADING;
+        first_screen();
     }
-    rows = parts[part].rows;
-    rows_n = parts[part].n;
-    int from = 0;
-    if (part == HOME_PART && !settings.watching) while (from < 2) rows[from++].state = 2; /* as though they were empty */
-    /* the last asked goes first (net.c), so from the bottom up */
-    for (int i = rows_n - 1; i >= from; i--) {
-        Row *r = &rows[i];
-        size_t len;
-        if (!r->list.what) {
-            catalogues(r);
-            continue;
-        }
-        char *was = disk_get(kp_list_address(&r->list, 0), &len, 30);
-        if (was) {
-            fill_row(r, was);
-            r->cards = calloc((size_t)(r->n ? r->n : 1), sizeof *r->cards);
-            r->state = r->n ? 1 : 2;
-            r->old = 1;
-            free(was);
-        }
-        kp_ask_list(&r->list, 0, TAG_ROW, i, S.gen);
-    }
-    S.row = S.touched = 0;
-    S.y = S.yv = 0;
-    S.screen = LOADING;
-    first_screen();
-}
-
-void rows_stale(void) { S.stale = 1; }
-
-/* The account's own rows; what's there stays till the answers come (row_anew). */
-static void rows_again(void)
-{
-    S.stale = 0;
-    if (S.part == HOME_PART && !settings.watching) return;
-    for (int i = rows_n - 1; i >= 0; i--)
-        if (rows[i].list.what >= KP_BEGUN) kp_ask_list(&rows[i].list, 0, TAG_ROW, i, S.gen);
-}
-
-/* The red key: a folder goes, or a title from the history. Neither can be taken back, so it's pressed twice. */
-static void red(void)
-{
-    char s[220];
-    int what = rows[S.row].list.what;
-    const Item *it = focused();
-    if (!it || (what == KP_FOLDERS ? it->id == -1 : what != KP_HISTORY)) return;
-    if (S.sure != it || SDL_GetTicks() - S.sure_at > 5000) {
-        S.sure = it;
-        S.sure_at = SDL_GetTicks();
-        snprintf(s, sizeof s, what == KP_FOLDERS ? T("Удалить папку «%.120s»? Нажми красную ещё раз.") : T("Убрать из истории «%.120s»? Нажми красную ещё раз."), it->title);
-        message(s, 5000);
-        return;
-    }
-    S.sure = NULL;
-    S.message[0] = 0;
-    if (what == KP_FOLDERS) kp_tell_no_folder(-1 - it->id, TAG_CHANGED, 0, S.gen);
-    else kp_tell_forget(it->id, TAG_CHANGED, 0, S.gen);
 }
 
 static void ask_code(void);
@@ -353,12 +126,12 @@ void sign_out(void)
 {
     kp_sign_out();
     job_call(kp_unlink, NULL, TAG_NOTIFY, 0);
-    S.gen++;
     ask_code();
 }
 
 static void ask_code(void)
 {
+    home_forget();
     disk_clear(); /* it's of the account that was here */
     S.menu = 0;
     title_close();
@@ -367,116 +140,6 @@ static void ask_code(void)
     S.code_shown = S.code_failed = 0;
     S.poll_at = 0;
     job_call(kp_ask_code, NULL, TAG_CODE, 0);
-}
-
-/* To the log: how long after a move the row in focus had all its posters. */
-static void row_whole(void)
-{
-    Row *r = &rows[S.row];
-    if (!S.row_at) return;
-    for (int k = r->first; k < r->n && k < r->first + SEEN; k++) if (!r->cards[k].poster && !r->cards[k].failed && r->items[k].poster[0]) return;
-    say("row %d: its posters %u ms after the move", S.row, SDL_GetTicks() - S.row_at);
-    S.row_at = 0;
-}
-
-/* Posters of the rows and cards near the focus are kept, the others let go. What still waits is asked for anew, the nearest first. */
-/* A card's number in the questions about it: an answer about a card that was there before says nothing of this one. */
-static int card_at(int row, int k) { return rows[row].times * 100000 + row * 1000 + k; }
-
-/* The card an answer is about, or NULL. */
-static Card *card_of(const Result *r)
-{
-    Row *w = &rows[r->a / 1000 % 100];
-    return r->b == S.gen && w->times == r->a / 100000 ? &w->cards[r->a % 1000] : NULL;
-}
-
-static void keep_posters(void)
-{
-    int here = place(S.row);
-    for (int i = 0; i < rows_n; i++) {
-        Row *r = &rows[i];
-        int rows_off = abs(place(i) - here), near_row = rows_off <= 3;
-        for (int k = 0; k < r->n; k++) {
-            Card *c = &r->cards[k];
-            if (c->asked && !c->poster && job_drop(TAG_POSTER, card_at(i, k), S.gen)) c->asked = 0;
-            int near_card = near_row && k >= r->first - 3 && k < r->first + SEEN + 5;
-            if (near_card && !c->asked && !c->failed && r->items[k].poster[0]) {
-                c->asked = 1;
-                job_image(r->items[k].poster, TAG_POSTER, card_at(i, k), S.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, 2 + rows_off * 20 + abs(k - r->focus));
-            } else if (!near_card && c->poster) {
-                r_tex_free(&c->poster);
-                c->asked = 0;
-                c->in = 0;
-            }
-        }
-    }
-}
-
-/* A row's newer titles in place of those shown: the focus stays on its title, and those that were there keep their pictures. */
-static void row_anew(Row *w, const char *json)
-{
-    int here = place(S.row), id = w->n && S.touched ? w->items[w->focus].id : 0, focus = w->focus;
-    for (int k = 0; k < w->n; k++) if (w->cards[k].asked && !w->cards[k].poster) job_drop(TAG_POSTER, card_at((int)(w - rows), k), S.gen);
-    Row was = *w;
-    w->items = NULL;
-    w->n = 0;
-    fill_row(w, json);
-    w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
-    w->state = w->n ? 1 : 2;
-    w->times++;
-    for (int k = 0; k < w->n; k++) {
-        if (w->items[k].id == id && id != -1) focus = k; /* (-1: a new folder takes the place of the tile that made it) */
-        for (int i = 0; i < was.n; i++) {
-            if (was.items[i].id != w->items[k].id) continue;
-            if (was.cards[i].poster) {
-                w->cards[k] = was.cards[i];
-                was.cards[i].poster = NULL;
-            }
-            if (!has_titles(w)) break;
-            Item old = was.items[i]; /* (it has its details) */
-            was.items[i] = w->items[k];
-            w->items[k] = old;
-            w->items[k].fresh = was.items[i].fresh;
-            break;
-        }
-    }
-    for (int i = 0; i < was.n; i++) {
-        kp_item_free(&was.items[i]);
-        r_tex_free(&was.cards[i].poster);
-    }
-    free(was.items);
-    free(was.cards);
-    w->focus = w->first = 0;
-    while (w->focus < focus && strip_move(w->n, &w->focus, &w->first, SEEN, 1)) continue;
-    w->x = (float)w->first;
-    if (rows[S.row].state != 1) { /* it was the last title of the row */
-        int i = S.row;
-        while (i < rows_n && rows[i].state != 1) i++;
-        if (i == rows_n) for (i = S.row; i > 0 && rows[i].state != 1;) i--;
-        S.row = i;
-    }
-    S.y += (float)(place(S.row) - here); /* what's looked at stays where it is */
-    S.sure = NULL;
-    if (S.pic_asked < 0) S.pic_asked = 0; /* its answer is about a card that was */
-    say("row %d: anew, %d", (int)(w - rows), w->n);
-    keep_posters();
-}
-
-static void move(int dx, int dy)
-{
-    Row *r = &rows[S.row];
-    if (dy) {
-        int i = S.row + dy;
-        while (i >= 0 && i < rows_n && rows[i].state != 1) i += dy;
-        if (i < 0 || i >= rows_n) return;
-        S.row = i;
-        S.row_at = SDL_GetTicks();
-    } else {
-        if (!strip_move(r->n, &r->focus, &r->first, SEEN, dx)) return;
-    }
-    S.moved = SDL_GetTicks();
-    keep_posters();
-    row_whole();
 }
 
 /* A title without a picture: better none than the one before it. */
@@ -493,7 +156,7 @@ static void no_picture(int id)
 static int picture_late(Uint32 now)
 {
     const Item *it = S.screen == HOME || S.screen == TITLE ? about() : NULL;
-    return it && it->id != S.pic_id && now - S.moved > 400;
+    return it && it->id != S.pic_id && now - focus_moved > 400;
 }
 
 /* 0 to 1 with no visible edge where it begins or ends. */
@@ -537,35 +200,13 @@ static void show_picture(Tex *t, int soft, int id)
     S.dirty = 1;
 }
 
-/* The rows' screen opens once those it starts with are known, so nothing moves under the focus. */
-static void first_screen(void)
-{
-    int known = 0, any = 0, waited = 0;
-    for (int i = 0; i < rows_n; i++) {
-        if (rows[i].state && known == i) known++;
-        waited |= rows[i].old;
-        any |= rows[i].state == 1;
-    }
-    if (S.screen == LOADING && known >= (rows_n < 3 ? rows_n : 3) && any) {
-        for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
-        if (rows[S.row].state == 1) {
-            S.screen = HOME;
-            S.moved = SDL_GetTicks() - 1000;
-            say("rows: %s", waited ? "as they were the last time" : "as KinoPub has them");
-        }
-    } else if (S.screen == LOADING && known == rows_n && !waited) {
-        message(T("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
-    }
-    if (S.screen == HOME) keep_posters();
-}
-
 /* Once the focus rests, its picture: the wide frame, else the poster, blurred. */
 static void want_picture(Uint32 now)
 {
     const Item *it = about();
-    if (!it || (S.screen != HOME && S.screen != TITLE) || now - S.moved < 280) return;
+    if (!it || (S.screen != HOME && S.screen != TITLE) || now - focus_moved < 280) return;
     if (S.pic_asked > 0 && S.pic_asked != it->id && job_drop(TAG_PICTURE, S.pic_asked, 0)) S.pic_asked = 0; /* passed by before its turn came */
-    Tex *card = title_item() ? NULL : rows[S.row].cards[rows[S.row].focus].poster;
+    Tex *card = title_item() ? NULL : home_poster();
     if (card && it->id != S.pic_id) show_picture(r_tex_bake(card, veil(), 480, 270), 1, it->id); /* till the wide one is here */
     if (picture_late(now)) {
         if (S.pic && S.pic_in > 0) S.dirty = 1;
@@ -575,17 +216,8 @@ static void want_picture(Uint32 now)
         }
     } else S.pic_stood_in = 0;
     if (it->id < 0) return;
-    int at = card_at(S.row, rows[S.row].focus);
     if (!it->detailed && (!it->wide[0] || !it->plot)) {
-        if (S.screen == TITLE) return; /* the page asks by itself */
-        if (S.pic_asked == -it->id) return;
-        S.pic_asked = -it->id;
-        size_t len;
-        char *was = disk_get(kp_about_address(it->id), &len, 7);
-        if (was) kp_details(was, (Item *)it);
-        else kp_ask_about(it->id, TAG_DETAILS, at, S.gen);
-        if (was) ((Item *)it)->detailed = 1, S.dirty = 1;
-        free(was);
+        if (S.screen == HOME && home_details()) S.dirty = 1; /* (a title's page asks by itself) */
     } else if ((S.pic_id != it->id || (S.pic_soft && it->wide[0])) && S.pic_asked != it->id) {
         const char *url = it->wide[0] ? it->wide : it->big[0] ? it->big : it->poster;
         S.pic_asked = it->id;
@@ -594,11 +226,14 @@ static void want_picture(Uint32 now)
     }
 }
 
+/* The screen that's under a film, or left by a title's page. */
+static Screen under(void) { return title_item() ? TITLE : grid_is_open() ? GRID : HOME; }
+
 /* ---- playing (player.c) ---- */
 
 void player_screen(int on, int told)
 {
-    S.screen = on ? PLAYER : title_item() ? TITLE : grid_is_open() ? GRID : HOME;
+    S.screen = on ? PLAYER : under();
     if (!on && !told) title_refresh(); /* (else once KinoPub has it) */
     S.dirty = 1;
 }
@@ -608,10 +243,8 @@ void player_screen(int on, int told)
 static void take(Result *r)
 {
     S.dirty = 1;
-    int rows_ask = (r->tag == TAG_ROW || r->tag == TAG_DETAILS || r->tag == TAG_CHANGED) && r->b == S.gen;
-    if (r->status == 401 && (rows_ask || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
+    if (r->status == 401 && (home_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         kp_sign_out();
-        S.gen++;
         player_forget();
         player_leave();
         ask_code();
@@ -634,47 +267,12 @@ static void take(Result *r)
         player_take(r);
         return;
     }
-    switch (r->tag) {
-    case TAG_ROW: {
-        if (r->b != S.gen) return;
-        Row *w = &rows[r->a];
-        int same = r->status == 200 && !disk_put(kp_list_address(&w->list, 0), r->body, strlen(r->body)), old = w->old;
-        w->old = 0;
-        if (w->state) {
-            int id = focused() ? focused()->id : 0;
-            if (r->status == 200 && !same) row_anew(w, r->body);
-            else if (old && r->status != 200) message(T("Кинопаб не отвечает"), 4000);
-            if (!S.touched) { /* as though it had been there from the first */
-                for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
-                S.y = (float)place(S.row);
-                if (!focused() || focused()->id != id) S.moved = SDL_GetTicks();
-            }
-            first_screen();
-            break;
-        }
-        if (r->status == 200) fill_row(w, r->body);
-        w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
-        w->state = w->n ? 1 : 2;
-        if (!w->n) say("row %d: nothing (status %d)", r->a, r->status);
+    if (r->tag >= TAG_HOME) {
+        home_take(r, S.touched);
         first_screen();
-        break;
+        return;
     }
-    case TAG_POSTER: {
-        Card *c = card_of(r);
-        if (!c) return;
-        if (r->rgba && !c->poster && c->asked) c->poster = r_tex(r->rgba, r->w, r->h);
-        else if (!r->rgba) c->failed = 1;
-        keep_posters(); /* (it may have come for a card the focus has left) */
-        row_whole();
-        break;
-    }
-    case TAG_DETAILS: {
-        if (!card_of(r)) return;
-        Item *it = &rows[r->a / 1000 % 100].items[r->a % 1000];
-        if (!kp_details(r->body, it)) it->detailed = 1; /* what there is will do */
-        else disk_put(kp_about_address(it->id), r->body, strlen(r->body));
-        break;
-    }
+    switch (r->tag) {
     case TAG_PICTURE: {
         const Item *it = about();
         if (!it || it->id != r->a) {
@@ -690,11 +288,6 @@ static void take(Result *r)
         show_picture(r_tex(r->rgba, r->w, r->h), r->b, r->a);
         break;
     }
-    case TAG_CHANGED:
-        if (r->b != S.gen) return;
-        if (r->status == 200) S.stale = 1;
-        else message(T("Не получилось удалить"), 4000);
-        break;
     case TAG_CODE:
         S.code_shown = r->status == 200;
         S.code_failed = !S.code_shown;
@@ -797,78 +390,6 @@ static void draw_menu(void)
     }
 }
 
-static void draw_hero(void)
-{
-    Item *it = NULL;
-    for (int i = 0; i < rows_n && !it; i++)
-        for (int k = 0; k < rows[i].n && !it; k++)
-            if (rows[i].items[k].id == S.hero_id) it = &rows[i].items[k];
-    /* the row it's in now may say more than the first one it's found in */
-    Item *f = focused();
-    if (f && f->id == S.hero_id) it = f;
-    if (!it) return;
-    draw_about(it, 520, S.hero_in);
-}
-
-static void draw_card(Row *r, int k, float x, float y, float alpha)
-{
-    Card *c = &r->cards[k];
-    if (r->items[k].id < 0 && !r->items[k].poster[0]) {
-        static const Uint8 colours[][3] = { { 124, 45, 58 }, { 58, 70, 140 }, { 36, 105, 100 }, { 140, 84, 38 }, { 92, 56, 128 }, { 66, 98, 52 } };
-        const Uint8 *p = colours[k % 6];
-        float grow = 1 + 0.12f * c->s, w = CARD_W * grow, h = CARD_H * grow;
-        x -= (w - CARD_W) / 2;
-        y -= (h - CARD_H) / 2;
-        if (c->s > 0.01f) r_shadow_under(x, y, w, h, 16 * grow, 44, 20, 0.55f * c->s * alpha);
-        r_shape(x, y, w, h, 16 * grow, p[0], p[1], p[2], (Uint8)(255 * alpha), 0, 1, 1);
-        int lines = put_lines(U.bold, 20, r->items[k].title, 0, 0, CARD_W - 24, 4, 0, 0, 1);
-        put_lines(U.bold, 20, r->items[k].title, x + 16, y + h - 34 - (float)(lines - 1) * 28, CARD_W - 24, 4, 28, alpha, 0);
-        if (c->s > 0.01f) {
-            r_sheen(x, y, w, h, 16 * grow, -0.6f, -0.8f, c->s * alpha);
-            r_rim(x, y, w, h, 16 * grow, 2, (Uint8)(190 * c->s * alpha), -0.6f, -0.8f);
-        }
-        return;
-    }
-    draw_picture(c->poster, c->failed || !r->items[k].poster[0] ? r->items[k].title : NULL, x, y, CARD_W, CARD_H, 0.12f, c->s, c->in, alpha);
-    if (r->items[k].fresh) {
-        char s[12];
-        snprintf(s, sizeof s, "+%d", r->items[k].fresh);
-        float w = (float)text_w(U.bold, 24, s) + 24, up = CARD_H * 0.06f * c->s, right = CARD_W * 0.06f * c->s;
-        r_shape(x + CARD_W + right - w - 10, y - up + 10, w, 38, 19, 214, 48, 62, (Uint8)(255 * alpha), 0, 1, 1);
-        put(U.bold, 24, s, x + CARD_W + right - w / 2 - 10, y - up + 29, 0, 1, alpha);
-    }
-}
-
-static void draw_rows(void)
-{
-    for (int i = 0; i < rows_n; i++) {
-        Row *r = &rows[i];
-        if (r->state == 2) continue;
-        float d = place(i) - S.y, y = d * ROW_PITCH;
-        /* a row that has gone up clears the way for the words above */
-        float alpha = d < 0 ? fmaxf(0, 1 + d * 2.2f) : 1;
-        if (alpha <= 0 || PANEL_Y + y - 60 > H) continue;
-        int said = put(U.semi, 30, T(r->title), LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
-        if (i == S.row && r->state == 1 && (r->list.what == KP_FOLDERS ? r->items[r->focus].id != -1 : r->list.what == KP_HISTORY))
-            put(U.medium, 24, r->list.what == KP_FOLDERS ? T("Красная кнопка удалит папку") : T("Красная кнопка уберёт из истории"), LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
-        for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
-            for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
-                float x = CARD_X + k * PITCH - r->x * PITCH;
-                if (x < -CARD_W || x > W) continue;
-                /* the panel's ends: a card passes out of sight there */
-                float edge = fminf((x - PANEL_X + 60) / 90, (PANEL_X + PANEL_W + 60 - x - CARD_W) / 90);
-                float a = alpha * fmaxf(0, fminf(1, edge));
-                if (a <= 0) continue;
-                if (!r->state) {
-                    if (!pass) r_shape(x, CARD_Y + y, CARD_W, CARD_H, 16, 58, 58, 66, (Uint8)(110 * a), 0, 1, 1);
-                } else if ((k == r->focus) == pass) {
-                    draw_card(r, k, x, CARD_Y + y, a);
-                }
-            }
-        }
-    }
-}
-
 static void draw_login(void)
 {
     put(U.bold, 60, T("Вход в Кинопаб"), W / 2.0f, 250, 0, 1, 1);
@@ -927,18 +448,8 @@ static void draw_diagnostics(void)
 static void update(float dt, const VideoInfo *v)
 {
     Uint32 now = SDL_GetTicks();
-    Item *it = focused();
     U.spin = fmodf(U.spin + dt, 1);
-    spring(&S.y, &S.yv, (float)place(S.row), 0.5f, 1, dt);
-    for (int i = 0; i < rows_n; i++) {
-        Row *r = &rows[i];
-        spring(&r->x, &r->xv, (float)r->first, 0.45f, 1, dt);
-        for (int k = 0; k < r->n; k++) {
-            int on = i == S.row && k == r->focus && !S.menu;
-            spring(&r->cards[k].s, &r->cards[k].sv, (float)on, on ? 0.4f : 0.35f, on ? 0.68f : 1, dt);
-            if (r->cards[k].poster) fade(&r->cards[k].in, 1, 0.25f, dt);
-        }
-    }
+    home_update(dt, !S.menu);
     if (S.screen == TITLE || title_menu()) title_update(dt);
     if (S.screen == SETTINGS) settings_update(dt);
     if (S.screen == GRID) grid_update(dt);
@@ -946,14 +457,6 @@ static void update(float dt, const VideoInfo *v)
     if (late) r_tex_free(&S.pic_old);
     if (S.pic) fade(&S.pic_in, late ? 0 : 1, late ? 0.3f : 0.45f, dt);
     if (S.pic_in >= 1) r_tex_free(&S.pic_old);
-    /* the words leave at once, and the next come when the focus rests */
-    if (it && it->id != S.hero_id) {
-        fade(&S.hero_in, 0, 0.1f, dt);
-        if (S.hero_in <= 0 && now - S.moved > 90) S.hero_id = it->id;
-        moving = 1;
-    } else {
-        fade(&S.hero_in, 1, 0.22f, dt);
-    }
     if (S.screen == PLAYER) player_update(dt, v);
 }
 
@@ -993,12 +496,7 @@ static void render(float dt, const VideoInfo *v)
             } else {
                 draw_menu();
                 part("menu");
-                draw_hero();
-                part("words");
-                r_glass_edge(&(Glass){ .x = PANEL_X, .y = PANEL_Y, .w = PANEL_W, .h = PANEL_H, .radius = 58, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = 1, .blurred = U.blurred }, 60);
-                part("panel");
-                draw_rows();
-                part("rows");
+                home_draw();
             }
             if (player_asked()) {
                 glass(W / 2.0f - 70, 330, 140, 140, 40, 1, 1);
@@ -1086,7 +584,7 @@ static int typing_key(SDL_Keycode k)
 static const Item *to_hold(void)
 {
     if (S.menu || S.diagnostics || player_asked() || title_menu()) return NULL;
-    const Item *it = S.screen == HOME ? focused() : S.screen == GRID ? grid_item() : S.screen == TITLE ? title_like() : NULL;
+    const Item *it = S.screen == HOME ? home_item() : S.screen == GRID ? grid_item() : S.screen == TITLE ? title_like() : NULL;
     return it && it->id > 0 ? it : NULL;
 }
 
@@ -1120,7 +618,7 @@ static int key(SDL_Keycode sym, int scancode)
     }
     if (k == KEY_RED || k == SDLK_v) {
         if (S.menu || S.diagnostics || player_asked() || title_menu()) return 1;
-        if (S.screen == HOME) red();
+        if (S.screen == HOME) home_red();
         if (S.screen == GRID) grid_red();
         return 1;
     }
@@ -1143,7 +641,7 @@ static int key(SDL_Keycode sym, int scancode)
     }
     if (S.screen == TITLE) {
         title_key(is_back(k) ? SDLK_ESCAPE : k);
-        if (!title_item()) S.screen = grid_is_open() ? GRID : HOME;
+        if (!title_item()) S.screen = under();
         return 1;
     }
     if (S.screen == LOGIN) return !is_back(k);
@@ -1163,7 +661,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (S.screen == GRID) {
-        S.moved = SDL_GetTicks();
+        focus_moved = SDL_GetTicks();
         if (grid_key(is_back(k) ? SDLK_ESCAPE : k)) {
             if (title_item()) S.screen = TITLE;
         } else if (k == SDLK_UP) {
@@ -1181,15 +679,11 @@ static int key(SDL_Keycode sym, int scancode)
         open_part(HOME_PART);
         return 1;
     }
-    if (k == SDLK_UP && (S.screen == LOADING || !place(S.row))) {
-        S.menu = 1;
-        return 1;
-    }
+    if (S.screen == LOADING && k == SDLK_UP) S.menu = 1;
     if (S.screen == LOADING && k == SDLK_RETURN && S.message[0]) open_part(S.part);
     if (S.screen != HOME) return 1;
-    if (k == SDLK_RETURN) {
-        open_focused();
-    } else move((k == SDLK_RIGHT) - (k == SDLK_LEFT), (k == SDLK_DOWN) - (k == SDLK_UP));
+    if (!home_key(k)) S.menu = 1;
+    S.screen = under();
     return 1;
 }
 
@@ -1218,23 +712,10 @@ static int point(int x, int y)
         }
         return 0;
     }
-    if (S.screen == SETTINGS || S.screen == GRID) {
-        if (S.screen == GRID ? !grid_point(x, y) : !settings_point(x, y)) return 0;
-        S.menu = 0;
-        S.dirty = 1;
-        return 1;
-    }
-    if (S.screen != HOME || player_asked() || y < CARD_Y || y > CARD_Y + CARD_H) return 0;
-    Row *r = &rows[S.row];
-    float at = (x - CARD_X) / (float)PITCH + r->first;
-    int k = (int)floorf(at);
-    if (r->state != 1 || k < r->first || k >= r->first + SEEN || k >= r->n || (at - k) * PITCH > CARD_W) return 0;
-    if (S.menu) S.menu = 0, S.dirty = 1;
-    if (k != r->focus) {
-        r->focus = k; /* (the row stays put, or it would run away under the pointer) */
-        S.moved = SDL_GetTicks();
-        S.dirty = 1;
-    }
+    if ((S.screen != SETTINGS && S.screen != GRID && S.screen != HOME) || (S.screen == HOME && player_asked())) return 0;
+    if (!(S.screen == GRID ? grid_point(x, y) : S.screen == SETTINGS ? settings_point(x, y) : home_point(x, y))) return 0;
+    S.menu = 0;
+    S.dirty = 1;
     return 1;
 }
 
@@ -1404,7 +885,7 @@ int main(void)
             if (S.code_shown) job_call(kp_poll_code, NULL, TAG_POLL, 0);
             else ask_code();
         }
-        if (S.stale && S.screen == HOME) rows_again();
+        if (S.screen == HOME) home_tick();
         want_picture(now);
         if (S.screen == GRID && grid_tick(now)) S.dirty = 1;
         VideoInfo v = video_info();
