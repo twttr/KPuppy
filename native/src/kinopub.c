@@ -1,0 +1,574 @@
+#include "kinopub.h"
+#include "cJSON.h"
+#include "log.h"
+#include "words.h"
+
+#include <ctype.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifndef KPUPPY_CLIENT_SECRET
+#define KPUPPY_CLIENT_SECRET ""
+#endif
+#define CLIENT "client_id=xbmc&client_secret=" KPUPPY_CLIENT_SECRET
+
+static char base[200] = "https://api.service-kp.com";
+static char file[600];
+static SDL_mutex *lock; /* the tokens, and renewing them once */
+static char access_token[512], refresh_token[512], leaving[512]; /* leaving: of the sign-in just given up */
+static long long expires;
+DeviceCode kp_code;
+
+/* ---- small JSON helpers ---- */
+
+static const char *str(const cJSON *o, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
+    return cJSON_IsString(v) ? v->valuestring : "";
+}
+
+static double num(const cJSON *o, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
+    return cJSON_IsNumber(v) ? v->valuedouble : cJSON_IsString(v) ? atof(v->valuestring) : 0;
+}
+
+static int truth(const cJSON *v) { return cJSON_IsTrue(v) || (cJSON_IsNumber(v) && v->valuedouble); }
+static const cJSON *at(const cJSON *o, const char *key) { return cJSON_GetObjectItemCaseSensitive(o, key); }
+
+/* Copies text without cutting a UTF-8 character in half. */
+static void copy(char *out, size_t cap, const char *s, size_t n)
+{
+    if (n >= cap) {
+        n = cap - 1;
+        while (n && ((unsigned char)s[n] & 0xC0) == 0x80) n--;
+    }
+    memcpy(out, s, n);
+    out[n] = 0;
+}
+
+static void names(const cJSON *list, char *out, size_t cap, int most)
+{
+    const cJSON *v;
+    out[0] = 0;
+    cJSON_ArrayForEach(v, list) {
+        const char *t = str(v, "title");
+        size_t n = strlen(out);
+        if (!most-- || n + strlen(t) + 3 > cap) break;
+        if (*t) snprintf(out + n, cap - n, "%s%s", n ? ", " : "", t);
+    }
+}
+
+/* ---- tokens ---- */
+
+static void save(void)
+{
+    char tmp[620];
+    snprintf(tmp, sizeof tmp, "%s.new", file);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "access", access_token);
+    cJSON_AddStringToObject(o, "refresh", refresh_token);
+    cJSON_AddNumberToObject(o, "expires", (double)expires);
+    char *text = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    int ok = fd >= 0 && text && write(fd, text, strlen(text)) == (ssize_t)strlen(text) && fsync(fd) == 0;
+    if (fd >= 0) close(fd);
+    if (!ok || rename(tmp, file)) say("sign-in could not be saved: it will be asked for again");
+    free(text);
+}
+
+void kp_init(const char *data_dir)
+{
+    lock = SDL_CreateMutex();
+    const char *other = getenv("KPUPPY_API"); /* (a stand-in, on a computer) */
+    if (other) snprintf(base, sizeof base, "%s", other);
+    snprintf(file, sizeof file, "%s/tokens.json", data_dir);
+    int fd = open(file, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    char text[2048];
+    ssize_t n = read(fd, text, sizeof text - 1);
+    close(fd);
+    text[n > 0 ? n : 0] = 0;
+    cJSON *o = cJSON_Parse(text);
+    snprintf(access_token, sizeof access_token, "%s", str(o, "access"));
+    snprintf(refresh_token, sizeof refresh_token, "%s", str(o, "refresh"));
+    expires = (long long)num(o, "expires");
+    cJSON_Delete(o);
+}
+
+int kp_signed_in(void)
+{
+    SDL_LockMutex(lock);
+    int in = refresh_token[0] != 0;
+    SDL_UnlockMutex(lock);
+    return in;
+}
+
+/* shortcut: a token out of date by then (it's good for a day) leaves the TV in the account's list, as an unanswered call does. */
+void kp_unlink(Result *r)
+{
+    char url[300];
+    snprintf(url, sizeof url, "%s/v1/device/unlink", base);
+    Reply a = http(url, "", leaving);
+    say("the TV out of the account's list: status %d", a.status);
+    r->status = a.status;
+    free(a.body);
+}
+
+void kp_sign_out(void)
+{
+    SDL_LockMutex(lock);
+    strcpy(leaving, access_token);
+    access_token[0] = refresh_token[0] = 0;
+    unlink(file);
+    SDL_UnlockMutex(lock);
+}
+
+/* Takes the tokens out of an answer (under lock). */
+static int take_tokens(const char *json)
+{
+    cJSON *o = cJSON_Parse(json);
+    const char *a = str(o, "access_token"), *r = str(o, "refresh_token");
+    int ok = *a && *r && strlen(a) < sizeof access_token && strlen(r) < sizeof refresh_token;
+    if (ok) {
+        strcpy(access_token, a);
+        strcpy(refresh_token, r);
+        expires = (long long)time(NULL) + (long long)num(o, "expires_in") - 60;
+        save();
+    }
+    cJSON_Delete(o);
+    return ok;
+}
+
+void kp_encode(char *out, size_t cap, const char *s)
+{
+    size_t n = 0;
+    for (; *s && n + 4 < cap; s++) {
+        if (isalnum((unsigned char)*s) || strchr("-_.~", *s)) out[n++] = *s;
+        else n += (size_t)snprintf(out + n, cap - n, "%%%02X", (unsigned char)*s);
+    }
+    out[n] = 0;
+}
+
+/* Under lock. 1: there's a good token; 0: no answer (the sign-in stays); -1: it's no longer valid. */
+static int renew(void)
+{
+    char url[260], coded[1600], body[2000];
+    kp_encode(coded, sizeof coded, refresh_token);
+    snprintf(url, sizeof url, "%s/oauth2/token", base);
+    snprintf(body, sizeof body, "grant_type=refresh_token&" CLIENT "&refresh_token=%s", coded);
+    Reply a = http(url, body, NULL);
+    int ok = a.status == 200 && take_tokens(a.body);
+    say("sign-in renewed: status %d", a.status);
+    int refused = a.status == 400 || a.status == 401;
+    free(a.body);
+    return ok ? 1 : refused ? -1 : 0;
+}
+
+Reply kp_call(const char *path, const char *post)
+{
+    Reply a = { 0 };
+    char url[1024], token[512];
+    snprintf(url, sizeof url, "%s%s", base, path);
+    for (int again = 0; again < 2; again++) {
+        SDL_LockMutex(lock);
+        /* 401 with the token another worker has renewed meanwhile: only try again */
+        int stale = time(NULL) >= expires || (again && !strcmp(token, access_token));
+        int state = !refresh_token[0] ? -1 : stale ? renew() : 1;
+        snprintf(token, sizeof token, "%s", access_token);
+        SDL_UnlockMutex(lock);
+        if (state <= 0) {
+            a.status = state < 0 ? 401 : 0;
+            return a;
+        }
+        free(a.body);
+        a = http(url, post, token);
+        if (a.status != 401) break;
+    }
+    int n = (int)strcspn(path, "?");
+    say("api %.*s: %d, %zu bytes", n, path, a.status, a.len);
+    if (a.status >= 400 && a.body) say("api says: %.120s", a.body);
+    return a;
+}
+
+void kp_ask_code(Result *r)
+{
+    char url[260];
+    snprintf(url, sizeof url, "%s/oauth2/device", base);
+    Reply a = http(url, "grant_type=device_code&" CLIENT, NULL);
+    cJSON *o = a.body ? cJSON_Parse(a.body) : NULL;
+    snprintf(kp_code.code, sizeof kp_code.code, "%s", str(o, "code"));
+    snprintf(kp_code.user_code, sizeof kp_code.user_code, "%s", str(o, "user_code"));
+    snprintf(kp_code.address, sizeof kp_code.address, "%s", str(o, "verification_uri"));
+    kp_code.interval = (int)num(o, "interval");
+    if (kp_code.interval < 3) kp_code.interval = 5;
+    r->status = kp_code.user_code[0] ? 200 : a.status == 200 ? 500 : a.status;
+    say("sign-in code: status %d", a.status);
+    cJSON_Delete(o);
+    free(a.body);
+}
+
+void kp_poll_code(Result *r)
+{
+    char url[260], coded[400], body[800];
+    kp_encode(coded, sizeof coded, kp_code.code);
+    snprintf(url, sizeof url, "%s/oauth2/device", base);
+    snprintf(body, sizeof body, "grant_type=device_token&" CLIENT "&code=%s", coded);
+    Reply a = http(url, body, NULL);
+    cJSON *o = a.body ? cJSON_Parse(a.body) : NULL;
+    if (!strcmp(str(o, "error"), "authorization_pending") || a.status == 0) {
+        r->status = 202;
+    } else {
+        SDL_LockMutex(lock);
+        r->status = a.status == 200 && take_tokens(a.body) ? 200 : 410;
+        SDL_UnlockMutex(lock);
+        say("sign-in: %s", r->status == 200 ? "done" : "the code no longer works");
+    }
+    cJSON_Delete(o);
+    free(a.body);
+}
+
+/* ---- titles ---- */
+
+static void fill(Item *it, const cJSON *o)
+{
+    const cJSON *posters = at(o, "posters");
+    const char *t = str(o, "title"), *cut = strstr(t, " / ");
+    if (num(o, "id")) it->id = (int)num(o, "id");
+    if (*t) {
+        copy(it->title, sizeof it->title, t, cut ? (size_t)(cut - t) : strlen(t));
+        copy(it->original, sizeof it->original, cut ? cut + 3 : "", cut ? strlen(cut + 3) : 0);
+    }
+    if (num(o, "new")) it->fresh = (int)num(o, "new");
+    if (num(o, "year")) it->year = (int)num(o, "year");
+    if (num(o, "kinopoisk_rating")) it->kinopoisk = (float)num(o, "kinopoisk_rating");
+    if (num(o, "imdb_rating")) it->imdb = (float)num(o, "imdb_rating");
+    if (at(o, "rating_votes")) { /* rating is the likes less the dislikes, and has a new vote before rating_votes does */
+        int votes = (int)num(o, "rating_votes"), rating = (int)num(o, "rating");
+        it->likes = (votes + rating + 1) / 2;
+        it->dislikes = (votes - rating + 1) / 2;
+    }
+    double d = num(at(o, "duration"), "average");
+    if (d) it->minutes = (int)(d > 300 ? d / 60 : d); /* seconds, but for some titles minutes */
+    const char *type = str(o, "type");
+    if (*type) it->serial = !strcmp(type, "serial") || !strcmp(type, "docuserial") || !strcmp(type, "tvshow");
+    if (at(o, "genres")) names(at(o, "genres"), it->genres, sizeof it->genres, 3);
+    if (at(o, "countries")) names(at(o, "countries"), it->countries, sizeof it->countries, 3);
+    if (*str(o, "plot")) {
+        free(it->plot);
+        it->plot = strdup(str(o, "plot"));
+        for (char *p = it->plot; p && *p; p++) if (*p == '\n' || *p == '\r' || *p == '\t') *p = ' ';
+    }
+    struct { const char *key; char *to; } pic[] = { { "medium", it->poster }, { "big", it->big }, { "wide", it->wide } };
+    for (int i = 0; i < 3; i++) {
+        const char *u = str(posters, pic[i].key);
+        if (*u && strlen(u) < sizeof it->poster) strcpy(pic[i].to, u);
+    }
+}
+
+Item *kp_items(const char *json, int *n)
+{
+    *n = 0;
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *list = at(o, "history") ? at(o, "history") : at(o, "items"), *v;
+    int count = cJSON_GetArraySize(list);
+    Item *items = count ? calloc((size_t)count, sizeof *items) : NULL;
+    if (items) {
+        cJSON_ArrayForEach(v, list) {
+            const cJSON *inside = at(v, "item"); /* the history's entries */
+            int before = *n;
+            fill(&items[*n], inside ? inside : v);
+            for (int i = 0; inside && i < *n; i++) if (items[i].id == items[*n].id) before = i;
+            if (items[*n].id && before == *n) (*n)++;
+            else kp_item_free(&items[*n]);
+        }
+    }
+    cJSON_Delete(o);
+    return items;
+}
+
+int kp_more(const char *json)
+{
+    /* only that part is read again: a collection's answer can be a megabyte. In a text the quotes would be escaped */
+    const char *p = json ? strstr(json, "\"pagination\"") : NULL;
+    cJSON *o = p && (p = strchr(p, '{')) ? cJSON_Parse(p) : NULL;
+    int more = num(o, "current") < num(o, "total");
+    cJSON_Delete(o);
+    return more;
+}
+
+Item *kp_channels(const char *json, int *n)
+{
+    *n = 0;
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *list = at(o, "channels") ? at(o, "channels") : at(o, "items"), *v;
+    int count = cJSON_GetArraySize(list);
+    Item *items = count ? calloc((size_t)count, sizeof *items) : NULL;
+    if (items) {
+        cJSON_ArrayForEach(v, list) {
+            const char *name = *str(v, "title") ? str(v, "title") : str(v, "name"), *url = *str(v, "stream") ? str(v, "stream") : str(v, "url");
+            const cJSON *logos = at(v, "logos");
+            const char *logo = *str(logos, "m") ? str(logos, "m") : *str(logos, "s") ? str(logos, "s") : str(v, "logo");
+            Item *it = &items[*n];
+            if (!*name || !*url || !(it->plot = strdup(url))) continue;
+            it->id = -1 - (int)num(v, "id");
+            copy(it->title, sizeof it->title, name, strlen(name));
+            if (strlen(logo) < sizeof it->poster) strcpy(it->poster, logo);
+            (*n)++;
+        }
+    }
+    cJSON_Delete(o);
+    return items;
+}
+
+Option *kp_options(const char *json, const char *type, int *n)
+{
+    *n = 0;
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *list = at(o, "items"), *v;
+    int count = cJSON_GetArraySize(list);
+    Option *all = count ? calloc((size_t)count, sizeof *all) : NULL;
+    if (all) {
+        cJSON_ArrayForEach(v, list) {
+            const char *t = str(v, "title");
+            if (!num(v, "id") || !*t || (type && strcmp(str(v, "type"), type))) continue;
+            all[*n].id = (int)num(v, "id");
+            snprintf(all[(*n)++].title, sizeof all->title, "%s", t);
+        }
+    }
+    cJSON_Delete(o);
+    return all;
+}
+
+int kp_details(const char *json, Item *it)
+{
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *item = at(o, "item");
+    int ok = cJSON_IsObject(item);
+    if (ok) {
+        fill(it, item);
+        it->detailed = 1;
+    }
+    cJSON_Delete(o);
+    return ok;
+}
+
+int kp_vote(const char *json, Item *it)
+{
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    int counted = truth(at(o, "voted"));
+    if (at(o, "positive") && at(o, "negative")) {
+        it->likes = (int)num(o, "positive");
+        it->dislikes = (int)num(o, "negative");
+    }
+    cJSON_Delete(o);
+    return counted;
+}
+
+void kp_item_free(Item *it)
+{
+    free(it->plot);
+    memset(it, 0, sizeof *it);
+}
+
+/* hls first: it's of one quality. The others are adaptive, and the TV begins them at their worst for some ten seconds.
+ * hls4 also has a playlist for each voice and subtitle, and one of them missing on KinoPub's side
+ * ends the whole film.
+ * 1080p at most first, so that the best isn't taken unasked. */
+int kp_adaptive;
+
+static void addresses(Play *p, const cJSON *video)
+{
+    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *fixed[] = { "hls", "hls2", "hls4", "http" }, *adaptive[] = { "hls2", "hls4", "hls", "http" };
+    const char **kind = kp_adaptive ? adaptive : fixed;
+    const int most = sizeof p->from_where / sizeof *p->from_where;
+    const cJSON *files = at(video, "files"), *f;
+    for (int q = 0; q < 4; q++)
+        cJSON_ArrayForEach(f, files) {
+            if (strcmp(str(f, "quality"), quality[q])) continue;
+            for (int k = 0; k < 4; k++) {
+                const char *url = str(at(f, "url"), kind[k]);
+                if (!*url || strlen(url) >= sizeof p->from_where->url || p->n == most) continue;
+                snprintf(p->from_where[p->n].kind, sizeof p->from_where->kind, "%s %s", quality[q], kind[k]);
+                snprintf(p->from_where[p->n].codec, sizeof p->from_where->codec, "%s", str(f, "codec"));
+                strcpy(p->from_where[p->n++].url, url);
+            }
+        }
+}
+
+static int add_episode(Title *t, const cJSON *v, int season)
+{
+    Episode *more = realloc(t->ep, (size_t)(t->n + 1) * sizeof *more);
+    if (!more) return 0;
+    t->ep = more;
+    Episode *e = &t->ep[t->n++];
+    const cJSON *w = at(v, "watching");
+    const char *title = str(v, "title"), *thumb = str(v, "thumbnail");
+    *e = (Episode){ .number = (int)num(v, "number"), .season = season, .seconds = (int)num(v, "duration"), .time = (int)num(w, "time") };
+    if (!e->number) e->number = 1;
+    e->seen = num(w, "status") == 1 || num(v, "watched") == 1;
+    if (e->seen) e->time = 0; /* from the start again */
+    copy(e->title, sizeof e->title, title, strlen(title));
+    if (strlen(thumb) < sizeof e->thumb) strcpy(e->thumb, thumb);
+    return 1;
+}
+
+int kp_title(const char *json, Title *t)
+{
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *item = at(o, "item"), *s, *e;
+    int ok = cJSON_IsObject(item);
+    if (ok) {
+        const char *director = str(item, "director"), *cast = str(item, "cast"), *trailer = str(at(item, "trailer"), "url");
+        fill(&t->it, item);
+        t->it.detailed = 1;
+        copy(t->director, sizeof t->director, director, strlen(director));
+        copy(t->cast, sizeof t->cast, cast, strlen(cast));
+        /* (some are only a page of YouTube's) */
+        int plays = !strncmp(trailer, "http", 4) && !strstr(trailer, "youtu") && strlen(trailer) < sizeof t->trailer;
+        strcpy(t->trailer, plays ? trailer : "");
+        free(t->ep);
+        t->ep = NULL;
+        t->n = 0;
+        cJSON_ArrayForEach(s, at(item, "seasons")) cJSON_ArrayForEach(e, at(s, "episodes")) add_episode(t, e, (int)num(s, "number"));
+        if (!t->n) cJSON_ArrayForEach(e, at(item, "videos")) add_episode(t, e, 0);
+    }
+    cJSON_Delete(o);
+    return ok;
+}
+
+int kp_next(const Title *t)
+{
+    for (int i = 0; i < t->n; i++) if (!t->ep[i].seen) return i;
+    return t->n ? 0 : -1;
+}
+
+static const char *language(const char *code)
+{
+    static const char *const names[][2] = { { "rus", "русский" }, { "ukr", "украинский" }, { "eng", "английский" }, { "fre", "французский" }, { "fra", "французский" },
+        { "ger", "немецкий" }, { "deu", "немецкий" }, { "spa", "испанский" }, { "ita", "итальянский" }, { "jpn", "японский" }, { "kor", "корейский" }, { "chi", "китайский" },
+        { "zho", "китайский" }, { "pol", "польский" }, { "por", "португальский" }, { "tur", "турецкий" }, { "kaz", "казахский" }, { "swe", "шведский" }, { "dan", "датский" },
+        { "nor", "норвежский" }, { "fin", "финский" }, { "dut", "нидерландский" }, { "nld", "нидерландский" }, { "cze", "чешский" }, { "heb", "иврит" }, { "ara", "арабский" }, { "hin", "хинди" } };
+    for (unsigned i = 0; i < sizeof names / sizeof *names; i++) if (!strncmp(code, names[i][0], 3)) return T(names[i][1]);
+    return code;
+}
+
+static void append(char *out, size_t cap, const char *s)
+{
+    size_t n = strlen(out);
+    if (*s) snprintf(out + n, cap - n, "%s%s", n ? ", " : "", s);
+}
+
+static void tracks(Play *p, const cJSON *video)
+{
+    const cJSON *t;
+    cJSON_ArrayForEach(t, at(video, "audios")) {
+        if (p->voices == sizeof p->voice / sizeof *p->voice) break;
+        Track *v = &p->voice[p->voices++]; /* (none left out: the streams count them all) */
+        const char *type = str(at(t, "type"), "title"), *author = str(at(t, "author"), "title"), *lang = language(str(t, "lang"));
+        const char *name = *author ? author : *type ? type : *lang ? lang : T("Без названия");
+        int channels = (int)num(t, "channels");
+        snprintf(v->lang, sizeof v->lang, "%s", str(t, "lang"));
+        copy(v->name, sizeof v->name, name, strlen(name));
+        if (name != type) append(v->more, sizeof v->more, type);
+        if (name != lang) append(v->more, sizeof v->more, lang);
+        if (channels > 2) append(v->more, sizeof v->more, channels == 8 ? "7.1" : channels == 6 ? "5.1" : T("многоканальный"));
+    }
+    cJSON_ArrayForEach(t, at(video, "subtitles")) {
+        if (p->subs == sizeof p->sub / sizeof *p->sub) break;
+        Track *s = &p->sub[p->subs];
+        const char *url = str(t, "url"), *lang = language(str(t, "lang"));
+        if (!*url || strlen(url) >= sizeof s->url) continue;
+        strcpy(s->url, url);
+        snprintf(s->lang, sizeof s->lang, "%s", str(t, "lang"));
+        if (!*lang) lang = T("без названия");
+        copy(s->name, sizeof s->name, lang, strlen(lang));
+        if (truth(at(t, "forced"))) strcpy(s->more, T("только надписи"));
+        s->shift = (int)(num(t, "shift") * 1000);
+        /* two of one language are told apart by their number */
+        int same = 1;
+        for (int i = 0; i < p->subs; i++) same += !strcmp(p->sub[i].name, s->name) && !strncmp(p->sub[i].more, s->more, strlen(s->more));
+        char number[20];
+        snprintf(number, sizeof number, "%d", same);
+        if (same > 1) append(s->more, sizeof s->more, number);
+        p->subs++;
+    }
+}
+
+int kp_voice_address(const char *url, int k, char *out, size_t cap)
+{
+    const char *v = strstr(url, "master-v1a"), *digits = v ? v + strlen("master-v1a") : NULL;
+    size_t n = digits ? strspn(digits, "0123456789") : 0;
+    if (!n) snprintf(out, cap, "%s", url);
+    else snprintf(out, cap, "%.*s%d%s", (int)(digits - url), url, k + 1, digits + n);
+    return n > 0;
+}
+
+int kp_play(const char *json, int season, int video, Play *p)
+{
+    memset(p, 0, sizeof *p);
+    Title t = { 0 };
+    kp_title(json, &t);
+    int k = kp_next(&t);
+    if (video)
+        for (k = t.n - 1; k >= 0 && (t.ep[k].season != season || t.ep[k].number != video);) k--;
+    if (k >= 0) {
+        const Episode *e = &t.ep[k];
+        cJSON *o = cJSON_Parse(json);
+        const cJSON *item = at(o, "item"), *s, *v = NULL;
+        int left = k; /* the k-th, counted as kp_title() does */
+        cJSON_ArrayForEach(s, at(item, "seasons")) {
+            int here = cJSON_GetArraySize(at(s, "episodes"));
+            if (left < here) {
+                v = cJSON_GetArrayItem(at(s, "episodes"), left);
+                break;
+            }
+            left -= here;
+        }
+        if (!v) v = cJSON_GetArrayItem(at(item, "videos"), k);
+        addresses(p, v);
+        tracks(p, v);
+        cJSON_Delete(o);
+        p->video = e->number;
+        p->season = e->season;
+        p->from = e->time;
+        if (k + 1 < t.n) {
+            p->next_video = e[1].number;
+            p->next_season = e[1].season;
+        }
+        if (k) {
+            p->before_video = e[-1].number;
+            p->before_season = e[-1].season;
+        }
+        if (e->season) snprintf(p->label, sizeof p->label, T("Сезон %d, серия %d%s%.120s"), e->season, e->number, *e->title ? ": " : "", e->title);
+        else if (t.n > 1) snprintf(p->label, sizeof p->label, "%.180s", e->title);
+    }
+    kp_item_free(&t.it);
+    free(t.ep);
+    return p->n > 0;
+}
+
+Folder *kp_folders(const char *json, const char *key, int *n)
+{
+    *n = 0;
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *list = at(o, key), *v;
+    int count = cJSON_GetArraySize(list);
+    Folder *f = count ? calloc((size_t)count, sizeof *f) : NULL;
+    if (f) cJSON_ArrayForEach(v, list) {
+        const char *t = str(v, "title");
+        if (!num(v, "id")) continue;
+        f[*n].id = (int)num(v, "id");
+        f[*n].count = (int)num(v, "count");
+        copy(f[*n].title, sizeof f->title, t, strlen(t));
+        ++*n;
+    }
+    cJSON_Delete(o);
+    return f;
+}

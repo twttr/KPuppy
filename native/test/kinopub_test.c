@@ -1,0 +1,142 @@
+/* What reads KinoPub's answers and keeps the sign-in, with the network made up. */
+#undef NDEBUG
+#include "kinopub.h"
+#include "subs.h"
+#include "words.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static struct { int status; const char *body; } next[4];
+static int asked;
+
+/* net.c's, as kinopub.c calls it */
+Reply http(const char *url, const char *post, const char *bearer)
+{
+    Reply r = { .status = next[asked].status, .body = strdup(next[asked].body ? next[asked].body : "") };
+    r.len = strlen(r.body);
+    asked++;
+    return r;
+}
+
+int main(void)
+{
+    int n = 0;
+    Item *l = kp_items("{\"items\":[{\"id\":7,\"type\":\"serial\",\"title\":\"Тьма / Dark\",\"year\":2017,\"imdb_rating\":\"8.7\","
+                       "\"kinopoisk_rating\":null,\"duration\":{\"average\":3420.5},\"genres\":[{\"title\":\"Драма\"},{\"title\":\"Детектив\"}],"
+                       "\"posters\":{\"medium\":\"http://a/m.jpg\",\"big\":\"http://a/b.jpg\"}},null,{\"title\":\"no id\"}]}", &n);
+    assert(n == 1 && l[0].id == 7 && l[0].serial && !strcmp(l[0].title, "Тьма") && !strcmp(l[0].original, "Dark"));
+    assert(l[0].minutes == 57 && l[0].imdb > 8.6f && l[0].kinopoisk == 0 && !strcmp(l[0].genres, "Драма, Детектив"));
+    assert(kp_details("{\"item\":{\"id\":7,\"plot\":\"О времени\",\"posters\":{\"wide\":\"http://a/w.jpg\"}}}", &l[0]));
+    assert(l[0].detailed && !strcmp(l[0].plot, "О времени") && !strcmp(l[0].wide, "http://a/w.jpg"));
+    assert(!kp_details("<html>", &l[0]) && !strcmp(l[0].title, "Тьма"));
+    kp_item_free(&l[0]);
+    free(l);
+    l = kp_items("not json", &n);
+    assert(n == 0);
+    free(l);
+
+    assert(words_of_locale("en-GB") == 1 && words_of_locale("de") == 2 && words_of_locale("uk-UA") == 0 && words_of_locale("") == 0 && words_of_locale("fil-PH") == 1);
+    Play p;
+    /* the first episode not watched, at its place, in 1080p */
+    assert(kp_play("{\"item\":{\"id\":7,\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":9}},"
+                   "{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61},\"files\":["
+                   "{\"quality\":\"2160p\",\"url\":{\"hls4\":\"http://a/4k\"}},{\"quality\":\"1080p\",\"url\":{\"hls4\":\"http://a/hd\"}}]}]}]}}", 0, 0, &p));
+    assert(p.n == 2 && !strcmp(p.from_where[0].url, "http://a/hd") && !strcmp(p.from_where[1].kind, "2160p hls4") && p.season == 1 && p.video == 2 && p.from == 61 && strstr(p.label, "Ложь"));
+    /* a film seen to its end starts over */
+    assert(kp_play("{\"item\":{\"id\":8,\"videos\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":5000},"
+                   "\"files\":[{\"quality\":\"720p\",\"url\":{\"http\":\"http://a/f.mp4\"}}]}]}}", 0, 0, &p));
+    assert(p.n == 1 && !strcmp(p.from_where[0].url, "http://a/f.mp4") && p.season == 0 && p.from == 0);
+    assert(!kp_play("{\"item\":{\"id\":9,\"videos\":[]}}", 0, 0, &p) && !kp_play("", 0, 0, &p));
+
+    /* voices, subtitles, the next episode */
+    assert(kp_play("{\"item\":{\"id\":7,\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":4,\"files\":[{\"quality\":\"720p\",\"url\":{\"hls\":\"http://a/master-v1a1.m3u8\"}}],"
+                   "\"audios\":[{\"lang\":\"rus\",\"channels\":6,\"type\":{\"title\":\"Многоголосый\"},\"author\":{\"title\":\"LostFilm\"}},{\"lang\":\"eng\",\"type\":{\"title\":\"Оригинал\"},\"author\":null},{}],"
+                   "\"subtitles\":[{\"lang\":\"rus\",\"url\":\"http://a/1\",\"shift\":1.5,\"forced\":true},{\"lang\":\"rus\",\"url\":\"http://a/2\"},{\"lang\":\"rus\",\"url\":\"http://a/3\"},{\"lang\":\"eng\",\"url\":\"\"}]}]},"
+                   "{\"number\":2,\"episodes\":[{\"number\":1}]}]}}", 1, 4, &p));
+    assert(p.voices == 3 && !strcmp(p.voice[0].name, "LostFilm") && !strcmp(p.voice[0].more, "Многоголосый, русский, 5.1") && !strcmp(p.voice[1].name, "Оригинал"));
+    assert(p.subs == 3 && p.sub[0].shift == 1500 && !strcmp(p.sub[0].more, "только надписи") && strcmp(p.sub[1].more, p.sub[2].more));
+    assert(p.next_season == 2 && p.next_video == 1 && !p.before_video);
+    char url[100];
+    assert(kp_voice_address("http://a/master-v1a1.m3u8?t=1", 11, url, sizeof url) && !strcmp(url, "http://a/master-v1a12.m3u8?t=1"));
+    assert(!kp_voice_address("http://a/4.m3u8", 2, url, sizeof url) && !strcmp(url, "http://a/4.m3u8"));
+    Cue *c = subs_read("\xef\xbb\xbf" "1\r\n00:00:01,000 --> 00:00:04,000\r\n<i>Привет</i>, мир\r\nВторая &amp; строка\r\n\r\n3\r\n00:00:08,000 --> 00:00:07,000\r\nнет\r\n\r\n"
+                       "2\r\n00:00:03,500 --> 00:00:07,000\r\n{\\an8}Сверху", &n);
+    char said[80];
+    assert(n == 2 && !strcmp(c[0].text, "Привет, мир\nВторая & строка"));
+    subs_at(c, n, 3600, said, sizeof said);
+    assert(!strcmp(said, "Привет, мир\nВторая & строка\nСверху"));
+    subs_at(c, n, 7000, said, sizeof said);
+    assert(!*said);
+    subs_free(c, n);
+    c = subs_read("WEBVTT\n\n01:00.000 --> 01:02.500 line:90%\nHello\n\nx --> y\n<b\n00:01.000 --> 00:02.000", &n);
+    assert(n == 1 && c[0].from == 60000 && c[0].to == 62500);
+    subs_free(c, n);
+    assert(!subs_read("<html>", &n) && n == 0 && !subs_read(NULL, &n));
+
+    /* votes: the likes less the dislikes, and all of them; a vote's answer has its numbers in quotes */
+    Item it = { 0 };
+    assert(kp_details("{\"item\":{\"id\":96,\"rating\":2282,\"rating_votes\":2448}}", &it) && it.likes == 2365 && it.dislikes == 83);
+    assert(kp_details("{\"item\":{\"id\":96,\"rating\":3429,\"rating_votes\":3740}}", &it) && it.likes == 3585 && it.dislikes == 156);
+    assert(kp_vote("{\"voted\":true,\"total\":\"5\",\"positive\":\"4\",\"negative\":\"1\",\"rating\":3}", &it) && it.likes == 4 && it.dislikes == 1);
+    assert(!kp_vote("{\"voted\":false}", &it) && !kp_vote("<html>", &it) && !kp_vote(NULL, &it) && it.likes == 4);
+
+    /* a title's page: two seasons, a trailer that is only YouTube's page; and one episode of it chosen */
+    const char *series = "{\"item\":{\"id\":7,\"director\":\"Баран бо Одар\",\"cast\":\"Луис Хофманн\",\"trailer\":{\"url\":\"https://youtu.be/x\"},\"seasons\":["
+        "{\"number\":1,\"episodes\":[{\"number\":1,\"watched\":1,\"duration\":3000},{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61}}]},"
+        "{\"number\":2,\"episodes\":[{\"number\":1,\"watching\":{\"status\":-1},\"files\":[{\"quality\":\"720p\",\"url\":{\"hls\":\"http://a/s2e1\"}}]}]}]}}";
+    Title t = { 0 };
+    assert(kp_title(series, &t) && t.n == 3 && t.ep[0].seen && t.ep[1].time == 61 && !t.ep[1].seen && t.ep[2].season == 2 && kp_next(&t) == 1);
+    assert(!t.trailer[0] && !strcmp(t.director, "Баран бо Одар") && t.ep[0].seconds == 3000);
+    assert(!kp_title("<html>", &t) && t.n == 3);
+    assert(kp_play(series, 2, 1, &p) && !strcmp(p.from_where[0].url, "http://a/s2e1") && p.season == 2 && p.video == 1);
+    assert(!kp_play(series, 2, 9, &p) && !kp_play(series, 1, 2, &p));
+    assert(kp_title("{\"item\":{\"id\":8,\"videos\":[]}}", &t) && t.n == 0 && kp_next(&t) == -1);
+    kp_item_free(&t.it);
+    free(t.ep);
+    /* the history: a title once, however many of its episodes there are */
+    assert(kp_more("{\"items\":[{\"title\":\"\\\"pagination\\\"\"}],\"pagination\":{\"total\":3,\"current\":2}}"));
+    assert(!kp_more("{\"pagination\":{\"total\":3,\"current\":3}}") && !kp_more("{\"items\":[]}") && !kp_more(NULL));
+    l = kp_items("{\"history\":[{\"item\":{\"id\":5,\"title\":\"A\",\"new\":2}},{\"item\":{\"id\":5,\"title\":\"A\",\"plot\":\"p\"}},{\"item\":{\"id\":6,\"title\":\"B\"}}]}", &n);
+    assert(n == 2 && l[0].fresh == 2 && l[1].id == 6 && !l[1].plot);
+    free(l);
+    l = kp_channels("{\"channels\":[{\"id\":3,\"title\":\"One\",\"logos\":{\"s\":\"http://l\"},\"stream\":\"http://s\"},{\"id\":4,\"title\":\"no stream\"}]}", &n);
+    assert(n == 1 && l[0].id == -4 && !strcmp(l[0].plot, "http://s") && !strcmp(l[0].poster, "http://l"));
+    kp_item_free(&l[0]);
+    free(l);
+    Option *g = kp_options("{\"items\":[{\"id\":1,\"title\":\"Комедия\",\"type\":\"movie\"},{\"id\":2,\"title\":\"Рок\",\"type\":\"music\"}]}", "music", &n);
+    assert(n == 1 && g[0].id == 2);
+    free(g);
+    Folder *f = kp_folders("{\"items\":[{\"id\":3,\"title\":\"Вечером\",\"count\":\"4\"},{\"title\":\"no id\"}]}", "items", &n);
+    assert(n == 1 && f[0].id == 3 && f[0].count == 4 && !strcmp(f[0].title, "Вечером"));
+    free(f);
+    assert(!kp_folders("{\"items\":{}}", "folders", &n) && n == 0);
+
+    char dir[] = "/tmp/kpuppy-test-XXXXXX", file[100];
+    assert(mkdtemp(dir));
+    kp_init(dir);
+    assert(!kp_signed_in());
+    Result r = { 0 };
+    next[0].status = 200, next[0].body = "{\"access_token\":\"a\",\"refresh_token\":\"r\",\"expires_in\":3600}";
+    kp_poll_code(&r);
+    assert(r.status == 200 && kp_signed_in());
+    /* a renewal the network lost leaves the sign-in; one KinoPub refuses ends it */
+    asked = 0;
+    next[0].status = 401, next[1].status = 0, next[1].body = NULL;
+    Reply a = kp_call("/v1/items", NULL);
+    assert(a.status == 0 && kp_signed_in());
+    free(a.body);
+    asked = 0;
+    next[1].status = 400;
+    a = kp_call("/v1/items", NULL);
+    assert(a.status == 401);
+    free(a.body);
+    kp_sign_out();
+    assert(!kp_signed_in());
+    snprintf(file, sizeof file, "rm -r %s", dir);
+    assert(system(file) == 0);
+    puts("kinopub: ok");
+    return 0;
+}

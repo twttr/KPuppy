@@ -1,7 +1,5 @@
-# Dependencies
+# Left by the web app, before 1.0.0
 node_modules/
-
-# Build output
 dist/
 
 # Package files
@@ -19,12 +17,9 @@ Thumbs.db
 
 # Logs
 *.log
-npm-debug.log*
 
 # Environment
 .env
-.env.local
-.env.*.local
 
 # Claude Code
 .claude/

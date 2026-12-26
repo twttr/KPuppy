@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""The whole app, built with CHECK=1, walked through its screens by a script on a stand-in KinoPub: an error with memory fails it.
+Needs xvfb-run and Mesa."""
+import concurrent.futures, os, re, struct, subprocess, sys, tempfile, zlib
+
+here = os.path.dirname(os.path.abspath(__file__))
+KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;3500 Return;3900 Escape;4000 Right;4100 Return;4400 Return;
+4600 Left;4700 Left;4800 Return;5400 Right;5500 Return;6300 Escape;6500 Down;6600 Right;6700 Return;6750 Down;7200 Return;7500 Escape;
+7600 Escape;7650 Escape;8000 Down;8100 Return;8800 Down;8900 Right;8950 Right;9000 Down;9100 Right;9200 y;9500 y;9600 Right;
+9700 Return;10500 Escape;10700 Down;10800 Right;10900 Return;10950 Escape;11000 Return;11010 Return;11020 Escape;11030 Escape;11500 0;
+11800 Escape;12000 Escape;12400 Down;12500 Down;12600 Down;12800 measure;13000 shot /dev/null;13500 quit"""
+# the player: an episode that ends in 2 s, the next one, its voices, subtitles, quality, the one after it, subtitles that aren't there
+PLAYER = """1000 Right;1400 Return;2600 Return;6300 shot /dev/null;7000 Return;9000 Down;9100 Return;9200 Down;9300 shot /dev/null;9400 Return;11000 S;
+11100 Down;11200 Down;11300 Return;12500 shot /dev/null;13000 V;13100 Escape;13300 S;13400 Up;13500 Escape;13600 Right;13700 Return;13800 Down;
+13900 Return;15900 Right;16000 Return;18000 S;18100 Down;18200 Down;18300 Return;19000 Escape;19100 Escape;20000 quit"""
+# a film that doesn't play in any way
+FAILS = "1000 Right;1400 Return;2600 Return;9500 shot /dev/null;9700 Escape;10000 quit"
+# the menu, every part of it, each setting, and out of the account
+MENU = """500 Up;600 Right;700 Return;1500 Down;1600 Up;1700 Up;1800 Right;1900 Return;2700 Up;2800 Right;2900 Return;3700 Up;3800 Right;3820 Right;3840 Right;3900 Return;
+4500 Return;4600 Up;4700 Return;4800 Down;4900 Return;5000 Down;5100 Return;5200 Down;5300 Return;5400 Down;5500 Return;5600 Down;5700 Return;5900 shot /dev/null;
+6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6550 Escape;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7720 Right;7740 Right;7800 Return;
+8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8600 Return;8700 Down;8720 Down;8740 Return;8900 shot /dev/null;9000 Down;9100 Return;9300 Return;10400 quit"""
+# the catalogue: a genre, its filters, pages, a title and back; the search: letters, a title, nothing found, no answer
+CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1220 Down;1250 Right;1300 Return;1900 shot /dev/null;2000 Up;2100 Right;2200 Return;2300 Down;2400 Return;2900 Up;
+2950 Right;3000 Return;3050 Down;3100 Return;3500 Down;3550 Down;3600 Down;3650 Down;3700 Down;3750 Down;3800 Down;3850 Down;3900 Down;3950 Down;4000 Down;4050 Down;4100 Down;4150 Down;4200 Down;4250 Down;
+4300 Down;4350 Down;4400 Down;4450 Down;4500 Return;5200 Escape;5300 Escape;5500 Escape;5600 Up;5700 Left;5800 Return;6000 Return;6050 Down;6100 Return;7300 shot /dev/null;
+7400 Down;7450 Down;7500 Down;7550 Down;7600 Return;8200 Escape;8300 Escape;8400 Up;8450 Right;8500 Right;8550 Right;8600 Right;8630 Right;8650 Return;9500 Return;10500 Up;11000 quit"""
+# the series' filters: a rating, 4K, finished ones; films have no such last one, so Right goes from 4K to the order
+FILTERS = """200 Up;250 Right;300 Right;350 Return;1000 Down;1050 Down;1100 Return;1900 Up;2000 Right;2050 Right;2100 Right;2150 Return;2200 Down;2250 Down;2300 Return;
+2500 Right;2550 Return;2600 Down;2650 Return;2800 Right;2850 Return;2900 Down;3300 shot /dev/null;3400 Return;3500 Right;3550 Return;3600 Down;3650 Return;3900 Escape;
+4000 Up;4050 Up;4080 Up;4100 Left;4150 Return;4800 Down;4850 Down;4900 Return;5500 Up;5550 Right;5600 Right;5650 Right;5700 Right;5750 Right;5800 Return;5850 Down;5900 Return;6500 shot /dev/null;6600 quit"""
+# the TV's keyboard: its key is the last of the digits' row
+TV_KEYS = """200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Ой;950 Clear;1000 type Тьма;1200 Backspace;1250 y;1300 Return;2700 shot /dev/null;2800 Return;3800 quit"""
+# TV channels, the history, a folder, a collection
+REST = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1350 Down;1400 Return;2200 Return;2400 Escape;2500 Up;2550 Up;2600 Right;2650 Return;
+3400 Right;3500 Return;4100 Escape;4200 Down;4250 Down;4300 Return;5000 Right;5050 Down;5100 shot /dev/null;5200 Return;5800 Escape;5900 Escape;6000 Right;6050 Right;6100 Return;
+6600 shot /dev/null;6700 Escape;6800 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Return;8500 Down;8600 Right;8700 Return;9500 Return;10200 Escape;10300 Escape;10600 quit"""
+# the red key: a title out of the history, a new folder, away with it, and a title out of another
+CHANGES = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Right;500 Return;1500 V;1700 V;2700 Down;2800 Down;2900 Right;3000 Right;3100 Right;
+3300 shot /dev/null;3400 Return;3900 Return;4000 Right;4100 Return;4200 Up;4300 Down;4400 Down;4500 Down;4600 Left;4650 Left;4700 Left;4900 shot /dev/null;5000 Return;
+6500 V;6700 V;7900 Left;8000 Left;8100 Left;8200 Return;9000 Right;9200 V;10000 shot /dev/null;10200 Escape;11500 shot /dev/null;11600 quit"""
+# a vote for the title, a second one that isn't counted
+VOTES = """500 Return;1500 shot /dev/null;1600 Left;%s2300 Return;2800 Left;2900 Return;3400 shot /dev/null;3600 quit""" % "".join("%d Right;" % t for t in range(1700, 2050, 50))
+# the title's people: an actor's films, a new choice while posters come, one of them opened, someone with none, similar ones again; a whole season
+PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2300 Return;2400 Down;2450 Down;2500 Return;2900 shot /dev/null;
+3000 Up;3050 Up;3060 Up;3100 Return;3150 Down;3200 Return;3700 Return;5000 Escape;5100 Up;5150 Up;5160 Up;5200 Return;5250 Down;5300 Down;5350 Down;5400 Down;5450 Down;5460 Down;
+5500 Return;6000 Return;6100 Return;7000 Up;7050 Up;7100 y;7300 y;8500 shot /dev/null;9000 y;9200 Down;9300 y;9500 Escape;10500 quit"""
+# the remote's other keys: pause, play, forward, the next episode and the one before; a film left by closing the app; channels up and down
+MEDIA = """1000 Right;1400 Return;2600 Return;5000 Pause;5300 AudioPlay;5500 AudioNext;5600 shot /dev/null;6500 PageUp;8500 PageDown;10500 AudioNext;12500 quit"""
+CHANNELS = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1400 Return;2200 PageUp;3000 PageDown;3400 PageDown;3800 PageDown;4600 AudioStop;5000 shot /dev/null;5200 quit"""
+PERSON = "200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Нолан;2500 Return;2700 Right;2750 Right;2800 Right;2850 Right;2900 shot /dev/null;3000 Return;4000 quit"
+START = 4000  # ms for the first screen to come, on a slow machine
+WANTED = ["/v1/device/notify: 200", "row 1: anew, ", "page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
+PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
+          "720p/master-v1a2.m3u8, voice -1", "video 4, season 1", "subtitles: status 404", "the end;"]
+
+
+def png(w, h, colour):
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + bytes(colour) * w) * h)) + chunk(b"IEND", b""))
+
+
+def walk(number, keys, wanted, more):
+    """One run on a KinoPub of its own; what went wrong, or None."""
+    port = 8090 + number
+    with tempfile.TemporaryDirectory() as d:
+        os.mkdir(d + "/posters")
+        open(d + "/posters/p.jpg", "wb").write(png(300, 450, (150, 60, 40)))
+        open(d + "/wide.jpg", "wb").write(png(1280, 720, (40, 60, 150)))
+        open(d + "/catalog.tsv", "w").write("".join("p\t%d\tНазвание %d / Title %d\n" % (1950 + i, i, i) for i in range(24)))
+        # signed in already: the sign-in has its own test
+        open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
+        server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)])
+        try:
+            script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
+            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_SCRIPT=script, ASAN_OPTIONS="detect_leaks=0", **more)
+            run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        finally:
+            server.kill()
+    missing = [w for w in wanted if w not in run.stdout]
+    if run.returncode or missing:
+        return "%s\nwalk %d: exit status %d, not in the log: %s" % (run.stdout, number, run.returncode, missing)
+    print("walk %d: ok, %d answers" % (number, run.stdout.count(": 200")))
+
+
+RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
+        (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"}),
+        (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "the TV out of the account's list: status 200", "sign-in code: status 200", "the end;"], {}),
+        (CATALOGUE, ["catalogue: movie, genre 1", "/v1/countries: 200", "/v1/items/search: 200", "page of title", "/v1/items/search: 500", "the end;"], {}),
+        (REST, ["/v1/tv: 200", "play: channel", "/v1/history: 200", "page of title", "/v1/bookmarks/1: 200", "/v1/collections/view: 200", "the end;"], {}),
+        (TV_KEYS, ["the TV's keyboard: asked for", "the TV's keyboard: 8 bytes", "backspace", "the TV's keyboard: let go", "the TV's keyboard: cleared", "/v1/items/search: 200", "page of title", "the end;"], {}),
+        (CHANGES, ["/v1/history/clear-for-item: 200", "/v1/bookmarks/create: 200", "/v1/bookmarks/remove-folder: 200", "/v1/bookmarks/remove-item: 200", "row 0: anew, 9", "row 2: anew, 5", "row 2: anew, 4", "the end;"], {}),
+        (PEOPLE, ["/v1/items: 200", "/v1/watching/toggle: 200", "row 1: anew, ", "the end;"], {}),
+        (VOTES, ["vote -1: {\"voted\": true", "vote 1: {\"voted\": false", "/v1/items/vote: 200", "the end;"], {}),
+        (FILTERS, ["type=serial&sort=views-&perpage=48&page=1&conditions%5B0%5D=kinopoisk_rating%3E%3D7&quality=4&finished=1", "asked: /v1/items?type=movie&sort=views-&perpage=48&page=1\n", "the end;"], {}),
+        (MEDIA, ["voice -1, from 0 ms", "mark: 1852 s of video 3, season 1", "/v1/watching/marktime: 200", "the end;"], {}),
+        (CHANNELS, ["live2.m3u8", "live3.m3u8", "live1.m3u8", "live19.m3u8", "the end;"], {}),
+        (PERSON, ["page of title 7", "the end;"], {}))
+which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
+with concurrent.futures.ThreadPoolExecutor(3) as pool:
+    wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
+sys.exit("\n".join(wrong) or None)

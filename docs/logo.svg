@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>KPuppy</title><rect width="512" height="512" rx="112" fill="#16131F"/><g transform="translate(0 14)"><path d="M256 132 L196 62 M256 132 L316 62" stroke="#C4703A" stroke-width="18" stroke-linecap="round"/><circle cx="196" cy="60" r="17" fill="#FF4B3E"/><circle cx="316" cy="60" r="17" fill="#FF4B3E"/>
+<path d="M182 392 L160 432 M330 392 L352 432" stroke="#C4703A" stroke-width="26" stroke-linecap="round"/>
+<rect x="84" y="128" width="344" height="270" rx="64" fill="#FFF4E4"/>
+<path d="M300 128 H364 A64 64 0 0 1 428 192 V270 C360 276 296 230 300 128 Z" fill="#F0A860"/>
+<path d="M112 118 C40 104 14 190 30 288 C38 330 84 336 98 296 C108 262 104 214 136 160 Z" fill="#C4703A"/>
+<path d="M400 118 C472 104 498 190 482 288 C474 330 428 336 414 296 C404 262 408 214 376 160 Z" fill="#C4703A"/>
+<g transform="translate(256 262) scale(1.18) translate(-256 -274)"><circle cx="192" cy="242" r="21" fill="#1B1420"/><circle cx="320" cy="242" r="21" fill="#1B1420"/><circle cx="199" cy="235" r="7" fill="#fff"/><circle cx="327" cy="235" r="7" fill="#fff"/><path d="M232 284 L232 340 L282 312 Z" fill="#FF4B3E" stroke="#FF4B3E" stroke-width="18" stroke-linejoin="round"/></g></g></svg>

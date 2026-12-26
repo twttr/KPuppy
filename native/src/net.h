@@ -1,0 +1,45 @@
+/* HTTPS requests on worker threads. A finished one is taken by the main thread with net_poll(). */
+#ifndef KP_NET_H
+#define KP_NET_H
+#include <SDL.h>
+#include <stddef.h>
+
+typedef struct {
+    int status; /* 0: no answer */
+    char *body; /* NUL-terminated, malloc'd */
+    size_t len;
+} Reply;
+
+/* Blocking. post NULL: GET; a form, or JSON when it begins with a brace. bearer may be NULL. */
+Reply http(const char *url, const char *post, const char *bearer);
+
+typedef struct Result {
+    int tag, a, b;   /* the caller's own */
+    int status;
+    char *body;      /* job_api */
+    unsigned char *rgba; /* job_image */
+    int w, h;
+    struct Result *next;
+} Result;
+
+extern Uint32 net_event; /* pushed when a result is ready */
+
+void net_start(const char *ca_file);
+/* An API call, with the token kept in kinopub.c; post as http() takes it. */
+/* Set before net_start(): called on the worker with each picture once it's decoded. */
+extern void (*net_decoded)(Result *r);
+void job_api(const char *path, const char *post, int tag, int a, int b);
+/* Any blocking work: fn fills r. about: a word for it, in r->body; may be NULL. */
+void job_call(void (*fn)(Result *r), const char *about, int tag, int b);
+/* Why a stream may not play: fetches the playlist at r->body, one of those it names and a piece of the film. status: of the last one
+ * fetched; the log has the rest. */
+void stream_look(Result *r);
+/* A picture, shrunk to cover fit_w x fit_h. rank: the lower goes first; 1 the screen's own, 2 and on its distance from the focus. */
+void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int rank);
+/* Takes a job back. 0: a worker has it already, or it's done. */
+int job_drop(int tag, int a, int b);
+/* A file from anywhere, without the token. */
+void job_file(const char *url, int tag, int a, int b);
+Result *net_poll(void);
+void result_free(Result *r);
+#endif
