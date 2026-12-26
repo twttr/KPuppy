@@ -22,6 +22,7 @@ enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
 enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
 enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
+enum { PIECE = 12000 }; /* ms: a seek lands at the beginning of a piece of the stream, up to that much early. So nearer to its end an intro isn't passed over: it could go back */
 enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
 static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
 
@@ -743,13 +744,13 @@ void player_tick(Uint32 now, const VideoInfo *v)
     }
     int in = -1;
     for (int i = 0; i < SKIPS && v->shown && P.seek_to < 0; i++)
-        if (v->position >= P.skip[i].from && v->position < P.skip[i].to - 2000 && (i != CREDITS || P.p.next_video)) in = i;
+        if (v->position >= P.skip[i].from && v->position < P.skip[i].to - (i == CREDITS ? 2000 : PIECE) && (i != CREDITS || P.p.next_video)) in = i;
     if (in != P.offer) P.offer = in, P.offer_at = now, moving = 1;
     if (P.seek_to >= 0 && P.seek_at && now - P.seek_at > 500) {
         video_seek(P.seek_to);
         P.seek_at = 0;
         P.key_at = now;
-    } else if (P.seek_to >= 0 && !P.seek_at && (abs(v->position - P.seek_to) < 5000 || now - P.key_at > 6000)) {
+    } else if (P.seek_to >= 0 && !P.seek_at && (abs(v->position - P.seek_to) < PIECE || now - P.key_at > 6000)) {
         P.seek_to = -1;
     }
     if (v->duration > 0) P.length = v->duration;
