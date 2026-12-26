@@ -4,7 +4,8 @@ A test of an idea: KPuppy drawn by the TV's GPU, in the style of
 [Home+](https://github.com/pbalazaar/home-plus). It installs beside the regular KPuppy
 as `com.kpuppy.prototype` and changes nothing in it.
 
-It has sign-in by code, rows of posters, the picture and plot of the title in focus, and a page for each title: director and
+It has sign-in by code, rows of posters, the picture, plot and ratings (KinoPub's own, Kinopoisk, IMDb) of the title in focus, and a
+page for each title: likes and dislikes with their counts, director and
 cast, seasons and episodes with what's been watched, bookmark folders, the watchlist, the trailer, similar titles and those of the
 same director or any of the actors. A film
 or an episode plays from where it was left, with pause and seeking, and the position is saved. The film's panel has voices,

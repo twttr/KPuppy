@@ -282,6 +282,10 @@ static int icon_inside(int kind, float x, float y)
         float el = sqrtf((x * 1.95f) * (x * 1.95f) + y * y);
         return fabsf(el - 0.40f) < T * 0.55f || fabsf(fabsf(y) - 0.20f) < T * 0.38f;
     }
+    case ICON_DISLIKE: y = -y; /* fall through */
+    case ICON_LIKE: /* a thumb: the cuff, the fist, the thumb leaning over it */
+        return in_rrect(x, y, -0.32f, 0.14f, 0.075f, 0.23f, 0.04f) || in_rrect(x, y, 0.10f, 0.14f, 0.28f, 0.23f, 0.10f) ||
+               sd_segment(x, y, -0.07f, 0.02f, 0.06f, -0.32f) < 0.095f || sd_segment(x, y, 0.0f, 0.02f, 0.07f, -0.20f) < 0.095f;
     }
     return 0;
 }

@@ -232,14 +232,16 @@ void draw_about(const Item *it, float foot, float a)
     char meta[420] = "", part[60];
 #define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
     if (it->year) ADD("%d", it->year);
+    /* before what can be long: the end of a long line is cut */
+    if (it->likes + it->dislikes > 0) ADD(T("Кинопаб %d%%"), (int)(100LL * it->likes / (it->likes + it->dislikes)));
+    if (it->kinopoisk > 0) ADD(T("КП %.1f"), it->kinopoisk);
+    if (it->imdb > 0) ADD("IMDb %.1f", it->imdb);
     size_t n = strlen(meta);
     if (it->genres[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->genres);
     n = strlen(meta);
     if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
     if (it->minutes >= 60) ADD(T("%d ч %02d мин"), it->minutes / 60, it->minutes % 60);
     else if (it->minutes) ADD(T("%d мин"), it->minutes);
-    if (it->kinopoisk > 0) ADD(T("КП %.1f"), it->kinopoisk);
-    if (it->imdb > 0) ADD("IMDb %.1f", it->imdb);
 #undef ADD
     /* from the bottom up, so its foot stays where it is */
     int plot = put_lines(U.medium, 27, it->plot, 0, 0, 1000, 4, 0, 0, 1);

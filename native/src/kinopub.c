@@ -249,6 +249,11 @@ static void fill(Item *it, const cJSON *o)
     if (num(o, "year")) it->year = (int)num(o, "year");
     if (num(o, "kinopoisk_rating")) it->kinopoisk = (float)num(o, "kinopoisk_rating");
     if (num(o, "imdb_rating")) it->imdb = (float)num(o, "imdb_rating");
+    if (at(o, "rating_votes")) { /* rating is the likes less the dislikes */
+        int votes = (int)num(o, "rating_votes"), rating = (int)num(o, "rating");
+        it->likes = (votes + rating) / 2;
+        it->dislikes = votes - it->likes;
+    }
     double d = num(at(o, "duration"), "average");
     if (d) it->minutes = (int)(d > 300 ? d / 60 : d); /* seconds, but for some titles minutes */
     const char *type = str(o, "type");
@@ -352,6 +357,18 @@ int kp_details(const char *json, Item *it)
     }
     cJSON_Delete(o);
     return ok;
+}
+
+int kp_vote(const char *json, Item *it)
+{
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    int counted = truth(at(o, "voted"));
+    if (at(o, "positive") && at(o, "negative")) {
+        it->likes = (int)num(o, "positive");
+        it->dislikes = (int)num(o, "negative");
+    }
+    cJSON_Delete(o);
+    return counted;
 }
 
 void kp_item_free(Item *it)

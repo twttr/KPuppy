@@ -12,6 +12,7 @@ plot = ("Экспедиция возвращается на Землю с гру
 polls, told = 0, []
 seen, followed = {(5, 1, 1), (5, 1, 2)}, {10}  # (title, season, episode); titles
 folders = [{"id": 1, "title": "Посмотреть вечером", "count": 12}, {"id": 2, "title": "Для всей семьи", "count": 3}, {"id": 3, "title": "Документальное", "count": 0}]
+votes, voted = [[2365, 83], [5, 0], [0, 0]], set()  # for and against, of every third title; who has voted
 inside = {(4, 1)}  # (title, folder)
 taken, cleared = set(), set()  # out of a folder's list, (title, folder); out of the history
 
@@ -21,7 +22,8 @@ def item(i, full):
     pic = "http://127.0.0.1:%d/posters/%s.jpg" % (port, file)
     it = {"id": i + 1, "type": "serial" if i % 5 == 4 else "movie", "title": title, "year": int(year),
           "posters": {"small": pic, "medium": pic, "big": pic}, "genres": [{"title": "Фантастика"}, {"title": "Триллер"}],
-          "countries": [{"title": "США"}], "duration": {"average": 5400 + i * 60}, "kinopoisk_rating": 7.8, "imdb_rating": "7.4"}
+          "countries": [{"title": "США"}], "duration": {"average": 5400 + i * 60}, "kinopoisk_rating": 7.8, "imdb_rating": "7.4",
+          "rating": votes[i % 3][0] - votes[i % 3][1], "rating_votes": sum(votes[i % 3])}
     if i % 7 == 6:
         it["plot"], it["posters"]["wide"] = plot, "http://127.0.0.1:%d/catalog.tsv" % port  # not a picture
     if full:
@@ -127,6 +129,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p == "/v1/watching/togglewatchlist":
             followed.symmetric_difference_update({q["id"]})
             return self.answer(200, {"status": 200})
+        if p == "/v1/items/vote":
+            v, new = votes[(q["id"] - 1) % 3], q["id"] not in voted  # a second vote isn't counted: a guess, KinoPub's papers don't say
+            voted.add(q["id"])
+            v[1 - q["like"]] += new
+            return self.answer(200, {"voted": new, "total": str(sum(v)), "positive": str(v[0]), "negative": str(v[1]), "rating": v[0] - v[1]})
         if p == "/v1/watching/marktime":
             return self.answer(200, {"status": 200})
         if p == "/v1/user":

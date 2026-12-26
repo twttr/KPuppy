@@ -74,6 +74,12 @@ int main(void)
     subs_free(c, n);
     assert(!subs_read("<html>", &n) && n == 0 && !subs_read(NULL, &n));
 
+    /* votes: the likes less the dislikes, and all of them; a vote's answer has its numbers in quotes */
+    Item it = { 0 };
+    assert(kp_details("{\"item\":{\"id\":96,\"rating\":2282,\"rating_votes\":2448}}", &it) && it.likes == 2365 && it.dislikes == 83);
+    assert(kp_vote("{\"voted\":true,\"total\":\"5\",\"positive\":\"4\",\"negative\":\"1\",\"rating\":3}", &it) && it.likes == 4 && it.dislikes == 1);
+    assert(!kp_vote("{\"voted\":false}", &it) && !kp_vote("<html>", &it) && !kp_vote(NULL, &it) && it.likes == 4);
+
     /* a title's page: two seasons, a trailer that is only YouTube's page; and one episode of it chosen */
     const char *series = "{\"item\":{\"id\":7,\"director\":\"Баран бо Одар\",\"cast\":\"Луис Хофманн\",\"trailer\":{\"url\":\"https://youtu.be/x\"},\"seasons\":["
         "{\"number\":1,\"episodes\":[{\"number\":1,\"watched\":1,\"duration\":3000},{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61}}]},"

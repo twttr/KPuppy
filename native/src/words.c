@@ -80,6 +80,10 @@ static const struct { const char *is[3]; } all[] = {
     /* a title */
     { { "%d ч %02d мин", "%d h %02d min", "%d Std. %02d Min." } },
     { { "%d мин", "%d min", "%d Min." } },
+    { { "Кинопаб %d%%", "KinoPub %d%%", "KinoPub %d%%" } },
+    { { "Не получилось проголосовать", "Couldn't vote", "Abstimmen hat nicht geklappt" } },
+    { { "Кинопаб не засчитал голос. Похоже, ты уже голосовал раньше.", "KinoPub didn't count the vote. You may have voted before.",
+        "KinoPub hat die Stimme nicht gezählt. Vielleicht hast du schon abgestimmt." } },
     { { "КП %.1f", "KP %.1f", "KP %.1f" } },
     { { "  ·  КП %.1f", "  ·  KP %.1f", "  ·  KP %.1f" } },
     { { "Кинопаб не отвечает", "KinoPub isn't answering", "KinoPub antwortet nicht" } },
