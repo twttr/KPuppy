@@ -828,7 +828,7 @@ static void draw_list(const Page *p, float a)
     int n = lines(p), shown = n < LINES_SEEN ? n : LINES_SEEN, menu[MENU_LINES];
     if (p->drawn == MENU_LIST) menu_lines(p, menu);
     if (p->drawn == MENU_LIST && !n) shown = 3; /* about as many as there will be */
-    float w = 720, h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
+    float w = p->drawn == MENU_LIST ? 860 : 720, h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
     r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
@@ -876,7 +876,11 @@ void title_draw(void)
     char s[500];
     if (hero > 0) {
         draw_about(&t->it, 500 + y, hero);
-        if (p->zone == BUTTONS && long_plot(p)) put(U.medium, 24, T("Вверх: описание целиком"), LEFT + 1030, 500 + y, 0, 0, hero * 0.5f);
+        if (p->zone == BUTTONS && long_plot(p)) {
+            const char *hint = T("Вверх: описание целиком");
+            r_shape(LEFT + 1030, 478 + y, (float)text_w(U.semi, 24, hint) + 44, 44, 22, 20, 20, 24, (Uint8)(170 * hero), 0, 1, 1); /* (the picture may be a bright one) */
+            put(U.semi, 24, hint, LEFT + 1052, 500 + y, 0, 0, hero * 0.9f);
+        }
         if (t->director[0]) snprintf(s, sizeof s, T("Режиссёр: %s"), t->director), put(U.medium, 24, s, LEFT, 556 + y, 1000, 0, hero * 0.66f);
         if (t->cast[0]) snprintf(s, sizeof s, T("В ролях: %s"), t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1000, 0, hero * 0.66f);
         part("words");
