@@ -74,7 +74,7 @@ jobs:
           native/android/deps.sh
           native/android/gradlew -p native/android --console=plain assembleRelease assembleDebug
           cp native/android/app/build/outputs/apk/release/app-release.apk native/build/kpuppy.apk
-          "$ANDROID_HOME"/build-tools/36*/apksigner verify --print-certs native/build/kpuppy.apk | grep SHA-256
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs native/build/kpuppy.apk | grep SHA-256
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
