@@ -166,12 +166,23 @@ int main(void)
     assert(!strcmp(kinopub.list_address(&(List){ KP_HISTORY, .many = 40 }, 0), "/v1/history?perpage=40") && !strcmp(kinopub.list_address(&(List){ KP_FOLLOWED }, 0), "/v1/watching/serials?subscribed=1"));
     kinopub.ask_search("a b&", IN_CAST, 48, 1, 0, 0, 0);
     assert(!strcmp(said_path, "/v1/items/search?perpage=48&page=1&field=cast&q=a%20b%26"));
-    kinopub.tell_seen(7, 2, 0, 0, 0, 0);
+    kinopub.tell_season(7, 2, 0, 0, 0);
     assert(!strcmp(said_path, "/v1/watching/toggle?id=7&season=2") && !strcmp(said_post, "none"));
-    kinopub.tell_seen(7, 0, 1, 0, 0, 0);
+    kinopub.tell_seen(7, 0, 1, 1, 0, 0, 0);
     assert(!strcmp(said_path, "/v1/watching/toggle?id=7&video=1"));
     kinopub.tell_new_folder("Моё \"1\\2\"\n", 0, 0, 0);
     assert(!strcmp(said_post, "{\"title\":\"Моё \\\"1\\\\2\\\"\"}"));
+
+    /* what VoKino is told */
+    int id = kp_id("64a1b2c3d4e5f60718290011");
+    assert(id > 0 && kp_id("64a1b2c3d4e5f60718290011") == id && kp_id("64a1b2c3d4e5f60718290012") != id && !strcmp(kp_key(id), "64a1b2c3d4e5f60718290011"));
+    vokino.tell_time(id, 2, 5, 61, 3000, 0, 0, 0);
+    assert(!strcmp(said_path, "/v2/timeline/watch?ident=64a1b2c3d4e5f60718290011_2_5&current=61&time=3000&webplayer=true"));
+    vokino.tell_time(id, 0, 1, 61, 0, 0, 0, 0); /* its length isn't known: that place would mean nothing */
+    assert(!strcmp(said_path, "nothing"));
+    vokino.tell_seen(id, 0, 1, 0, 0, 0, 0);
+    assert(!strcmp(said_path, "/v2/timeline/unwatch?ident=64a1b2c3d4e5f60718290011"));
+    assert(!vokino.list_address(&(List){ KP_FOLDERS }, 0) && !kinopub.list_address(&(List){ KP_FOLDER }, 0));
 
     /* what's kept for the next run */
     size_t len;
