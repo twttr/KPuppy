@@ -27,7 +27,7 @@ enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H 
 enum { ROW_PITCH = PANEL_H + 68 };
 enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TAG_NOTIFY, TAG_CHANGED }; /* (player.h and title.h have their own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
-enum { KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
+enum { KEY_PLAY = 450, KEY_CHANNEL_UP = 480, KEY_CHANNEL_DOWN = 481, KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
 typedef struct {
     const char *title, *path, *type; /* path: may take two years, the last and this one */
@@ -51,7 +51,7 @@ static Row movie_rows[] = {
     { "Новые", "/v1/items?type=movie&sort=created-&perpage=40" },
     { "Сейчас смотрят", "/v1/items/hot?type=movie&perpage=40" },
     { "Каталог по жанрам", "/v1/genres", "movie", GENRES },
-    { "Популярные", "/v1/items?type=movie&sort=views-&perpage=40" },
+    { "Популярные", "/v1/items/popular?type=movie&perpage=40" },
     { "Любимое у зрителей", "/v1/items?type=movie&sort=rating-&perpage=40" },
     { "С высокой оценкой", "/v1/items?type=movie&sort=kinopoisk_rating-&perpage=40" },
 };
@@ -59,7 +59,7 @@ static Row serial_rows[] = {
     { "Новые", "/v1/items?type=serial&sort=created-&perpage=40" },
     { "Сейчас смотрят", "/v1/items/hot?type=serial&perpage=40" },
     { "Каталог по жанрам", "/v1/genres", "serial", GENRES },
-    { "Популярные", "/v1/items?type=serial&sort=views-&perpage=40" },
+    { "Популярные", "/v1/items/popular?type=serial&perpage=40" },
     { "Любимое у зрителей", "/v1/items?type=serial&sort=rating-&perpage=40" },
     { "С высокой оценкой", "/v1/items?type=serial&sort=kinopoisk_rating-&perpage=40" },
 };
@@ -1005,6 +1005,13 @@ static SDL_Keycode remote_key(SDL_Keycode k)
     case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDLK_KP_ENTER: return SDLK_RETURN;
     case SDL_SCANCODE_0: return SDLK_0;
     case SDL_SCANCODE_AC_BACK: return SDLK_AC_BACK;
+    case KEY_PLAY: case SDL_SCANCODE_AUDIOPLAY: return SDLK_AUDIOPLAY;
+    case SDL_SCANCODE_PAUSE: return SDLK_PAUSE;
+    case SDL_SCANCODE_STOP: case SDL_SCANCODE_AUDIOSTOP: return SDLK_AUDIOSTOP;
+    case 285: return SDLK_AUDIOPREV; /* rewind */
+    case 286: return SDLK_AUDIONEXT; /* fast forward */
+    case KEY_CHANNEL_UP: return SDLK_PAGEUP;
+    case KEY_CHANNEL_DOWN: return SDLK_PAGEDOWN;
     default: return k;
     }
 }
@@ -1050,7 +1057,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (S.screen == PLAYER && (k == KEY_RED || k == KEY_GREEN)) k = k == KEY_RED ? SDLK_v : SDLK_s;
-    if (S.screen == PLAYER && (k == SDLK_v || k == SDLK_s)) {
+    if (S.screen == PLAYER && (k == SDLK_v || k == SDLK_s || player_media_key(k))) {
         player_key(k);
         return 1;
     }
@@ -1354,6 +1361,11 @@ int main(void)
         }
         textures_before = r_textures_made();
         if (!moving) last = 0;
+    }
+    player_leave();
+    for (Uint32 since = SDL_GetTicks(); player_saving() && SDL_GetTicks() - since < 2000; SDL_Delay(10)) {
+        Result *r = net_poll();
+        if (r) take(r), result_free(r);
     }
     video_quit();
     say("the end; memory %d MB", resident_mb());

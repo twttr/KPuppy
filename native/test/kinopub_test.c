@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include "kinopub.h"
 #include "subs.h"
+#include "words.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +38,7 @@ int main(void)
     assert(n == 0);
     free(l);
 
+    assert(words_of_locale("en-GB") == 1 && words_of_locale("de") == 2 && words_of_locale("uk-UA") == 0 && words_of_locale("") == 0 && words_of_locale("fil-PH") == 1);
     Play p;
     /* the first episode not watched, at its place, in 1080p */
     assert(kp_play("{\"item\":{\"id\":7,\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1,\"watching\":{\"status\":1,\"time\":9}},"
@@ -56,7 +58,7 @@ int main(void)
                    "{\"number\":2,\"episodes\":[{\"number\":1}]}]}}", 1, 4, &p));
     assert(p.voices == 3 && !strcmp(p.voice[0].name, "LostFilm") && !strcmp(p.voice[0].more, "Многоголосый, русский, 5.1") && !strcmp(p.voice[1].name, "Оригинал"));
     assert(p.subs == 3 && p.sub[0].shift == 1500 && !strcmp(p.sub[0].more, "только надписи") && strcmp(p.sub[1].more, p.sub[2].more));
-    assert(p.next_season == 2 && p.next_video == 1);
+    assert(p.next_season == 2 && p.next_video == 1 && !p.before_video);
     char url[100];
     assert(kp_voice_address("http://a/master-v1a1.m3u8?t=1", 11, url, sizeof url) && !strcmp(url, "http://a/master-v1a12.m3u8?t=1"));
     assert(!kp_voice_address("http://a/4.m3u8", 2, url, sizeof url) && !strcmp(url, "http://a/4.m3u8"));

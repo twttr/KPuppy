@@ -31,6 +31,9 @@ static const struct { const char *name, *condition; } ratings[] = {
 enum { RATINGS = sizeof ratings / sizeof *ratings };
 enum { SORTS = sizeof sorts / sizeof *sorts, SINGLE_YEARS = 10, YEARS = 1 + SINGLE_YEARS + 6 };
 
+/* KinoPub's search looks in titles alone, unless it's told where: once those end, people follow. */
+static const char *const fields[] = { "", "&field=director", "&field=cast" };
+
 static struct {
     int open, gen;             /* what it is, 0: closed; gen: an answer to what was asked before the last change is dropped */
     char type[16], name[160], path[120]; /* path: a list's */
@@ -44,6 +47,7 @@ static struct {
     int opts[2];
     float pill_x[FILTERS + 1], list_in;
     char q[160];
+    int field;                        /* of fields[], where q is looked for now */
     int looked_for;                   /* q's answer is here or on its way */
     Uint32 typed;
     int changing;                     /* an answer to a change of the bookmarks is awaited */
@@ -73,7 +77,7 @@ static void drop_items(void)
     free(P.cards);
     P.items = NULL;
     P.cards = NULL;
-    P.n = P.page = P.more = P.asked = P.failed = P.focus = P.changing = 0;
+    P.n = P.page = P.more = P.asked = P.failed = P.focus = P.changing = P.field = 0;
     P.y = P.yv = 0;
     P.gen++;
 }
@@ -104,7 +108,7 @@ static void ask(void)
         snprintf(path, sizeof path, "%s%cperpage=%d&page=%d", P.path, strchr(P.path, '?') ? '&' : '?', PER_PAGE, P.page + 1);
         if (P.open == CHANNELS) strcpy(path, P.path);
     } else if (P.open == SEARCH) {
-        n = snprintf(path, sizeof path, "/v1/items/search?perpage=%d&page=%d&q=", PER_PAGE, P.page + 1);
+        n = snprintf(path, sizeof path, "/v1/items/search?perpage=%d&page=%d%s&q=", PER_PAGE, P.page + 1, fields[P.field]);
         for (const unsigned char *c = (const unsigned char *)P.q; *c && n + 4 < (int)sizeof path; c++) n += snprintf(path + n, sizeof path - (size_t)n, "%%%02X", *c);
     } else {
         n = snprintf(path, sizeof path, "/v1/items?type=%s&sort=%s&perpage=%d&page=%d", P.type, sorts[P.pick[SORT]].id, PER_PAGE, P.page + 1);
@@ -273,18 +277,27 @@ static void take_page(Result *r)
         Card *cards = more ? realloc(P.cards, (size_t)(P.n + n) * sizeof *cards) : NULL;
         if (cards) {
             P.cards = cards;
-            memcpy(P.items + P.n, items, (size_t)n * sizeof *items);
-            memset(P.cards + P.n, 0, (size_t)n * sizeof *cards);
-            P.n += n;
+            for (int i = 0; i < n; i++) {
+                int there = 0;
+                for (int k = 0; k < P.n && P.field; k++) there |= P.items[k].id == items[i].id;
+                if (there) kp_item_free(&items[i]);
+                else P.cards[P.n] = (Card){ 0 }, P.items[P.n++] = items[i];
+            }
         } else for (int i = 0; i < n; i++) kp_item_free(&items[i]);
     }
     free(items);
     P.page = r->a;
     if (P.focus >= P.n) P.focus = P.n ? P.n - 1 : 0; /* the last one was taken out */
-    if (P.found && P.n) P.area = CARDS;
-    P.found = 0;
     P.more = kp_more(r->body);
     if (P.failed) P.page--, P.more = P.n > 0;
+    else if (P.open == SEARCH && !P.more && P.field < 2) {
+        P.field++;
+        P.page = 0;
+        P.more = 1;
+        if (P.n < 3 * ACROSS) ask(); /* else on the way down */
+    }
+    if (P.found && P.n) P.area = CARDS;
+    if (P.n || !P.asked) P.found = 0;
     keep_posters();
 }
 
@@ -460,6 +473,13 @@ static void key_row(int to)
 static void to_cards(void)
 {
     if (P.n) P.area = CARDS;
+}
+
+void grid_next_channel(int way)
+{
+    if (P.open != CHANNELS || !P.n) return;
+    P.focus = (P.focus + way + P.n) % P.n;
+    play_channel(P.items[P.focus].title, P.items[P.focus].plot);
 }
 
 static int card_key(SDL_Keycode k)

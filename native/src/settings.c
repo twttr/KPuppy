@@ -65,6 +65,23 @@ static void save(void)
     cJSON_Delete(o);
 }
 
+/* That of the TV's menu, till another is chosen. */
+static int menu_language(void)
+{
+    char text[1000] = "";
+    FILE *f = fopen("/var/luna/preferences/localeInfo", "r");
+    if (f) {
+        text[fread(text, 1, sizeof text - 1, f)] = 0;
+        fclose(f);
+    }
+    cJSON *o = cJSON_Parse(text);
+    const cJSON *ui = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(o, "localeInfo"), "locales"), "UI");
+    int language = words_of_locale(cJSON_IsString(ui) ? ui->valuestring : "");
+    say("the TV's menu: %s", cJSON_IsString(ui) ? ui->valuestring : "language unknown");
+    cJSON_Delete(o);
+    return language;
+}
+
 void settings_init(const char *data_dir)
 {
     char text[1000] = "";
@@ -78,6 +95,7 @@ void settings_init(const char *data_dir)
     const cJSON *q = cJSON_GetObjectItemCaseSensitive(o, "quality");
     for (int i = 0; i < 4; i++) if (cJSON_IsString(q) && !strcmp(q->valuestring, qualities[i].id)) strcpy(settings.quality, qualities[i].id);
     const cJSON *l = cJSON_GetObjectItemCaseSensitive(o, "language");
+    if (!cJSON_IsString(l)) words_language = menu_language();
     for (int i = 0; i < 3; i++) if (cJSON_IsString(l) && !strcmp(l->valuestring, languages[i].id)) words_language = i;
     settings.adaptive = kp_adaptive = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "adaptive"));
     settings.watching = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(o, "watching"));

@@ -169,6 +169,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, {"channels": [{"id": k, "title": "Канал %d" % k, "logos": {"s": item(k, False)["posters"]["small"]}, "stream": "http://127.0.0.1:%d/live%d.m3u8" % (port, k)} for k in range(1, 20)]})
         if p == "/v1/items/search" or "page" in q:
             page, words = q["page"], urllib.parse.parse_qs(url.query).get("q", [""])[0]
+            if words == "Нолан":  # nothing in the titles; what he directed, and what he's in, with one of the same
+                found = {"director": (3, 4, 5), "cast": (5, 6)}.get(urllib.parse.parse_qs(url.query).get("field", [""])[0], ())
+                return self.answer(200, {"items": [item(k, False) for k in found]})
             if "Ъ" in words:
                 return self.answer(500 if "ЪЪ" in words else 200, {"items": []})
             return self.answer(200, {"items": [item(k + 48 * page, False) for k in range(48 if page < 3 else 5)], "pagination": {"total": 3, "current": page, "perpage": 48}})
@@ -176,7 +179,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             who = [v[0] for k, v in urllib.parse.parse_qs(url.query).items() if k in ("actor", "director")][0]
             print("titles of", who, flush=True)
             return self.answer(200, {"items": [] if who.startswith("Марк") else [item(k, False) for k in range(9, 18 if who.startswith("Дени") else 40)]})
-        if p.startswith("/v1/items/") and p != "/v1/items/hot":
+        if p.startswith("/v1/items/") and p not in ("/v1/items/hot", "/v1/items/popular"):
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
         start = {"/v1/watching/movies": 3}.get(p, sum(url.query.encode()) % 40)
         n = 4 if "movies" in p else 20

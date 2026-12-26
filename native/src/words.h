@@ -2,6 +2,7 @@
 #ifndef KP_WORDS_H
 #define KP_WORDS_H
 extern int words_language; /* 0 Russian, 1 English, 2 German */
+int words_of_locale(const char *locale); /* "de-AT": 2 */
 #ifdef __GNUC__
 __attribute__((format_arg(1)))
 #endif

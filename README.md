@@ -27,7 +27,7 @@
 - 4K, HDR and HEVC, a choice of voices, subtitles and quality, and the next episode by itself
 - Continue watching, new episodes, history and bookmark folders, shared with your KinoPub account
 - Ratings from KinoPub, Kinopoisk and IMDb, likes and dislikes
-- Search, and a catalogue filtered by genre, country, year, rating, 4K and finished series
+- Search for titles, actors and directors, and a catalogue filtered by genre, country, year, rating, 4K and finished series
 - In English, Russian and German
 
 You need a KinoPub account with a subscription.

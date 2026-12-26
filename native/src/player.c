@@ -1,6 +1,7 @@
 /* See player.h. */
 #include "player.h"
 #include "cJSON.h"
+#include "grid.h"
 #include "log.h"
 #include "settings.h"
 #include "subs.h"
@@ -12,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK };
 enum { VOICE, SUBS, QUALITY, NEXT, PILLS };
@@ -32,6 +34,7 @@ static struct {
     int voice, subs, address; /* subs -1: off */
     int seek_to, mark_at, length;
     Uint32 seek_at, key_at, next_at, tried_at, again_at; /* tried_at: when the first address was; again_at: when a channel is */
+    int marks; /* on their way to KinoPub */
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
     float bar;
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
@@ -139,6 +142,7 @@ static int mark(void)
     if (P.p.season) snprintf(path + n, sizeof path - (size_t)n, "&season=%d", P.p.season);
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
     job_api(path, NULL, TAG_MARK, 0, 0);
+    P.marks++;
     return 1;
 }
 
@@ -248,9 +252,9 @@ void play_channel(const char *title, const char *url)
     play_other(title, T("Прямой эфир"), "channel", url);
 }
 
-static void play_next(void)
+static void play_episode(int season, int video)
 {
-    if (!P.p.next_video || P.asked) return;
+    if (!video || P.asked) return;
     mark();
     video_stop();
     drop_subs();
@@ -258,9 +262,12 @@ static void play_next(void)
     P.list = -1;
     P.zone = 0;
     P.p.label[0] = 0;
-    ask(P.p.next_season, P.p.next_video);
+    ask(season, video);
 }
 
+static void play_next(void) { play_episode(P.p.next_season, P.p.next_video); }
+
+int player_saving(void) { return P.marks > 0; }
 int player_asked(void) { return P.asked; }
 void player_forget(void) { P.asked = 0; }
 
@@ -291,6 +298,7 @@ void player_take(Result *r)
         start();
         break;
     case TAG_MARK:
+        P.marks--;
         say("mark: %.60s", r->body ? r->body : "no answer");
         rows_stale();
         if (!P.on) title_refresh();
@@ -387,8 +395,14 @@ static void step_pill(int dx)
     if (k >= 0 && k < PILLS) P.pill = k;
 }
 
-static void seek(const VideoInfo *v, int by)
+/* A held key goes by minutes after the first ten steps. */
+static void seek(const VideoInfo *v, int way)
 {
+    static Uint32 last;
+    static int held;
+    held = P.key_at - last < 300 ? held + 1 : 0;
+    last = P.key_at;
+    int by = way * (held < 10 ? 15000 : 60000);
     if (P.live || v->duration <= 0) return;
     int most = v->duration > 5000 ? v->duration - 5000 : 0;
     P.seek_to = (P.seek_to >= 0 ? P.seek_to : v->position) + by;
@@ -397,10 +411,35 @@ static void seek(const VideoInfo *v, int by)
     P.seek_at = P.key_at;
 }
 
+int player_media_key(SDL_Keycode k)
+{
+    return k == SDLK_AUDIOPLAY || k == SDLK_PAUSE || k == SDLK_AUDIOSTOP || k == SDLK_AUDIONEXT || k == SDLK_AUDIOPREV || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN;
+}
+
+static void media_key(SDL_Keycode k, const VideoInfo *v)
+{
+    if (k == SDLK_AUDIOSTOP) player_leave();
+    else if (P.asked) return;
+    else if ((k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) && P.live) grid_next_channel(k == SDLK_PAGEUP ? 1 : -1);
+    else if (k == SDLK_PAGEUP) play_next();
+    else if (k == SDLK_PAGEDOWN) play_episode(P.p.before_season, P.p.before_video);
+    else if (P.next_at) {
+        if (k == SDLK_AUDIOPLAY) play_next();
+    } else if (k == SDLK_AUDIONEXT || k == SDLK_AUDIOPREV) seek(v, k == SDLK_AUDIONEXT ? 1 : -1);
+    else if (v->state == (k == SDLK_PAUSE ? VIDEO_PLAYING : VIDEO_PAUSED)) {
+        video_pause(k == SDLK_PAUSE);
+        if (k == SDLK_PAUSE) mark();
+    }
+}
+
 void player_key(SDL_Keycode k)
 {
     VideoInfo v = video_info();
     P.key_at = SDL_GetTicks();
+    if (player_media_key(k)) {
+        media_key(k, &v);
+        return;
+    }
     if (P.next_at) { /* between two episodes */
         if (k == SDLK_RETURN) play_next();
         else if (k == SDLK_ESCAPE) player_leave();
@@ -433,7 +472,7 @@ void player_key(SDL_Keycode k)
         video_pause(v.state == VIDEO_PLAYING);
         if (v.state == VIDEO_PLAYING) mark();
     } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
-        seek(&v, k == SDLK_LEFT ? -15000 : 15000);
+        seek(&v, k == SDLK_LEFT ? -1 : 1);
     }
 }
 
@@ -607,7 +646,8 @@ void player_draw(const VideoInfo *v)
     } else if (v->state == VIDEO_FAILED && !P.asked) {
         put(U.bold, 48, T("Видео не запустилось"), W / 2.0f, 440, 0, 1, 1);
         /* the TV says the same of a file that isn't there and of one it can't play */
-        if (P.look_status == 403 || P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("У Кинопаба сейчас нет этого файла (%d)"), P.look_status);
+        if (P.look_status == 403) snprintf(s, sizeof s, T("Сервер не отдал видео (403). Попробуй другой в настройках. Если включён VPN, проверь его."));
+        else if (P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("У Кинопаба сейчас нет этого файла (%d)"), P.look_status);
         else snprintf(s, sizeof s, "%s", v->error);
         put(U.medium, 30, s, W / 2.0f, 520, 1500, 1, 0.8f);
         put(U.medium, 28, T("Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер."), W / 2.0f, 600, 0, 1, 0.6f);
@@ -635,7 +675,13 @@ void player_draw(const VideoInfo *v)
     put(U.semi, 26, s, x, 916, 0, 0, a);
     if (P.length > 0) {
         clock_text(s, sizeof s, P.length);
-        put(U.semi, 26, s, x + w, 916, 0, 2, a * 0.8f);
+        int length = put(U.semi, 26, s, x + w, 916, 0, 2, a * 0.8f);
+        time_t end = time(NULL) + (P.length - at) / 1000;
+        struct tm tm;
+        if (localtime_r(&end, &tm)) {
+            snprintf(s, sizeof s, T("до %d:%02d"), tm.tm_hour, tm.tm_min);
+            put(U.medium, 26, s, x + w - length - 24, 916, 0, 2, a * 0.6f);
+        }
     }
     if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), W / 2.0f, 916, 0, 1, a);
     draw_pills(a);

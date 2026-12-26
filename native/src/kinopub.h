@@ -44,6 +44,7 @@ typedef struct {
     Track voice[40], sub[60];
     int voices, subs;
     int next_video, next_season; /* the episode after it; next_video 0: there's none */
+    int before_video, before_season; /* the one before it, the same way */
     char label[200];      /* "Сезон 1, серия 3: ..." or "" */
     int video, season;    /* as marktime wants them; season 0: a film */
     int from;             /* seconds */

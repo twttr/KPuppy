@@ -8,12 +8,12 @@ KPuppy is a new app: native, drawn by the TV's graphics chip, with a new look an
 
 - A home screen with continue watching, your series, popular and new titles
 - Title pages with ratings from KinoPub, Kinopoisk and IMDb, likes and dislikes, seasons and episodes, the trailer, similar titles, and other titles of the director and the actors
-- A player that resumes where you stopped, with voices, subtitles, quality and the next episode
+- A player that resumes where you stopped, with voices, subtitles, quality, the next episode, and the remote's Play, Pause and channel keys
 - 4K, HDR and HEVC
 - A catalogue with filters by genre, country, year, rating, 4K and finished series
-- Search with a keyboard in both alphabets, or the TV's own
+- Search for titles, actors and directors, with a keyboard in both alphabets or the TV's own
 - History, bookmark folders, collections and live TV
-- English, Russian and German
+- English, Russian and German, after the language of the TV
 
 **Good to know**
 

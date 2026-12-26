@@ -45,6 +45,10 @@ VOTES = """500 Return;1500 shot /dev/null;1600 Left;%s2300 Return;2800 Left;2900
 PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2300 Return;2400 Down;2450 Down;2500 Return;2900 shot /dev/null;
 3000 Up;3050 Up;3060 Up;3100 Return;3150 Down;3200 Return;3700 Return;5000 Escape;5100 Up;5150 Up;5160 Up;5200 Return;5250 Down;5300 Down;5350 Down;5400 Down;5450 Down;5460 Down;
 5500 Return;6000 Return;6100 Return;7000 Up;7050 Up;7100 y;7300 y;8500 shot /dev/null;9000 y;9200 Down;9300 y;9500 Escape;10500 quit"""
+# the remote's other keys: pause, play, forward, the next episode and the one before; a film left by closing the app; channels up and down
+MEDIA = """1000 Right;1400 Return;2600 Return;5000 Pause;5300 AudioPlay;5500 AudioNext;5600 shot /dev/null;6500 PageUp;8500 PageDown;10500 AudioNext;12500 quit"""
+CHANNELS = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1400 Return;2200 PageUp;3000 PageDown;3400 PageDown;3800 PageDown;4600 AudioStop;5000 shot /dev/null;5200 quit"""
+PERSON = "200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Нолан;2500 Return;2700 Right;2750 Right;2800 Right;2850 Right;2900 shot /dev/null;3000 Return;4000 quit"
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["/v1/device/notify: 200", "row 1: anew, ", "page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
@@ -90,7 +94,10 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (CHANGES, ["/v1/history/clear-for-item: 200", "/v1/bookmarks/create: 200", "/v1/bookmarks/remove-folder: 200", "/v1/bookmarks/remove-item: 200", "row 0: anew, 9", "row 2: anew, 5", "row 2: anew, 4", "the end;"], {}),
         (PEOPLE, ["/v1/items: 200", "/v1/watching/toggle: 200", "row 1: anew, ", "the end;"], {}),
         (VOTES, ["vote -1: {\"voted\": true", "vote 1: {\"voted\": false", "/v1/items/vote: 200", "the end;"], {}),
-        (FILTERS, ["type=serial&sort=views-&perpage=48&page=1&conditions%5B0%5D=kinopoisk_rating%3E%3D7&quality=4&finished=1", "asked: /v1/items?type=movie&sort=views-&perpage=48&page=1\n", "the end;"], {}))
+        (FILTERS, ["type=serial&sort=views-&perpage=48&page=1&conditions%5B0%5D=kinopoisk_rating%3E%3D7&quality=4&finished=1", "asked: /v1/items?type=movie&sort=views-&perpage=48&page=1\n", "the end;"], {}),
+        (MEDIA, ["voice -1, from 0 ms", "mark: 1852 s of video 3, season 1", "/v1/watching/marktime: 200", "the end;"], {}),
+        (CHANNELS, ["live2.m3u8", "live3.m3u8", "live1.m3u8", "live19.m3u8", "the end;"], {}),
+        (PERSON, ["page of title 7", "the end;"], {}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

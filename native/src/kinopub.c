@@ -542,6 +542,10 @@ int kp_play(const char *json, int season, int video, Play *p)
             p->next_video = e[1].number;
             p->next_season = e[1].season;
         }
+        if (k) {
+            p->before_video = e[-1].number;
+            p->before_season = e[-1].season;
+        }
         if (e->season) snprintf(p->label, sizeof p->label, T("Сезон %d, серия %d%s%.120s"), e->season, e->number, *e->title ? ": " : "", e->title);
         else if (t.n > 1) snprintf(p->label, sizeof p->label, "%.180s", e->title);
     }

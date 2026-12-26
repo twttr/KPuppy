@@ -1,8 +1,19 @@
 /* See words.h. test/words_test.py looks that none is missing and that each has the same %s and %d. */
 #include "words.h"
+#include <stdio.h>
 #include <string.h>
 
 int words_language;
+
+/* Russian too for neighbours, whose own language the app hasn't, and where it's unknown: so are KinoPub's titles. */
+int words_of_locale(const char *locale)
+{
+    static const char *const russian[] = { "", "ru", "uk", "be", "kk", "ky", "uz", "tg", "hy", "az", "ka" };
+    char l[4] = "";
+    snprintf(l, sizeof l, "%.*s", (int)strcspn(locale, "-_"), locale);
+    for (unsigned i = 0; i < sizeof russian / sizeof *russian; i++) if (!strcmp(l, russian[i])) return 0;
+    return strcmp(l, "de") ? 1 : 2;
+}
 
 static const struct { const char *is[3]; } all[] = {
     /* the menu and the rows */
@@ -148,6 +159,8 @@ static const struct { const char *is[3]; } all[] = {
     { { "У Кинопаба сейчас нет этого файла (%d)", "KinoPub doesn't have this file right now (%d)", "KinoPub hat diese Datei gerade nicht (%d)" } },
     { { "Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер.", "Yellow or 0 shows the log. Back closes the player.", "Gelb oder 0 zeigt das Protokoll. Zurück schließt den Player." } },
     { { "Пауза", "Paused", "Pause" } },
+    { { "до %d:%02d", "ends at %d:%02d", "bis %d:%02d" } },
+    { { "Сервер не отдал видео (403). Попробуй другой в настройках. Если включён VPN, проверь его.", "The server refused the video (403). Try another one in the settings. If you use a VPN, check it.", "Der Server hat das Video verweigert (403). Probier einen anderen in den Einstellungen. Falls ein VPN läuft, prüf es." } },
     { { "Без названия", "Untitled", "Ohne Namen" } },
     { { "без названия", "untitled", "ohne Namen" } },
     { { "многоканальный", "multichannel", "Mehrkanal" } },

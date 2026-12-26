@@ -4,7 +4,7 @@
 
 | Button | Browsing | Title page | Player |
 |---|---|---|---|
-| Arrows | move | move | left and right seek by 15 seconds, down goes to the buttons |
+| Arrows | move | move | left and right seek by 15 seconds, faster when held; down goes to the buttons |
 | OK | open | press the button, play the episode | pause, or press the button |
 | Up from the first row | the menu | | |
 | Back | one step back, from the home screen: quit | the page before | close the list, then the player |
@@ -12,6 +12,8 @@
 | Green | | | subtitles |
 | Yellow | log | on an episode: watched or not; on a season: the same for all of it (press twice) | log |
 | 0 | log | log | log |
+| Play, Pause, Stop, rewind, fast forward | | | the same |
+| CH up, CH down | | | the next and the previous episode or channel |
 
 The Magic Remote's pointer works too.
 
@@ -30,6 +32,6 @@ The Magic Remote's pointer works too.
 | Stream | fixed: one quality from the first second; adaptive: follows the speed of the network, but starts low |
 | Server | where KinoPub sends video from |
 | 4K, HDR, HEVC | whether KinoPub offers these to this TV |
-| Language | English, Russian or German |
+| Language | English, Russian or German; the TV's own at first |
 
-A film stuttering? Try another server first, then a lower quality.
+A film stuttering, or the server refuses it (403)? Try another server first. Then a lower quality, or check your VPN.
