@@ -5,6 +5,7 @@
 
 #include <ctype.h>
 #include <fcntl.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -148,7 +149,8 @@ static int take_tokens(const char *json)
     return ok;
 }
 
-void kp_encode(char *out, size_t cap, const char *s)
+/* For an address. */
+static void encode(char *out, size_t cap, const char *s)
 {
     size_t n = 0;
     for (; *s && n + 4 < cap; s++) {
@@ -162,7 +164,7 @@ void kp_encode(char *out, size_t cap, const char *s)
 static int renew(void)
 {
     char url[260], coded[1600], body[2000];
-    kp_encode(coded, sizeof coded, refresh_token);
+    encode(coded, sizeof coded, refresh_token);
     snprintf(url, sizeof url, "%s/oauth2/token", base);
     snprintf(body, sizeof body, "grant_type=refresh_token&" CLIENT "&refresh_token=%s", coded);
     Reply a = http(url, body, NULL);
@@ -219,7 +221,7 @@ void kp_ask_code(Result *r)
 void kp_poll_code(Result *r)
 {
     char url[260], coded[400], body[800];
-    kp_encode(coded, sizeof coded, kp_code.code);
+    encode(coded, sizeof coded, kp_code.code);
     snprintf(url, sizeof url, "%s/oauth2/device", base);
     snprintf(body, sizeof body, "grant_type=device_token&" CLIENT "&code=%s", coded);
     Reply a = http(url, body, NULL);
@@ -331,6 +333,7 @@ Item *kp_channels(const char *json, int *n)
 
 Option *kp_options(const char *json, const char *type, int *n)
 {
+    if (type) type = !strcmp(type, "concert") ? "music" : !strncmp(type, "docu", 4) ? "docu" : !strcmp(type, "tvshow") ? "tvshow" : "movie";
     *n = 0;
     cJSON *o = json ? cJSON_Parse(json) : NULL;
     const cJSON *list = at(o, "items"), *v;
@@ -586,6 +589,151 @@ void kp_finding(char *server, size_t cap)
     snprintf(server, cap, "%s", tried);
     SDL_UnlockMutex(lock);
 }
+
+/* ---- what KinoPub is asked for ---- */
+
+int this_year(void)
+{
+    time_t t = time(NULL);
+    struct tm tm;
+    return localtime_r(&t, &tm) ? tm.tm_year + 1900 : 2026;
+}
+
+const char *kp_list_address(const List *l, int page)
+{
+    static const char *const order[] = { [KP_NEW] = "created-", [KP_VIEWED] = "views-", [KP_LIKED] = "rating-", [KP_BY_KINOPOISK] = "kinopoisk_rating-",
+                                         [KP_BY_IMDB] = "imdb_rating-", [KP_BY_YEAR] = "year-", [KP_LATELY] = "views-" };
+    static const char *const other[] = { [KP_HOT] = "items/hot", [KP_POPULAR] = "items/popular", [KP_GENRES] = "genres", [KP_COUNTRIES] = "countries",
+                                         [KP_COLLECTIONS] = "collections", [KP_COLLECTION] = "collections/view", [KP_CHANNELS] = "tv", [KP_BEGUN] = "watching/movies?subscribed=1",
+                                         [KP_FOLLOWED] = "watching/serials?subscribed=1", [KP_HISTORY] = "history", [KP_FOLDERS] = "bookmarks", [KP_FOLDER] = "bookmarks" };
+    static char path[400];
+    int n, from = l->from, to = l->to;
+#define ADD(...) (n += snprintf(path + n, sizeof path - (size_t)n, __VA_ARGS__))
+#define PARAM(...) (ADD("%c", strchr(path, '?') ? '&' : '?'), ADD(__VA_ARGS__))
+    if (l->what <= KP_LATELY) n = snprintf(path, sizeof path, "/v1/items?type=%s&sort=%s", l->type, order[l->what]);
+    else n = snprintf(path, sizeof path, "/v1/%s", other[l->what]);
+    if (l->what == KP_HOT || l->what == KP_POPULAR) PARAM("type=%s", l->type);
+    if (l->what == KP_COLLECTION) PARAM("id=%d", l->id);
+    if (l->what == KP_FOLDER) ADD("/%d", l->id);
+    if (l->what == KP_LATELY) to = this_year(), from = to - 1;
+    if (l->many) PARAM("perpage=%d", l->many);
+    if (page) PARAM("page=%d", page);
+    if (l->genre) PARAM("genre=%d", l->genre);
+    if (l->country) PARAM("country=%d", l->country);
+    if (from && from == to) PARAM("year=%d", to);
+    else if (from) PARAM("year=%d-%d", from, to);
+    if (l->kinopoisk || l->imdb) PARAM("conditions%%5B0%%5D=%s_rating%%3E%%3D%d", l->kinopoisk ? "kinopoisk" : "imdb", l->kinopoisk ? l->kinopoisk : l->imdb);
+    if (l->uhd) PARAM("quality=4");
+    if (l->finished) PARAM("finished=1"); /* (KinoPub ignores 0) */
+#undef PARAM
+#undef ADD
+    return path;
+}
+
+const char *kp_about_address(int id)
+{
+    static char path[64];
+    snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", id);
+    return path;
+}
+
+void kp_ask_list(const List *l, int page, int tag, int a, int b) { job_api(kp_list_address(l, page), NULL, tag, a, b); }
+void kp_ask_about(int id, int tag, int a, int b) { job_api(kp_about_address(id), NULL, tag, a, b); }
+void kp_ask_user(int tag, int a, int b) { job_api("/v1/user", NULL, tag, a, b); }
+void kp_ask_device(int tag, int a, int b) { job_api("/v1/device/info", NULL, tag, a, b); }
+
+/* An address with the numbers in it. */
+static void ask(int tag, int a, int b, const char *post, const char *format, ...)
+{
+    char path[160];
+    va_list v;
+    va_start(v, format);
+    vsnprintf(path, sizeof path, format, v);
+    va_end(v);
+    job_api(path, post, tag, a, b);
+}
+
+void kp_ask_similar(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/items/similar?id=%d", id); }
+void kp_ask_files(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/items/%d", id); }
+void kp_ask_folders_of(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/bookmarks/get-item-folders?item=%d", id); }
+void kp_tell_follow(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/watching/togglewatchlist?id=%d", id); }
+void kp_tell_vote(int id, int good, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/items/vote?id=%d&like=%d", id, good); }
+void kp_tell_forget(int id, int tag, int a, int b) { ask(tag, a, b, "", "/v1/history/clear-for-item?id=%d", id); } /* in a body it's a 400 */
+
+void kp_ask_search(const char *words, int where, int many, int page, int tag, int a, int b)
+{
+    /* it looks in titles alone, unless it's told where */
+    static const char *const places[PLACES] = { "", "&field=director", "&field=cast" };
+    char path[900], coded[800];
+    encode(coded, sizeof coded, words);
+    snprintf(path, sizeof path, "/v1/items/search?perpage=%d&page=%d%s&q=%s", many, page, places[where], coded);
+    job_api(path, NULL, tag, a, b);
+}
+
+void kp_ask_person(const char *name, int directs, int tag, int a, int b)
+{
+    char path[500], coded[370];
+    encode(coded, sizeof coded, name);
+    snprintf(path, sizeof path, "/v1/items?%s=%s&sort=views-&perpage=50", directs ? "director" : "actor", coded);
+    job_api(path, NULL, tag, a, b);
+}
+
+/* A film has no season: 0. */
+void kp_tell_time(int id, int season, int video, int seconds, int tag, int a, int b)
+{
+    if (season) ask(tag, a, b, NULL, "/v1/watching/marktime?id=%d&time=%d&video=%d&season=%d", id, seconds, video, season);
+    else ask(tag, a, b, NULL, "/v1/watching/marktime?id=%d&time=%d&video=%d", id, seconds, video);
+}
+
+void kp_tell_seen(int id, int season, int video, int tag, int a, int b)
+{
+    if (!video) ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&season=%d", id, season);
+    else if (season) ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&video=%d&season=%d", id, video, season);
+    else ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&video=%d", id, video);
+}
+
+void kp_tell_folder(int folder, int id, int in, int tag, int a, int b)
+{
+    char body[80];
+    snprintf(body, sizeof body, "{\"item\":%d,\"folder\":%d}", id, folder);
+    job_api(in ? "/v1/bookmarks/add" : "/v1/bookmarks/remove-item", body, tag, a, b);
+}
+
+void kp_tell_new_folder(const char *name, int tag, int a, int b)
+{
+    char body[400];
+    int n = snprintf(body, sizeof body, "{\"title\":\"");
+    for (const char *c = name; *c && n < (int)sizeof body - 5; c++) {
+        if (*c == '"' || *c == '\\') body[n++] = '\\';
+        if ((unsigned char)*c >= ' ') body[n++] = *c;
+    }
+    strcpy(body + n, "\"}");
+    job_api("/v1/bookmarks/create", body, tag, a, b);
+}
+
+void kp_tell_no_folder(int folder, int tag, int a, int b)
+{
+    char body[40];
+    snprintf(body, sizeof body, "{\"folder\":%d}", folder);
+    job_api("/v1/bookmarks/remove-folder", body, tag, a, b);
+}
+
+void kp_tell_setting(int device, const char *key, int value, int tag, int a, int b)
+{
+    char body[80];
+    snprintf(body, sizeof body, "{\"%s\":%d}", key, value);
+    ask(tag, a, b, body, "/v1/device/%d/settings", device);
+}
+
+void kp_tell_name(const char *hardware, int tag, int a, int b)
+{
+    char body[200];
+    snprintf(body, sizeof body, "{\"title\":\"LG webOS TV\",\"hardware\":\"%s\",\"software\":\"KPuppy " KPUPPY_VERSION "\"}", hardware);
+    say("the TV's name: %s", body);
+    job_api("/v1/device/notify", body, tag, a, b);
+}
+
+/* ---- another of its servers ---- */
 
 static int tell_server(int device, int server)
 {

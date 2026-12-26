@@ -165,11 +165,8 @@ static int mark(void)
     int s = v.position / 1000;
     if (!P.id || s < 5 || abs(s - P.mark_at) < 3) return 0;
     P.mark_at = s;
-    char path[160];
-    int n = snprintf(path, sizeof path, "/v1/watching/marktime?id=%d&time=%d&video=%d", P.id, s, P.p.video);
-    if (P.p.season) snprintf(path + n, sizeof path - (size_t)n, "&season=%d", P.p.season);
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
-    job_api(path, NULL, TAG_MARK, 0, 0);
+    kp_tell_time(P.id, P.p.season, P.p.video, s, TAG_MARK, 0, 0);
     P.marks++;
     return 1;
 }
@@ -256,12 +253,10 @@ static void drop_ahead(void)
 
 static void ask_title(void)
 {
-    char path[64];
     P.asked = P.id;
     if (P.ahead && SDL_GetTicks() - P.ahead_at < 600000) return; /* player_tick() has it */
     drop_ahead();
-    snprintf(path, sizeof path, "/v1/items/%d", P.id);
-    job_api(path, NULL, TAG_PLAY, P.id, 0);
+    kp_ask_files(P.id, TAG_PLAY, P.id, 0);
 }
 
 static void ask(int season, int video)
@@ -788,10 +783,8 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (v->duration > 0) P.length = v->duration;
     if (v->position / 1000 - P.mark_at > 60) mark();
     if (P.id && P.p.next_video && !P.ahead_asked && v->shown && P.length > 0 && v->position > (P.skip[CREDITS].to ? P.skip[CREDITS].from : P.length - 60000) - 15000) {
-        char path[64];
         P.ahead_asked = P.id;
-        snprintf(path, sizeof path, "/v1/items/%d", P.id);
-        job_api(path, NULL, TAG_AHEAD, P.id, 0);
+        kp_ask_files(P.id, TAG_AHEAD, P.id, 0);
     }
     if (P.cues) {
         /* the TV tells the position now and then, the words change in between */

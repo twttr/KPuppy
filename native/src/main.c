@@ -31,8 +31,8 @@ enum { TAG_ROW = 1, TAG_POSTER, TAG_DETAILS, TAG_PICTURE, TAG_CODE, TAG_POLL, TA
 enum { KEY_PLAY = 450, KEY_CHANNEL_UP = 480, KEY_CHANNEL_DOWN = 481, KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
 typedef struct {
-    const char *title, *path, *type; /* path: may take two years, the last and this one */
-    enum { TITLES, GENRES, CATALOGUES, COLLECTIONS, FOLDERS } kind; /* but for TITLES, tiles, their ids below 0. GENRES: of titles of the type */
+    const char *title;
+    List list;               /* what: 0: types[]. Of genres, collections, folders and types it's tiles, their ids below 0 */
     Item *items;
     Card *cards;
     int n, state, focus, first; /* state: 0 asked, 1 there, 2 empty or failed */
@@ -42,45 +42,45 @@ typedef struct {
 } Row;
 
 static Row home_rows[] = {
-    { "Продолжить просмотр", "/v1/watching/movies?subscribed=1" },
-    { "Мои сериалы", "/v1/watching/serials?subscribed=1" },
-    { "Популярные фильмы", "/v1/items?type=movie&sort=views-&perpage=20&year=%d-%d" },
-    { "Новые фильмы", "/v1/items?type=movie&sort=created-&perpage=20" },
-    { "Популярные сериалы", "/v1/items?type=serial&sort=views-&perpage=20&year=%d-%d" },
-    { "Новые сериалы", "/v1/items?type=serial&sort=created-&perpage=20" },
+    { "Продолжить просмотр", { KP_BEGUN } },
+    { "Мои сериалы", { KP_FOLLOWED } },
+    { "Популярные фильмы", { KP_LATELY, "movie", 20 } },
+    { "Новые фильмы", { KP_NEW, "movie", 20 } },
+    { "Популярные сериалы", { KP_LATELY, "serial", 20 } },
+    { "Новые сериалы", { KP_NEW, "serial", 20 } },
 };
 static Row movie_rows[] = {
-    { "Новые", "/v1/items?type=movie&sort=created-&perpage=40" },
-    { "Сейчас смотрят", "/v1/items/hot?type=movie&perpage=40" },
-    { "Каталог по жанрам", "/v1/genres", "movie", GENRES },
-    { "Популярные", "/v1/items/popular?type=movie&perpage=40" },
-    { "Любимое у зрителей", "/v1/items?type=movie&sort=rating-&perpage=40" },
-    { "С высокой оценкой", "/v1/items?type=movie&sort=kinopoisk_rating-&perpage=40" },
+    { "Новые", { KP_NEW, "movie", 40 } },
+    { "Сейчас смотрят", { KP_HOT, "movie", 40 } },
+    { "Каталог по жанрам", { KP_GENRES, "movie" } },
+    { "Популярные", { KP_POPULAR, "movie", 40 } },
+    { "Любимое у зрителей", { KP_LIKED, "movie", 40 } },
+    { "С высокой оценкой", { KP_BY_KINOPOISK, "movie", 40 } },
 };
 static Row serial_rows[] = {
-    { "Новые", "/v1/items?type=serial&sort=created-&perpage=40" },
-    { "Сейчас смотрят", "/v1/items/hot?type=serial&perpage=40" },
-    { "Каталог по жанрам", "/v1/genres", "serial", GENRES },
-    { "Популярные", "/v1/items/popular?type=serial&perpage=40" },
-    { "Любимое у зрителей", "/v1/items?type=serial&sort=rating-&perpage=40" },
-    { "С высокой оценкой", "/v1/items?type=serial&sort=kinopoisk_rating-&perpage=40" },
+    { "Новые", { KP_NEW, "serial", 40 } },
+    { "Сейчас смотрят", { KP_HOT, "serial", 40 } },
+    { "Каталог по жанрам", { KP_GENRES, "serial" } },
+    { "Популярные", { KP_POPULAR, "serial", 40 } },
+    { "Любимое у зрителей", { KP_LIKED, "serial", 40 } },
+    { "С высокой оценкой", { KP_BY_KINOPOISK, "serial", 40 } },
 };
 static const struct { const char *type, *name; } types[] = {
     { "documovie", "Документальные фильмы" }, { "docuserial", "Документальные сериалы" }, { "concert", "Концерты" }, { "tvshow", "ТВ-шоу" }, { "3D", "3D" },
 };
 static Row more_rows[] = {
-    { "Документальные фильмы", "/v1/items?type=documovie&sort=created-&perpage=40" },
-    { "Подборки", "/v1/collections", NULL, COLLECTIONS },
-    { "Каталоги", NULL, NULL, CATALOGUES },
-    { "Документальные сериалы", "/v1/items?type=docuserial&sort=created-&perpage=40" },
-    { "Концерты", "/v1/items?type=concert&sort=created-&perpage=40" },
-    { "ТВ-шоу", "/v1/items?type=tvshow&sort=created-&perpage=40" },
-    { "3D", "/v1/items?type=3D&sort=created-&perpage=40" },
+    { "Документальные фильмы", { KP_NEW, "documovie", 40 } },
+    { "Подборки", { KP_COLLECTIONS } },
+    { "Каталоги", { 0 } },
+    { "Документальные сериалы", { KP_NEW, "docuserial", 40 } },
+    { "Концерты", { KP_NEW, "concert", 40 } },
+    { "ТВ-шоу", { KP_NEW, "tvshow", 40 } },
+    { "3D", { KP_NEW, "3D", 40 } },
 };
 static Row my_rows[] = {
-    { "История", "/v1/history?perpage=40" },
-    { "Мои сериалы", "/v1/watching/serials?subscribed=1" },
-    { "Закладки", "/v1/bookmarks", NULL, FOLDERS },
+    { "История", { KP_HISTORY, .many = 40 } },
+    { "Мои сериалы", { KP_FOLLOWED } },
+    { "Закладки", { KP_FOLDERS } },
 };
 /* The menu. */
 #define PART(name, rows) { name, rows, sizeof rows / sizeof *rows }
@@ -175,7 +175,7 @@ static void catalogues(Row *r)
 static void genres(Row *r, const char *json)
 {
     int n;
-    Option *all = kp_options(json, grid_genres(r->type), &n);
+    Option *all = kp_options(json, r->list.type, &n);
     r->items = calloc((size_t)n + 1, sizeof *r->items);
     add_tile(r, 0, T("Все жанры"));
     for (int i = 0; i < n; i++) add_tile(r, all[i].id, all[i].title);
@@ -196,23 +196,20 @@ static void folders(Row *r, const char *json)
 }
 
 /* What a row asks KinoPub for. */
-static const char *row_path(const Row *r)
+static int has_titles(const Row *r)
 {
-    static char path[200];
-    int year = this_year();
-    snprintf(path, sizeof path, r->path, year - 1, year);
-    return path;
+    return r->list.what && r->list.what != KP_GENRES && r->list.what != KP_COLLECTIONS && r->list.what != KP_FOLDERS;
 }
 
 /* What KinoPub answered to a row's question. */
 static void fill_row(Row *r, const char *json)
 {
-    if (r->kind == GENRES) genres(r, json);
-    else if (r->kind == FOLDERS) folders(r, json);
+    if (r->list.what == KP_GENRES) genres(r, json);
+    else if (r->list.what == KP_FOLDERS) folders(r, json);
     else r->items = kp_items(json, &r->n);
-    for (int i = 0; i < r->n && r->kind == COLLECTIONS; i++) r->items[i].id = -1 - r->items[i].id;
+    for (int i = 0; i < r->n && r->list.what == KP_COLLECTIONS; i++) r->items[i].id = -1 - r->items[i].id;
     /* series with new episodes come first */
-    for (int i = 1, to = 0; i <= r->n && r->kind == TITLES; i++) {
+    for (int i = 1, to = 0; i <= r->n && has_titles(r); i++) {
         Item it = r->items[i - 1];
         if (!it.fresh) continue;
         memmove(&r->items[to + 1], &r->items[to], (size_t)(i - 1 - to) * sizeof it);
@@ -232,12 +229,11 @@ static void open_focused(void)
         return;
     }
     int id = -1 - it->id;
-    char path[60];
-    if (r->kind == GENRES) grid_open(r->type, T(parts[S.part].name), id);
-    if (r->kind == CATALOGUES) grid_open(types[id].type, T(types[id].name), 0);
-    if (r->kind == COLLECTIONS) snprintf(path, sizeof path, "/v1/collections/view?id=%d", id), grid_list(path, it->title);
-    if (r->kind == FOLDERS && !id) grid_name();
-    else if (r->kind == FOLDERS) snprintf(path, sizeof path, "/v1/bookmarks/%d", id), grid_list(path, it->title);
+    if (r->list.what == KP_GENRES) grid_open(r->list.type, T(parts[S.part].name), id);
+    else if (r->list.what == KP_COLLECTIONS) grid_list(KP_COLLECTION, id, it->title);
+    else if (r->list.what == KP_FOLDERS && !id) grid_name();
+    else if (r->list.what == KP_FOLDERS) grid_list(KP_FOLDER, id, it->title);
+    else grid_open(types[id].type, T(types[id].name), 0);
     S.screen = GRID;
 }
 
@@ -255,7 +251,7 @@ static void open_part(int part)
         }
         free(r->items);
         free(r->cards);
-        *r = (Row){ .title = r->title, .path = r->path, .type = r->type, .kind = r->kind };
+        *r = (Row){ .title = r->title, .list = r->list };
     }
     S.part = S.pill = part;
     S.menu = 0;
@@ -285,11 +281,11 @@ static void open_part(int part)
     for (int i = rows_n - 1; i >= from; i--) {
         Row *r = &rows[i];
         size_t len;
-        if (!r->path) {
+        if (!r->list.what) {
             catalogues(r);
             continue;
         }
-        char *was = disk_get(row_path(r), &len, 30);
+        char *was = disk_get(kp_list_address(&r->list, 0), &len, 30);
         if (was) {
             fill_row(r, was);
             r->cards = calloc((size_t)(r->n ? r->n : 1), sizeof *r->cards);
@@ -297,7 +293,7 @@ static void open_part(int part)
             r->old = 1;
             free(was);
         }
-        job_api(row_path(r), NULL, TAG_ROW, i, S.gen);
+        kp_ask_list(&r->list, 0, TAG_ROW, i, S.gen);
     }
     S.row = S.touched = 0;
     S.y = S.yv = 0;
@@ -312,36 +308,28 @@ static void rows_again(void)
 {
     S.stale = 0;
     if (S.part == HOME_PART && !settings.watching) return;
-    for (int i = rows_n - 1; i >= 0; i--) {
-        const char *p = rows[i].path;
-        if (p && (!strncmp(p, "/v1/watching/", 13) || !strncmp(p, "/v1/history", 11) || !strncmp(p, "/v1/bookmarks", 13))) job_api(p, NULL, TAG_ROW, i, S.gen);
-    }
+    for (int i = rows_n - 1; i >= 0; i--)
+        if (rows[i].list.what >= KP_BEGUN) kp_ask_list(&rows[i].list, 0, TAG_ROW, i, S.gen);
 }
-
-static int is_history(const Row *r) { return r->path && !strncmp(r->path, "/v1/history", 11); }
 
 /* The red key: a folder goes, or a title from the history. Neither can be taken back, so it's pressed twice. */
 static void red(void)
 {
-    char s[220], path[60], body[40] = "";
-    const Row *r = &rows[S.row];
+    char s[220];
+    int what = rows[S.row].list.what;
     const Item *it = focused();
-    if (!it || (r->kind == FOLDERS ? it->id == -1 : !is_history(r))) return;
+    if (!it || (what == KP_FOLDERS ? it->id == -1 : what != KP_HISTORY)) return;
     if (S.sure != it || SDL_GetTicks() - S.sure_at > 5000) {
         S.sure = it;
         S.sure_at = SDL_GetTicks();
-        snprintf(s, sizeof s, r->kind == FOLDERS ? T("Удалить папку «%.120s»? Нажми красную ещё раз.") : T("Убрать из истории «%.120s»? Нажми красную ещё раз."), it->title);
+        snprintf(s, sizeof s, what == KP_FOLDERS ? T("Удалить папку «%.120s»? Нажми красную ещё раз.") : T("Убрать из истории «%.120s»? Нажми красную ещё раз."), it->title);
         message(s, 5000);
         return;
     }
     S.sure = NULL;
     S.message[0] = 0;
-    if (r->kind == FOLDERS) {
-        snprintf(path, sizeof path, "/v1/bookmarks/remove-folder");
-        snprintf(body, sizeof body, "{\"folder\":%d}", -1 - it->id);
-    } else
-        snprintf(path, sizeof path, "/v1/history/clear-for-item?id=%d", it->id);  /* in a body it's a 400 */
-    job_api(path, body, TAG_CHANGED, 0, S.gen);
+    if (what == KP_FOLDERS) kp_tell_no_folder(-1 - it->id, TAG_CHANGED, 0, S.gen);
+    else kp_tell_forget(it->id, TAG_CHANGED, 0, S.gen);
 }
 
 static void ask_code(void);
@@ -349,17 +337,16 @@ static void ask_code(void);
 /* What this TV is called among the account's devices: "LG webOS TV", "webOS 05.30.25", "KPuppy 1.0.0". */
 static void tell_name(void)
 {
-    char text[4096], body[200], *v;
+    char text[4096], hardware[40], *v;
     FILE *f = fopen("/var/run/nyx/os_info.json", "r");
     text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
     if (f) fclose(f);
     cJSON *o = cJSON_Parse(text);
     v = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "webos_manufacturing_version"));
     if (!v || strspn(v, "0123456789.") != strlen(v)) v = "";
-    snprintf(body, sizeof body, "{\"title\":\"LG webOS TV\",\"hardware\":\"webOS%s%.20s\",\"software\":\"KPuppy " KPUPPY_VERSION "\"}", *v ? " " : "", v);
+    snprintf(hardware, sizeof hardware, "webOS%s%.20s", *v ? " " : "", v);
     cJSON_Delete(o);
-    say("the TV's name: %s", body);
-    job_api("/v1/device/notify", body, TAG_NOTIFY, 0, 0);
+    kp_tell_name(hardware, TAG_NOTIFY, 0, 0);
 }
 
 void sign_out(void)
@@ -445,7 +432,7 @@ static void row_anew(Row *w, const char *json)
                 w->cards[k] = was.cards[i];
                 was.cards[i].poster = NULL;
             }
-            if (w->kind != TITLES) break;
+            if (!has_titles(w)) break;
             Item old = was.items[i]; /* (it has its details) */
             was.items[i] = w->items[k];
             w->items[k] = old;
@@ -593,12 +580,10 @@ static void want_picture(Uint32 now)
         if (S.screen == TITLE) return; /* the page asks by itself */
         if (S.pic_asked == -it->id) return;
         S.pic_asked = -it->id;
-        char path[64];
         size_t len;
-        snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", it->id);
-        char *was = disk_get(path, &len, 7);
+        char *was = disk_get(kp_about_address(it->id), &len, 7);
         if (was) kp_details(was, (Item *)it);
-        else job_api(path, NULL, TAG_DETAILS, at, S.gen);
+        else kp_ask_about(it->id, TAG_DETAILS, at, S.gen);
         if (was) ((Item *)it)->detailed = 1, S.dirty = 1;
         free(was);
     } else if ((S.pic_id != it->id || (S.pic_soft && it->wide[0])) && S.pic_asked != it->id) {
@@ -653,7 +638,7 @@ static void take(Result *r)
     case TAG_ROW: {
         if (r->b != S.gen) return;
         Row *w = &rows[r->a];
-        int same = r->status == 200 && !disk_put(row_path(w), r->body, strlen(r->body)), old = w->old;
+        int same = r->status == 200 && !disk_put(kp_list_address(&w->list, 0), r->body, strlen(r->body)), old = w->old;
         w->old = 0;
         if (w->state) {
             int id = focused() ? focused()->id : 0;
@@ -686,10 +671,8 @@ static void take(Result *r)
     case TAG_DETAILS: {
         if (!card_of(r)) return;
         Item *it = &rows[r->a / 1000 % 100].items[r->a % 1000];
-        char path[64];
-        snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", it->id);
         if (!kp_details(r->body, it)) it->detailed = 1; /* what there is will do */
-        else disk_put(path, r->body, strlen(r->body));
+        else disk_put(kp_about_address(it->id), r->body, strlen(r->body));
         break;
     }
     case TAG_PICTURE: {
@@ -866,8 +849,8 @@ static void draw_rows(void)
         float alpha = d < 0 ? fmaxf(0, 1 + d * 2.2f) : 1;
         if (alpha <= 0 || PANEL_Y + y - 60 > H) continue;
         int said = put(U.semi, 30, T(r->title), LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
-        if (i == S.row && r->state == 1 && (r->kind == FOLDERS ? r->items[r->focus].id != -1 : is_history(r)))
-            put(U.medium, 24, r->kind == FOLDERS ? T("Красная кнопка удалит папку") : T("Красная кнопка уберёт из истории"), LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
+        if (i == S.row && r->state == 1 && (r->list.what == KP_FOLDERS ? r->items[r->focus].id != -1 : r->list.what == KP_HISTORY))
+            put(U.medium, 24, r->list.what == KP_FOLDERS ? T("Красная кнопка удалит папку") : T("Красная кнопка уберёт из истории"), LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
                 float x = CARD_X + k * PITCH - r->x * PITCH;

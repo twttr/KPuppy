@@ -150,11 +150,11 @@ void settings_init(const char *data_dir)
 void settings_open(void)
 {
     P.row = P.open = P.sure = P.failed = 0;
-    job_api("/v1/user", NULL, TAG_USER, 0, 0);
-    job_api("/v1/device/info", NULL, TAG_DEVICE, 0, 0);
+    kp_ask_user(TAG_USER, 0, 0);
+    kp_ask_device(TAG_DEVICE, 0, 0);
 }
 
-void settings_remind(void) { job_api("/v1/user", NULL, TAG_USER, 1, 0); }
+void settings_remind(void) { kp_ask_user(TAG_USER, 1, 0); }
 
 static int number(const cJSON *v) { return cJSON_IsNumber(v) ? (int)v->valuedouble : cJSON_IsString(v) ? atoi(v->valuestring) : cJSON_IsTrue(v); }
 
@@ -212,16 +212,8 @@ void settings_take(Result *r)
         else P.failed = 1;
     } else if (r->status != 200) {
         message(T("Кинопаб не сохранил настройку"), 4000);
-        job_api("/v1/device/info", NULL, TAG_DEVICE, 0, 0);
+        kp_ask_device(TAG_DEVICE, 0, 0);
     }
-}
-
-static void tell(const char *key, int value)
-{
-    char path[60], body[80];
-    snprintf(path, sizeof path, "/v1/device/%d/settings", P.device);
-    snprintf(body, sizeof body, "{\"%s\":%d}", key, value);
-    job_api(path, body, TAG_SAVED, 0, 0);
 }
 
 /* ---- options ---- */
@@ -250,7 +242,7 @@ static void choose(void)
     if (P.option == option_now()) return;
     if (P.row == SERVER) {
         P.server_now = P.option;
-        tell(rows[SERVER].key, P.server[P.option].id);
+        kp_tell_setting(P.device, rows[SERVER].key, P.server[P.option].id, TAG_SAVED, 0, 0);
         return;
     }
     if (P.row == QUALITY) strcpy(settings.quality, qualities[P.option].id);
@@ -259,7 +251,7 @@ static void choose(void)
     else if (P.row == STREAM) settings.adaptive = kp_adaptive = P.option;
     else {
         words_language = P.option;
-        job_api("/v1/user", NULL, TAG_USER, 0, 0); /* how long the subscription lasts is said in words */
+        kp_ask_user(TAG_USER, 0, 0); /* how long the subscription lasts is said in words */
     }
     settings_save();
 }
@@ -285,7 +277,7 @@ static void press(void)
         P.sure = !P.sure;
     } else if (rows[P.row].key && P.row != SERVER) {
         P.on[P.row] = !P.on[P.row];
-        tell(rows[P.row].key, P.on[P.row]);
+        kp_tell_setting(P.device, rows[P.row].key, P.on[P.row], TAG_SAVED, 0, 0);
     }
 }
 

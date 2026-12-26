@@ -93,17 +93,7 @@ static int has_button(const Page *p, int b)
 
 /* ---- asking ---- */
 
-static void ask(const Page *p, const char *path, int tag)
-{
-    job_api(path, NULL, tag, 0, p->serial);
-}
-
-static void ask_page(const Page *p)
-{
-    char path[80];
-    snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", p->t.it.id);
-    ask(p, path, TAG_PAGE);
-}
+static void ask_page(const Page *p) { kp_ask_about(p->t.it.id, TAG_PAGE, 0, p->serial); }
 
 /* Pictures near the focus are kept, the others let go; none on a page another covers. */
 static void keep(Page *p, Card *cards, int base, int begin, int from, int to, int n, int focus, int tag, int w, int h)
@@ -134,17 +124,13 @@ static void keep_pictures(Page *p)
 /* What the last strip shows: a person's titles, or what's similar. */
 static void ask_like(const Page *p, int person)
 {
-    char path[500], name[370] = "";
-    if (person) kp_encode(name, sizeof name, p->person[person].name);
-    if (person) snprintf(path, sizeof path, "/v1/items?%s=%s&sort=views-&perpage=50", p->person[person].directs ? "director" : "actor", name);
-    else snprintf(path, sizeof path, "/v1/items/similar?id=%d", p->t.it.id);
-    job_api(path, NULL, TAG_LIKE, p->like_asked, p->serial);
+    if (person) kp_ask_person(p->person[person].name, p->person[person].directs, TAG_LIKE, p->like_asked, p->serial);
+    else kp_ask_similar(p->t.it.id, TAG_LIKE, p->like_asked, p->serial);
 }
 
 static Page *open_page(const Item *it, int menu)
 {
     static int serial;
-    char path[80];
     Page *p = calloc(1, sizeof *p);
     if (!p) return NULL;
     p->menu = menu;
@@ -158,9 +144,8 @@ static Page *open_page(const Item *it, int menu)
     say(menu ? "menu of title %d" : "page of title %d", it->id);
     /* the last asked goes first (net.c) */
     if (!menu) ask_like(p, 0);
-    snprintf(path, sizeof path, "/v1/bookmarks/get-item-folders?item=%d", it->id);
-    ask(p, path, TAG_IN_FOLDERS);
-    if (it->serial) ask(p, "/v1/watching/serials?subscribed=1", TAG_FOLLOWED);
+    kp_ask_folders_of(it->id, TAG_IN_FOLDERS, 0, p->serial);
+    if (it->serial) kp_ask_list(&(List){ KP_FOLLOWED }, 0, TAG_FOLLOWED, 0, p->serial);
     ask_page(p);
     return p;
 }
@@ -357,9 +342,7 @@ void title_take(Result *r)
         free(p->folders);
         p->folders = kp_folders(r->body, "items", &p->folders_n);
         if (p->folders_n) {
-            char path[80];
-            snprintf(path, sizeof path, "/v1/bookmarks/get-item-folders?item=%d", p->t.it.id);
-            job_api(path, NULL, TAG_IN_FOLDERS, 1, p->serial);
+            kp_ask_folders_of(p->t.it.id, TAG_IN_FOLDERS, 1, p->serial);
         } else {
             p->busy = 0;
             message(failed ? T("Кинопаб не отвечает") : T("Папок закладок ещё нет. Создать первую можно в разделе «Моё»."), 4000);
@@ -407,19 +390,16 @@ void title_take(Result *r)
 
 static void toggle_seen(Page *p, int k)
 {
-    char path[120];
     if (p->busy || k < 0 || k >= p->t.n) return;
     Episode *e = &p->t.ep[k];
-    int n = snprintf(path, sizeof path, "/v1/watching/toggle?id=%d&video=%d", p->t.it.id, e->number);
-    if (e->season) snprintf(path + n, sizeof path - (size_t)n, "&season=%d", e->season);
     e->seen ^= 1;
     p->busy = 1;
-    job_api(path, NULL, TAG_SEEN, k, p->serial);
+    kp_tell_seen(p->t.it.id, e->season, e->number, TAG_SEEN, k, p->serial);
 }
 
 static void toggle_season(Page *p)
 {
-    char path[120], s[160];
+    char s[160];
     int season = p->seasons[p->season.focus];
     if (p->busy) return;
     if (p->sure != season + 1 || SDL_GetTicks() - p->sure_at > 5000) {
@@ -432,17 +412,14 @@ static void toggle_season(Page *p)
     p->sure = 0;
     p->busy = 1;
     message("", 0);
-    snprintf(path, sizeof path, "/v1/watching/toggle?id=%d&season=%d", p->t.it.id, season);
-    job_api(path, NULL, TAG_SEEN, -1, p->serial);
+    kp_tell_seen(p->t.it.id, season, 0, TAG_SEEN, -1, p->serial);
 }
 
 static void toggle_folder(Page *p)
 {
-    char body[80];
     Folder *f = &p->folders[p->line];
     if (p->busy) return;
-    snprintf(body, sizeof body, "{\"item\":%d,\"folder\":%d}", p->t.it.id, f->id);
-    job_api(f->has ? "/v1/bookmarks/remove-item" : "/v1/bookmarks/add", body, TAG_FOLDER, p->line, p->serial);
+    kp_tell_folder(f->id, p->t.it.id, !f->has, TAG_FOLDER, p->line, p->serial);
     f->has ^= 1;
     f->count += f->has ? 1 : -1;
     p->busy = 1;
@@ -458,23 +435,20 @@ static void ask_folders(Page *p)
 {
     if (p->busy) return;
     p->busy = 1;
-    ask(p, "/v1/bookmarks", TAG_FOLDERS);
+    kp_ask_list(&(List){ KP_FOLDERS }, 0, TAG_FOLDERS, 0, p->serial);
 }
 
 static void toggle_follow(Page *p)
 {
-    char path[80];
     if (p->busy) return;
     p->busy = 1;
     p->followed ^= 1;
-    snprintf(path, sizeof path, "/v1/watching/togglewatchlist?id=%d", p->t.it.id);
-    ask(p, path, TAG_FOLLOW);
+    kp_tell_follow(p->t.it.id, TAG_FOLLOW, 0, p->serial);
 }
 
 /* It can't be taken back, so OK is pressed twice. */
 static void remove_from_history(Page *p)
 {
-    char path[80];
     if (p->busy) return;
     if (!p->sure || SDL_GetTicks() - p->sure_at > 5000) {
         p->sure = 1;
@@ -485,8 +459,7 @@ static void remove_from_history(Page *p)
     p->sure = 0;
     p->busy = 1;
     message("", 0);
-    snprintf(path, sizeof path, "/v1/history/clear-for-item?id=%d", p->t.it.id);
-    job_api(path, "", TAG_REMOVED, 0, p->serial);
+    kp_tell_forget(p->t.it.id, TAG_REMOVED, 0, p->serial);
 }
 
 /* The menu's lines, once KinoPub has told of the title. */
@@ -520,7 +493,6 @@ static void menu_press(Page *p)
 
 static void press(Page *p)
 {
-    char path[80];
     if (p->zone == LIKE) {
         title_open(&p->like[p->likes.focus]);
         return;
@@ -540,8 +512,7 @@ static void press(Page *p)
     case GOOD: case BAD:
         if (p->busy) return;
         p->busy = 1;
-        snprintf(path, sizeof path, "/v1/items/vote?id=%d&like=%d", p->t.it.id, p->button == GOOD);
-        job_api(path, NULL, TAG_VOTE, p->button == GOOD ? 1 : -1, p->serial);
+        kp_tell_vote(p->t.it.id, p->button == GOOD, TAG_VOTE, p->button == GOOD ? 1 : -1, p->serial);
         break;
     default: break;
     }

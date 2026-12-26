@@ -6,10 +6,10 @@
 
 enum { TAG_GRID = 60 }; /* its answers' tags begin here, and end before settings.h's */
 
-/* type: KinoPub's ("movie"); name: how it's called; genre 0: all. */
+/* type: a List's, and it's to stay; name: how it's called; genre 0: all. */
 void grid_open(const char *type, const char *name, int genre);
 void grid_search(void);          /* with the words of the last time */
-void grid_list(const char *path, const char *name); /* path: what KinoPub is asked for, but the page */
+void grid_list(int what, int id, const char *name); /* KP_COLLECTION or KP_FOLDER */
 void grid_channels(void);
 void grid_channel_stays(void);     /* the one that plays is among the ones watched last */
 void grid_next_channel(int way);  /* the one after or before that plays */
@@ -29,6 +29,4 @@ void grid_red(void);             /* the red key: takes a title out of the folder
 int grid_tick(Uint32 now);       /* asks once the typing rests; 1: to be drawn anew */
 void grid_update(float dt);
 void grid_draw(int focused);
-/* KinoPub's type of the genres that titles of a type have. */
-const char *grid_genres(const char *type);
 #endif

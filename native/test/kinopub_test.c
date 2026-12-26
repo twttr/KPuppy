@@ -22,6 +22,13 @@ Reply http(const char *url, const char *post, const char *bearer)
     return r;
 }
 
+static char said_path[900], said_post[400];
+void job_api(const char *path, const char *post, int tag, int a, int b)
+{
+    snprintf(said_path, sizeof said_path, "%s", path);
+    snprintf(said_post, sizeof said_post, "%s", post ? post : "none");
+}
+
 int stream_status(const char *url) { return 0; }
 
 int main(void)
@@ -109,7 +116,7 @@ int main(void)
     assert(n == 1 && l[0].id == -4 && !strcmp(l[0].plot, "http://s") && !strcmp(l[0].poster, "http://l"));
     kp_item_free(&l[0]);
     free(l);
-    Option *g = kp_options("{\"items\":[{\"id\":1,\"title\":\"Комедия\",\"type\":\"movie\"},{\"id\":2,\"title\":\"Рок\",\"type\":\"music\"}]}", "music", &n);
+    Option *g = kp_options("{\"items\":[{\"id\":1,\"title\":\"Комедия\",\"type\":\"movie\"},{\"id\":2,\"title\":\"Рок\",\"type\":\"music\"}]}", "concert", &n);
     assert(n == 1 && g[0].id == 2);
     free(g);
     Folder *f = kp_folders("{\"items\":[{\"id\":3,\"title\":\"Вечером\",\"count\":\"4\"},{\"title\":\"no id\"}]}", "items", &n);
@@ -145,6 +152,22 @@ int main(void)
     free(a.body);
     kp_sign_out();
     assert(!kp_signed_in());
+
+    /* what KinoPub is asked for */
+    assert(!strcmp(kp_list_address(&(List){ KP_BY_IMDB, "serial", 48, .genre = 3, .country = 5, .from = 1990, .to = 1999, .kinopoisk = 7, .uhd = 1, .finished = 1 }, 2),
+                   "/v1/items?type=serial&sort=imdb_rating-&perpage=48&page=2&genre=3&country=5&year=1990-1999&conditions%5B0%5D=kinopoisk_rating%3E%3D7&quality=4&finished=1"));
+    assert(!strcmp(kp_list_address(&(List){ KP_NEW, "movie", .from = 2020, .to = 2020 }, 0), "/v1/items?type=movie&sort=created-&year=2020"));
+    assert(!strcmp(kp_list_address(&(List){ KP_COLLECTION, .many = 48, .id = 7 }, 1), "/v1/collections/view?id=7&perpage=48&page=1"));
+    assert(!strcmp(kp_list_address(&(List){ KP_FOLDER, .many = 48, .id = 7 }, 1), "/v1/bookmarks/7?perpage=48&page=1"));
+    assert(!strcmp(kp_list_address(&(List){ KP_HISTORY, .many = 40 }, 0), "/v1/history?perpage=40") && !strcmp(kp_list_address(&(List){ KP_FOLLOWED }, 0), "/v1/watching/serials?subscribed=1"));
+    kp_ask_search("a b&", IN_CAST, 48, 1, 0, 0, 0);
+    assert(!strcmp(said_path, "/v1/items/search?perpage=48&page=1&field=cast&q=a%20b%26"));
+    kp_tell_seen(7, 2, 0, 0, 0, 0);
+    assert(!strcmp(said_path, "/v1/watching/toggle?id=7&season=2") && !strcmp(said_post, "none"));
+    kp_tell_seen(7, 0, 1, 0, 0, 0);
+    assert(!strcmp(said_path, "/v1/watching/toggle?id=7&video=1"));
+    kp_tell_new_folder("Моё \"1\\2\"\n", 0, 0, 0);
+    assert(!strcmp(said_post, "{\"title\":\"Моё \\\"1\\\\2\\\"\"}"));
 
     /* what's kept for the next run */
     size_t len;
