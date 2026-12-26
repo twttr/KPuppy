@@ -74,9 +74,12 @@ jobs:
         run: |
           test -n "$KPUPPY_CLIENT_SECRET" || { echo "VITE_CLIENT_SECRET is not set: the app couldn't sign in"; exit 1; }
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          export ANDROID_USER_HOME="$HOME/.android" # where the key is made; the runner has another place for it
+          mkdir -p "$ANDROID_USER_HOME"
           native/android/deps.sh
           native/android/gradlew -p native/android --console=plain assembleRelease assembleDebug
           cp native/android/app/build/outputs/apk/release/app-release.apk native/build/kpuppy.apk
+          test -f ~/.android/debug.keystore
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
 
