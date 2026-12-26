@@ -11,6 +11,8 @@ typedef struct {
     int buffering;
     int position, duration; /* ms */
     Uint32 at;              /* when the position was told, SDL's ticks */
+    struct { char lang[8]; int channels; } voice[24]; /* the audio tracks the server found in the stream */
+    int voices;
     char error[200];
 } VideoInfo;
 
@@ -21,6 +23,7 @@ void video_start(void);
 void video_play(const char *url, int from_ms, int voice);
 void video_pause(int paused);
 void video_seek(int ms);
+void video_voice(int k); /* another of the stream's audio tracks, from 0 */
 void video_stop(void);
 /* Stops and waits: what an app leaves on the plane outlives it, and its next run would show nothing. */
 void video_quit(void);

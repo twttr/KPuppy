@@ -133,7 +133,8 @@ void grid_open(const char *type, const char *name, int genre)
     P.area = CARDS;
     P.down = 1;
     say("catalogue: %s, genre %d", type, genre);
-    if (!P.opts[1]) cinema->ask_list(&(List){ KP_COUNTRIES }, 0, TAG_COUNTRIES, 0, 0);
+    static const Cinema *whose; /* the countries are */
+    if (!P.opts[1] || whose != cinema) whose = cinema, P.opts[1] = 0, cinema->ask_list(&(List){ KP_COUNTRIES }, 0, TAG_COUNTRIES, 0, 0);
     free(P.opt[0]);
     P.opt[0] = NULL;
     P.opts[0] = 0;
@@ -266,6 +267,7 @@ static void take_page(Result *r)
         P.more = 1;
         if (P.n < 3 * ACROSS) ask(); /* else on the way down */
     }
+    else if (P.more && P.n < 3 * ACROSS) ask(); /* its pages are small */
     if (P.found && P.n) P.area = CARDS;
     if (P.n || !P.asked) P.found = 0;
     keep_posters();
@@ -307,9 +309,28 @@ int grid_tick(Uint32 now)
 
 /* ---- filters ---- */
 
-/* Only what has episodes can be finished. */
-static int has_filter(int f) { return f != STATUS || !strcmp(P.wanted.type, "serial") || !strcmp(P.wanted.type, "docuserial") || !strcmp(P.wanted.type, "tvshow"); }
-static int options(int f) { return f == SORT ? SORTS : f == YEAR ? YEARS : f == RATING ? RATINGS : f == QUALITY || f == STATUS ? 2 : 1 + P.opts[f]; }
+/* The cinema can choose titles by that. */
+static int can(List l)
+{
+    if (!l.what) l.what = KP_NEW;
+    l.type = P.wanted.type;
+    return cinema->list_address(&l, 0) != NULL;
+}
+
+static int has_filter(int f)
+{
+    if (f == RATING) return can((List){ .kinopoisk = 7 });
+    return f != STATUS || ((!strcmp(P.wanted.type, "serial") || !strcmp(P.wanted.type, "docuserial") || !strcmp(P.wanted.type, "tvshow")) && can((List){ .finished = 1 })); /* (only what has episodes) */
+}
+
+static int sorts_there(void)
+{
+    int n = 1;
+    while (n < SORTS && can((List){ sorts[n].what })) n++;
+    return n;
+}
+
+static int options(int f) { return f == SORT ? sorts_there() : f == YEAR ? can((List){ .from = 2010, .to = 2019 }) ? YEARS : 1 + SINGLE_YEARS : f == RATING ? RATINGS : f == QUALITY || f == STATUS ? 2 : 1 + P.opts[f]; }
 
 static const char *option_name(int f, int k)
 {

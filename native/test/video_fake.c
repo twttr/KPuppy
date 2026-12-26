@@ -15,9 +15,14 @@ void video_play(const char *url, int ms, int voice)
     fails = getenv("KPUPPY_FAIL") && strstr(url, getenv("KPUPPY_FAIL")); /* what the addresses that don't play have in them */
     say("video: %s, voice %d, from %d ms", url, voice, ms);
     v = (VideoInfo){ .state = VIDEO_LOADING, .duration = getenv("KPUPPY_FILM_MS") ? atoi(getenv("KPUPPY_FILM_MS")) : 6731000 };
+    if (strstr(url, ".mkv")) { /* its voices are only in the stream */
+        v.voices = 3;
+        for (int i = 0; i < 3; i++) strcpy(v.voice[i].lang, i == 2 ? "en" : "ru"), v.voice[i].channels = 6;
+    }
     since = SDL_GetTicks();
     from = ms;
 }
+void video_voice(int k) { say("video: voice %d of the stream", k); }
 void video_pause(int paused) { video_info(); from = v.position; since = SDL_GetTicks(); v.state = paused ? VIDEO_PAUSED : VIDEO_PLAYING; }
 void video_seek(int ms) { from = ms; since = SDL_GetTicks(); }
 void video_stop(void) { v.state = VIDEO_OFF; }

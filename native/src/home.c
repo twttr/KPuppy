@@ -55,9 +55,13 @@ static Row serial_rows[] = {
     { "С высокой оценкой", { KP_BY_KINOPOISK, "serial", 40 } },
 };
 static const struct { const char *type, *name; } types[] = {
+    { "multfilm", "Мультфильмы" }, { "multserial", "Мультсериалы" }, { "anime", "Аниме" },
     { "documovie", "Документальные фильмы" }, { "docuserial", "Документальные сериалы" }, { "concert", "Концерты" }, { "tvshow", "ТВ-шоу" }, { "3D", "3D" },
 };
 static Row more_rows[] = {
+    { "Мультфильмы", { KP_POPULAR, "multfilm" } },
+    { "Мультсериалы", { KP_POPULAR, "multserial" } },
+    { "Аниме", { KP_POPULAR, "anime" } },
     { "Документальные фильмы", { KP_NEW, "documovie", 40 } },
     { "Подборки", { KP_COLLECTIONS } },
     { "Каталоги", { 0 } },
@@ -126,7 +130,7 @@ static void catalogues(Row *r)
     int n = sizeof types / sizeof *types;
     r->items = calloc((size_t)n, sizeof *r->items);
     r->cards = calloc((size_t)n, sizeof *r->cards);
-    for (int i = 0; i < n; i++) add_tile(r, i, T(types[i].name));
+    for (int i = 0; i < n; i++) if (cinema->list_address(&(List){ KP_NEW, types[i].type }, 0)) add_tile(r, i, T(types[i].name));
     r->state = 1;
 }
 
@@ -285,7 +289,12 @@ void home_open(int which, const char *name)
             catalogues(r);
             continue;
         }
-        char *was = disk_get(cinema->list_address(&r->list, 0), &len, 30);
+        const char *address = cinema->list_address(&r->list, 0);
+        if (!address) { /* it has none */
+            r->state = 2;
+            continue;
+        }
+        char *was = disk_get(address, &len, 30);
         if (was) {
             fill_row(r, was);
             r->cards = calloc((size_t)(r->n ? r->n : 1), sizeof *r->cards);
@@ -313,13 +322,13 @@ int home_known(void)
     for (int i = 0; i < rows_n; i++) {
         if (rows[i].state && known == i) known++;
         waited |= rows[i].old;
-        any |= rows[i].state == 1;
+        any |= rows[i].state == 1 && known > i; /* (one further down may be there sooner) */
     }
     if (!P.known && known >= (rows_n < 3 ? rows_n : 3) && any) {
         to_first();
         P.known = 1;
         focus_moved = SDL_GetTicks() - 1000;
-        say("rows: %s", waited ? "as they were the last time" : "as KinoPub has them");
+        say("rows: %s", waited ? "as they were the last time" : "as the cinema has them");
         keep_posters();
     }
     return P.known ? 1 : known == rows_n && !waited ? -1 : 0;
@@ -333,7 +342,7 @@ static void rows_again(void)
     P.stale = 0;
     if (rows == home_rows && !settings.watching) return;
     for (int i = rows_n - 1; i >= 0; i--)
-        if (rows[i].list.what >= KP_BEGUN) cinema->ask_list(&rows[i].list, 0, TAG_ROW, i, P.gen);
+        if (rows[i].list.what >= KP_BEGUN && cinema->list_address(&rows[i].list, 0)) cinema->ask_list(&rows[i].list, 0, TAG_ROW, i, P.gen);
 }
 
 void home_tick(void)
@@ -449,7 +458,7 @@ void home_red(void)
     char s[220];
     int what = rows[P.row].list.what;
     const Item *it = focused();
-    if (!it || (what == KP_FOLDERS ? it->id == -1 : what != KP_HISTORY)) return;
+    if (!it || (what == KP_HISTORY && !cinema->tell_forget) || (what == KP_FOLDERS ? it->id == -1 : what != KP_HISTORY)) return;
     if (P.sure != it || SDL_GetTicks() - P.sure_at > 5000) {
         P.sure = it;
         P.sure_at = SDL_GetTicks();
@@ -540,7 +549,7 @@ static void draw_rows(void)
         float alpha = d < 0 ? fmaxf(0, 1 + d * 2.2f) : 1;
         if (alpha <= 0 || PANEL_Y + y - 60 > H) continue;
         int said = put(U.semi, 30, T(r->title), LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
-        if (i == P.row && r->state == 1 && (r->list.what == KP_FOLDERS ? r->items[r->focus].id != -1 : r->list.what == KP_HISTORY))
+        if (i == P.row && r->state == 1 && (r->list.what == KP_FOLDERS ? r->items[r->focus].id != -1 : r->list.what == KP_HISTORY && cinema->tell_forget))
             put(U.medium, 24, r->list.what == KP_FOLDERS ? T("Красная кнопка удалит папку") : T("Красная кнопка уберёт из истории"), LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {

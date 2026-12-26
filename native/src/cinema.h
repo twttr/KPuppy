@@ -66,7 +66,8 @@ typedef struct {
     char code[128], user_code[32], address[128];
     int interval;
 } DeviceCode;
-extern DeviceCode kp_code;          /* written by the worker before its result is taken */
+extern DeviceCode kp_code;          /* the one that's shown */
+void code_given(Result *r, const DeviceCode *c); /* for ask_code() */
 
 /* ---- what a cinema is asked for ---- */
 
@@ -76,7 +77,7 @@ typedef struct {
            KP_LATELY,                                   /* the most viewed of the last two years' */
            KP_HOT, KP_POPULAR, KP_GENRES, KP_COUNTRIES, KP_COLLECTIONS, KP_COLLECTION, KP_CHANNELS,
            KP_BEGUN, KP_FOLLOWED, KP_HISTORY, KP_FOLDERS, KP_FOLDER } what; /* from KP_BEGUN on it's the account's own */
-    const char *type;             /* "movie", "serial", "documovie", "docuserial", "concert", "tvshow", "3D" */
+    const char *type;             /* "movie", "serial", "documovie", "docuserial", "concert", "tvshow", "3D"; "multfilm", "multserial", "anime" */
     int many;                     /* on a page; 0: the cinema's own number */
     int id;                       /* a collection's or a folder's */
     int genre, country, from, to; /* from, to: years */
@@ -93,14 +94,15 @@ struct Cinema {
     void (*sign_out)(void);
     /* These four block, on a worker. */
     void (*leave)(Result *r);     /* for job_call(), after sign_out(): the TV goes from the account's devices */
-    void (*ask_code)(Result *r);  /* status 200: kp_code is set */
+    void (*ask_code)(Result *r);  /* status 200: there's one, see code_given() */
     void (*poll_code)(Result *r); /* status 200: signed in; 202: not yet; else: a new code is needed */
     Reply (*call)(const char *path, const char *post); /* with the token, which it renews when it has run out */
-    /* The list's address, page 0: without one. It's also what the answer is kept under (disk.c). Good till the next call. */
+    /* The list's address, page 0: without one. NULL: it has no such list, or can't filter it by that. It's also what the answer is kept under (disk.c). Good till the next call. */
     const char *(*list_address)(const List *l, int page);
     const char *(*about_address)(int id); /* the same, of all about a title but its files */
 
-    /* Each asks, or tells, and comes back at once: the answer comes with tag, a and b (net.h's job_api). */
+    /* Each asks, or tells, and comes back at once: the answer comes with tag, a and b (net.h's job_api). NULL, from ask_folders_of() on:
+     * the cinema can't do that, and the screens don't offer it. */
     void (*ask_list)(const List *l, int page, int tag, int a, int b);
     void (*ask_search)(const char *words, int where, int many, int page, int tag, int a, int b);
     void (*ask_person)(const char *name, int directs, int tag, int a, int b); /* the titles they directed or played in */
@@ -126,9 +128,11 @@ struct Cinema {
      * the cinema stays with that server; else with the one it had. */
     void (*find_server)(Result *r);
 };
-extern const Cinema *cinema, kinopub;
-const char *named(const char *russian); /* the words with its name in place of their %s, good till the next call */
-int this_year(void);
+extern const Cinema *cinema, kinopub, vokino;
+const Cinema *other_cinema(void);
+/* A title's number in the app, for a cinema whose own are texts: always the same one. And back; "": it isn't known. Only on the main thread. */
+int kp_id(const char *key);
+const char *kp_key(int id);
 int keep_file(const char *path, const char *text); /* whole or not at all, and only for the app; 0: it wasn't kept */
 
 /* ---- what it answers ---- */

@@ -36,6 +36,17 @@ The Magic Remote's pointer works too.
 - The menu of a title (OK held): play, bookmarks, the watchlist, watched. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history on KinoPub, so it asks for a second OK.
 - In the last 7 days of your KinoPub subscription the app says when it ends, once a day.
 
+## VoKino
+
+KPuppy also opens [VoKino](https://vokino.pro), for which you need an account there. The last button of the menu goes from one cinema to
+the other and back, and you stay signed in to both. The first time, type the code from the screen on VoKino's site. The app opens in the
+cinema you left it in.
+
+- The player has one more button there, Source: the same film from another place, with other voices and qualities. Try another one when
+  a film doesn't start or stops after a jump.
+- In films from the source Vokino the voices have numbers instead of names: "Track 1", "Track 2".
+- There's no live TV, no votes and no rating by viewers, and 4K comes only from some of the sources.
+
 ## Settings
 
 | Setting | What it does |

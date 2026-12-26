@@ -29,9 +29,10 @@
 - Continue watching, new episodes, history and bookmark folders, shared with your KinoPub account
 - Ratings from KinoPub, Kinopoisk and IMDb, likes and dislikes
 - Search for titles, actors and directors, and a catalogue filtered by genre, country, year, rating, 4K and finished series
+- Opens VoKino too, if you have an account there
 - In English, Russian and German
 
-You need a KinoPub account with a subscription.
+You need an account with a subscription at KinoPub or VoKino.
 
 ## What it runs on
 
@@ -60,4 +61,4 @@ you sign in once more. 4K, HDR and HEVC are switched on in the settings.
 - [Changelog](CHANGELOG.md)
 - [Credits and licences](docs/credits.md)
 
-KPuppy is an unofficial app and isn't connected with KinoPub. [MIT](LICENSE) licensed.
+KPuppy is an unofficial app and isn't connected with KinoPub or VoKino. [MIT](LICENSE) licensed.

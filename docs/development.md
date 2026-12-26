@@ -5,9 +5,9 @@ history up to the tag `v0.0.9`.
 
 | Folder | What's there |
 |---|---|
-| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` KinoPub: its sign-in and its addresses, `disk.c` what's kept for the next run, `words.c` the translations |
+| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `disk.c` what's kept for the next run, `words.c` the translations |
 | `native/homeplus` | the renderer |
-| `native/test` | the tests, and `fake_kinopub.py`, a stand-in for KinoPub |
+| `native/test` | the tests, and `fake_kinopub.py` and `fake_vokino.py`, stand-ins for the cinemas |
 | `native/webos` | the package's manifest and icons |
 
 ## Building
@@ -15,6 +15,7 @@ history up to the tag `v0.0.9`.
     cd native
     make test                                                     # reading KinoPub's answers
     make walk                                                     # the whole app under ASan and UBSan, through its screens
+    python3 test/walk.py 23 24                                    # only these of its walks
     KPUPPY_SHOTS=<folder> python3 test/walk.py                    # the same, keeping its screens and requests; test/same.py compares two such folders
     make preview && python3 test/fake_kinopub.py <folder> &       # the screen on a computer (Linux)
     KPUPPY_API=http://127.0.0.1:8099 KPUPPY_DATA=/tmp/kp build/host/kpuppy
@@ -22,6 +23,24 @@ history up to the tag `v0.0.9`.
 
 `WEBOS_SDK` is the [openlgtv/buildroot-nc4](https://github.com/openlgtv/buildroot-nc4/releases) toolchain; run its
 `relocate-sdk.sh` once after unpacking. CI builds the package too: it's in the run's artifacts (`.github/workflows/ci.yml`).
+
+## Cinemas
+
+A cinema is a table of functions, `struct Cinema` in `cinema.h`, and `cinema` points at the one that's open. What a cinema can't do is
+NULL there, or has no address in `list_address()`: the screens then leave the button, the row or the part of the menu out. Its `call()`
+answers in the form of KinoPub's JSON, so there's one reader for all of them. To add one, write such a table and name it in
+`other_cinema()`, which knows of two for now.
+
+VoKino has no published API; `vokino.c` was written from what its site asks for. Three things to know about it:
+
+- The sign-in is a WebSocket, which gives the code and, once it's typed on the site, a token. The account takes 3 devices.
+- It allows about two requests a second and answers the rest with an error 429 in a normal answer. So requests go one after another, and
+  the last few answers are kept for a minute and a half.
+- A title has several sources. Each gives a file or a playlist for every voice, except Vokino's own MKV files: there the voices are
+  inside, and the player lists them once the TV has read the file. The TV doesn't give their names. Sources whose video didn't play or
+  whose answers have another form are left out.
+
+`KPUPPY_VOKINO=127.0.0.1:<port>` points the app at `fake_vokino.py`.
 
 ## Video
 

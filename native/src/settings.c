@@ -41,6 +41,9 @@ enum { SPOKEN = sizeof spoken / sizeof *spoken, CHANNELS = sizeof settings.chann
 
 Settings settings = { .quality = "1080p", .watching = 1, .skips = 1, .subs_size = 1 };
 
+/* What KinoPub keeps, or alone has. */
+static int there(int row) { return cinema->ask_device || !(rows[row].key || row == STREAM || row == SKIPPING); }
+
 static struct {
     char file[600];
     int device, failed;                     /* its id at KinoPub; 0: not known yet */
@@ -68,6 +71,7 @@ void settings_save(void)
     cJSON_AddNumberToObject(o, "reminded", settings.reminded);
     cJSON_AddItemToObject(o, "channels", cJSON_CreateIntArray(settings.channel, CHANNELS));
     cJSON_AddStringToObject(o, "language", languages[words_language].id);
+    cJSON_AddStringToObject(o, "cinema", cinema->key);
     char *text = cJSON_PrintUnformatted(o);
     snprintf(fresh, sizeof fresh, "%s.new", P.file);
     FILE *f = text ? fopen(fresh, "w") : NULL;
@@ -144,14 +148,17 @@ void settings_init(const char *data_dir)
         const cJSON *c = cJSON_GetArrayItem(channels, i);
         settings.channel[i] = cJSON_IsNumber(c) ? (int)c->valuedouble : 0;
     }
+    const cJSON *c = cJSON_GetObjectItemCaseSensitive(o, "cinema");
+    if (cJSON_IsString(c) && !strcmp(c->valuestring, vokino.key)) cinema = &vokino;
     cJSON_Delete(o);
 }
 
 void settings_open(void)
 {
     P.row = P.open = P.sure = P.failed = 0;
+    P.user[0] = 0;
     cinema->ask_user(TAG_USER, 0, 0);
-    cinema->ask_device(TAG_DEVICE, 0, 0);
+    if (cinema->ask_device) cinema->ask_device(TAG_DEVICE, 0, 0);
 }
 
 void settings_remind(void) { cinema->ask_user(TAG_USER, 1, 0); }
@@ -295,8 +302,8 @@ int settings_key(SDL_Keycode k)
     }
     P.sure = 0;
     if (k == SDLK_ESCAPE || (k == SDLK_UP && !P.row)) return 0;
-    if (k == SDLK_UP) P.row--;
-    if (k == SDLK_DOWN && P.row < ROWS - 1) P.row++;
+    if (k == SDLK_UP) do P.row--; while (!there(P.row));
+    if (k == SDLK_DOWN && P.row < ROWS - 1) do P.row++; while (!there(P.row));
     if (k == SDLK_RIGHT && options(P.row)) press();
     return 1;
 }
@@ -309,8 +316,10 @@ int settings_point(int x, int y)
         P.option = k;
         return 1;
     }
-    int k = (y - TOP) / ROW_H;
-    if (P.open || x < LEFT || x >= LEFT + LIST_W || y < TOP || k >= ROWS) return 0;
+    int k = -1, n = (y - TOP) / ROW_H;
+    if (P.open || x < LEFT || x >= LEFT + LIST_W || y < TOP) return 0;
+    while (n >= 0 && ++k < ROWS) n -= there(k);
+    if (k >= ROWS) return 0;
     if (k != P.row) P.sure = 0;
     P.row = k;
     return 1;
@@ -329,9 +338,12 @@ static void draw_switch(float x, float y, int on, int lit)
 
 void settings_draw(int focused)
 {
-    r_shape(LEFT, TOP - 12, LIST_W, ROWS * ROW_H + 24, 36, 255, 255, 255, 20, 0, 1, 1);
+    int all = 0, above = 0;
+    for (int i = 0; i < ROWS; i++) all += there(i);
+    r_shape(LEFT, TOP - 12, LIST_W, all * ROW_H + 24, 36, 255, 255, 255, 20, 0, 1, 1);
     for (int i = 0; i < ROWS; i++) {
-        float y = TOP + i * ROW_H, mid = y + ROW_H / 2.0f;
+        if (!there(i)) continue;
+        float y = TOP + above++ * ROW_H, mid = y + ROW_H / 2.0f;
         int lit = focused && i == P.row, ink = lit ? 20 : 255;
         if (lit) r_shape(LEFT + 12, y + 2, LIST_W - 24, ROW_H - 4, 26, 255, 255, 255, P.open ? 150 : 245, 0, 1, 1);
         put_grey(U.semi, 30, T(rows[i].name), LEFT + 44, mid, 620, 0, 1, ink);

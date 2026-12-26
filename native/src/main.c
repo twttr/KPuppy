@@ -31,9 +31,9 @@ enum { KEY_PLAY = 450, KEY_CHANNEL_UP = 480, KEY_CHANNEL_DOWN = 481, KEY_BACK = 
 /* The menu. */
 static const struct { const char *name; int rows; } parts[] = {
     { "Поиск", NO_ROWS }, { "Главная", HOME_ROWS }, { "Фильмы", MOVIE_ROWS }, { "Сериалы", SERIAL_ROWS }, { "Ещё", MORE_ROWS },
-    { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Настройки", NO_ROWS },
+    { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Настройки", NO_ROWS }, { "", NO_ROWS },
 };
-enum { PARTS = sizeof parts / sizeof *parts, SEARCH_PART = 0, HOME_PART = 1, LIVE_PART = 5 };
+enum { PARTS = sizeof parts / sizeof *parts, SEARCH_PART = 0, HOME_PART = 1, LIVE_PART = 5, MY_PART = 6, SETTINGS_PART = 7, OTHER_PART = 8 }; /* the last leads to the other cinema */
 typedef enum { LOGIN, LOADING, HOME, GRID, SETTINGS, TITLE, PLAYER } Screen;
 
 static struct {
@@ -57,6 +57,16 @@ static struct {
     Uint32 message_until;
 } S;
 
+static int has_part(int i) { return (i != LIVE_PART && i != MY_PART) || cinema->list_address(&(List){ i == MY_PART ? KP_HISTORY : KP_CHANNELS }, 0); }
+
+static const char *part_name(int i)
+{
+    static char s[60];
+    if (i != OTHER_PART) return T(parts[i].name);
+    snprintf(s, sizeof s, "↔ %s", T(other_cinema()->name));
+    return s;
+}
+
 /* What the screen is about. */
 static const Item *about(void)
 {
@@ -71,8 +81,6 @@ void message(const char *s, Uint32 ms)
     S.dirty = 1;
 }
 
-/* A tile in place of a title: a genre, or a whole catalogue. */
-
 /* The rows' screen opens once those it starts with are known. */
 static void first_screen(void)
 {
@@ -82,9 +90,15 @@ static void first_screen(void)
     else if (known) message(named("%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
 }
 
+static void to_other_cinema(void);
+
 /* Opens a part of the menu, or asks for the same one anew. */
 static void open_part(int part)
 {
+    if (part == OTHER_PART) {
+        to_other_cinema();
+        return;
+    }
     S.part = S.pill = part;
     S.menu = 0;
     S.message[0] = 0;
@@ -95,7 +109,7 @@ static void open_part(int part)
         S.screen = GRID;
         if (part == SEARCH_PART) grid_search();
         else grid_channels();
-    } else if (!parts[part].rows) {
+    } else if (part == SETTINGS_PART) {
         S.screen = SETTINGS;
         settings_open();
     } else {
@@ -126,13 +140,34 @@ void sign_out(void)
 {
     cinema->sign_out();
     job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
+    disk_clear(); /* it's of the account that was here */
     ask_code();
+}
+
+static void enter(void)
+{
+    if (cinema->signed_in()) {
+        tell_name(); /* each time, as the version may be a new one */
+        settings_remind();
+        open_part(HOME_PART);
+    } else ask_code();
+}
+
+static void to_other_cinema(void)
+{
+    cinema = other_cinema();
+    say("cinema: %s", cinema->name);
+    settings_save();
+    S.pic_asked = S.pic_stood_in = 0;
+    S.poll_at = 0;
+    home_forget();
+    S.message[0] = 0;
+    enter();
 }
 
 static void ask_code(void)
 {
     home_forget();
-    disk_clear(); /* it's of the account that was here */
     S.menu = 0;
     title_close();
     grid_close();
@@ -243,10 +278,13 @@ void player_screen(int on, int told)
 static void take(Result *r)
 {
     S.dirty = 1;
+    /* what the cinema left behind answers is of no use, but for the places that are being saved */
+    if (r->from != cinema && !(r->tag >= TAG_PLAYER && r->tag < TAG_GRID)) return;
     if (r->status == 401 && (home_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         cinema->sign_out();
         player_forget();
         player_leave();
+        disk_clear();
         ask_code();
         return;
     }
@@ -289,7 +327,8 @@ static void take(Result *r)
         break;
     }
     case TAG_CODE:
-        S.code_shown = r->status == 200;
+        S.code_shown = r->status == 200 && r->body;
+        if (S.code_shown) memcpy(&kp_code, r->body, sizeof kp_code);
         S.code_failed = !S.code_shown;
         S.poll_at = SDL_GetTicks() + (Uint32)(S.code_shown ? kp_code.interval : 10) * 1000;
         break;
@@ -378,21 +417,25 @@ static void draw_clock(void)
 static void draw_menu(void)
 {
     float x = LEFT;
-    for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += text_w(U.semi, 28, T(parts[i].name)) + 56;
+    for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += has_part(i) ? text_w(U.semi, 28, part_name(i)) + 56 : 0;
     S.pill_x[PARTS] = x;
     glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
     for (int i = 0; i < PARTS; i++) {
         float w = S.pill_x[i + 1] - S.pill_x[i];
+        if (!has_part(i)) continue;
         int on = S.menu && i == S.pill;
         if (on) r_shape(S.pill_x[i], 52, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
         else if (i == S.part) r_shape(S.pill_x[i] + 4, 56, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
-        put_grey(U.semi, 28, T(parts[i].name), S.pill_x[i] + w / 2, 80, 0, 1, on || i == S.part ? 1 : 0.7f, on ? 20 : 255);
+        put_grey(U.semi, 28, part_name(i), S.pill_x[i] + w / 2, 80, 0, 1, on || i == S.part ? 1 : 0.7f, on ? 20 : 255);
     }
 }
 
 static void draw_login(void)
 {
+    float way = (float)text_w(U.semi, 28, part_name(OTHER_PART)) + 72;
     put(U.bold, 60, named("Вход в %s"), W / 2.0f, 250, 0, 1, 1);
+    r_shape((W - way) / 2, 900, way, 72, 36, 255, 255, 255, 245, 0, 1, 1);
+    put_grey(U.semi, 28, part_name(OTHER_PART), W / 2.0f, 936, 0, 1, 1, 20);
     if (S.code_failed) {
         put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 520, 0, 1, 0.8f);
         return;
@@ -644,10 +687,13 @@ static int key(SDL_Keycode sym, int scancode)
         if (!title_item()) S.screen = under();
         return 1;
     }
-    if (S.screen == LOGIN) return !is_back(k);
+    if (S.screen == LOGIN) {
+        if (k == SDLK_RETURN) to_other_cinema();
+        return !is_back(k);
+    }
     if (S.menu) {
-        if (k == SDLK_LEFT && S.pill > 0) S.pill--;
-        else if (k == SDLK_RIGHT && S.pill < PARTS - 1) S.pill++;
+        if (k == SDLK_LEFT && S.pill > 0) do S.pill--; while (!has_part(S.pill)); /* (the first and the last are always there) */
+        else if (k == SDLK_RIGHT && S.pill < PARTS - 1) do S.pill++; while (!has_part(S.pill));
         else if (k == SDLK_DOWN || (k == SDLK_RETURN && S.pill == S.part)) S.menu = 0, S.pill = S.part;
         else if (k == SDLK_RETURN) open_part(S.pill);
         else if (is_back(k) && S.part == HOME_PART) return 0;
@@ -804,19 +850,16 @@ int main(void)
     S.glow = gfx_glow(256, 256);
     snprintf(ca, sizeof ca, "%sassets/cacert.pem", base);
     const char *data = data_dir(base);
-    cinema->init(data);
+    kinopub.init(data);
+    vokino.init(data);
     disk_init(data);
     player_init(data);
-    settings_init(data);
+    settings_init(data); /* (it knows which cinema it was) */
     net_decoded = darken;
     net_start(ca);
     video_see_through(S.win);
     video_start();
-    if (cinema->signed_in()) {
-        tell_name(); /* each time, as the version may be a new one */
-        settings_remind();
-        open_part(HOME_PART);
-    } else ask_code();
+    enter();
 
     Uint64 tick = SDL_GetPerformanceFrequency(), last = 0;
     Uint32 second = 0;
@@ -854,7 +897,7 @@ int main(void)
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                if (S.screen == LOGIN || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
+                if ((S.screen == LOGIN && e.button.y >= 900 && e.button.y < 972) || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
                     if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
