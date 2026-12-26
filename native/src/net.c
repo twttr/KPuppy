@@ -241,7 +241,7 @@ Reply http(const char *url, const char *post, const char *bearer)
         free(req);
         if (!ok) {
             conn_close(c);
-            r.status = 0;
+            if (r.len < MAX_BODY - sizeof c->buf) r.status = 0; /* (a piece of a 4K film may be larger, and it did come) */
             break;
         }
         if (r.status < 301 || r.status > 308 || r.status == 304 || !location[0] || post) break;
@@ -552,14 +552,15 @@ static void beside(const char *playlist, const char *name, size_t n, char *out, 
     snprintf(out, cap, "%.*s%.*s", (int)(end - playlist), playlist, (int)n, name);
 }
 
-void stream_look(Result *r)
+int stream_status(const char *address)
 {
+    int status = 0;
     static const char *const what[] = { "playlist", "its first stream", "its first piece" };
     char url[2048], next[2048];
-    snprintf(url, sizeof url, "%s", r->body ? r->body : "");
+    snprintf(url, sizeof url, "%s", address);
     for (int hop = 0; hop < 3; hop++) {
         Reply a = http(url, NULL, NULL);
-        r->status = a.status;
+        status = a.status;
         int list = a.status == 200 && a.body && !strncmp(a.body, "#EXTM3U", 7), named = 0;
         say("look: %s: status %d, %zu bytes%s", what[hop], a.status, a.len, list ? "" : ", not a playlist");
         for (const char *s = list ? a.body : ""; *s && !named;) {
@@ -573,10 +574,13 @@ void stream_look(Result *r)
             s += strspn(s, "\r\n");
         }
         free(a.body);
-        if (!named) return;
+        if (!named) break;
         strcpy(url, next);
     }
+    return status;
 }
+
+void stream_look(Result *r) { r->status = stream_status(r->body ? r->body : ""); }
 
 void job_image(const char *url, int tag, int a, int b, int fit_w, int fit_h, int rank)
 {

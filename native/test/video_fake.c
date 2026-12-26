@@ -5,11 +5,14 @@
 #include <string.h>
 static VideoInfo v;
 static Uint32 since;
-static int from;
+static int from, plays, breaks, fails;
 void video_see_through(SDL_Window *win) { (void)win; }
 void video_start(void) { }
 void video_play(const char *url, int ms, int voice)
 {
+    plays++;
+    breaks = getenv("KPUPPY_BREAK") && plays <= 2; /* the first breaks off after a while, the second stands still */
+    fails = getenv("KPUPPY_FAIL") && strstr(url, getenv("KPUPPY_FAIL")); /* what the addresses that don't play have in them */
     say("video: %s, voice %d, from %d ms", url, voice, ms);
     v = (VideoInfo){ .state = VIDEO_LOADING, .duration = getenv("KPUPPY_FILM_MS") ? atoi(getenv("KPUPPY_FILM_MS")) : 6731000 };
     since = SDL_GetTicks();
@@ -23,12 +26,18 @@ VideoInfo video_info(void)
 {
     if (v.state == VIDEO_LOADING && SDL_GetTicks() - since > 800) {
         v.shown = 1;
-        v.state = getenv("KPUPPY_FAIL") ? VIDEO_FAILED : VIDEO_PLAYING;
+        v.state = fails ? VIDEO_FAILED : VIDEO_PLAYING;
         strcpy(v.error, "202 Media Not Found");
     }
     v.at = SDL_GetTicks();
-    if (v.state == VIDEO_PLAYING) v.position = from + (int)(SDL_GetTicks() - since);
+    int gone = (int)(SDL_GetTicks() - since);
+    if (breaks && gone > 2500 && v.state == VIDEO_PLAYING) {
+        if (plays == 2) return v;
+        v.state = VIDEO_FAILED;
+        return v;
+    }
+    if (v.state == VIDEO_PLAYING) v.position = from + gone;
     if (v.state == VIDEO_PLAYING && v.position >= v.duration) v.state = VIDEO_ENDED;
-    if (v.state == VIDEO_FAILED) v.shown = 0;
+    if (v.state == VIDEO_FAILED && !breaks) v.shown = 0;
     return v;
 }

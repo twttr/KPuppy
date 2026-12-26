@@ -25,6 +25,7 @@
 
 - Films, series, documentaries, concerts, TV shows, collections and live TV
 - 4K, HDR and HEVC, a choice of voices, subtitles and quality, and the next episode by itself
+- Skips intros and credits, and goes on by itself when the stream breaks off
 - Continue watching, new episodes, history and bookmark folders, shared with your KinoPub account
 - Ratings from KinoPub, Kinopoisk and IMDb, likes and dislikes
 - Search for titles, actors and directors, and a catalogue filtered by genre, country, year, rating, 4K and finished series

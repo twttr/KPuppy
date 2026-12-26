@@ -12,6 +12,8 @@ KPuppy is under the [MIT licence](../LICENSE). It includes other people's work, 
 | [OpenSSL](https://www.openssl.org/) | [Apache 2.0](../native/third_party/LICENSE-OpenSSL) |
 | [libjpeg-turbo](https://libjpeg-turbo.org/). This software is based in part on the work of the Independent JPEG Group | [BSD and IJG](../native/third_party/LICENSE-libjpeg-turbo) |
 
+The times of intros and credits come from [IntroDB](https://introdb.app), entered by its users.
+
 How video works on webOS was checked against the fork [darkpal/KPuppy](https://github.com/darkpal/KPuppy),
 [nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy), [Plyn](https://github.com/plyn-tv/plyn) and the
 [webosbrew samples](https://github.com/webosbrew/samples). No code was taken from them.

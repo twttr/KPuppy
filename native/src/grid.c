@@ -2,6 +2,7 @@
 #include "grid.h"
 #include "log.h"
 #include "player.h"
+#include "settings.h"
 #include "title.h"
 #include "ui.h"
 #include "words.h"
@@ -265,11 +266,25 @@ static void take_change(const Result *r)
     }
 }
 
+/* The channels watched last go first, the others stay in KinoPub's order. */
+static void recent_first(Item *items, int n)
+{
+    for (int k = (int)(sizeof settings.channel / sizeof *settings.channel) - 1; k >= 0; k--)
+        for (int i = 0; i < n; i++) {
+            if (!settings.channel[k] || items[i].id != -settings.channel[k]) continue;
+            Item it = items[i];
+            memmove(items + 1, items, (size_t)i * sizeof *items);
+            items[0] = it;
+            break;
+        }
+}
+
 static void take_page(Result *r)
 {
     int n = 0;
     P.asked = 0;
     Item *items = P.open == CHANNELS ? kp_channels(r->body, &n) : kp_items(r->body, &n);
+    if (P.open == CHANNELS) recent_first(items, n);
     if (r->status != 200) P.failed = 1;
     if (n) {
         Item *more = realloc(P.items, (size_t)(P.n + n) * sizeof *more);
@@ -474,6 +489,8 @@ static void to_cards(void)
 {
     if (P.n) P.area = CARDS;
 }
+
+void grid_channel_stays(void) { if (P.open == CHANNELS && P.focus < P.n) settings_channel(-P.items[P.focus].id); }
 
 void grid_next_channel(int way)
 {

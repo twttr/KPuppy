@@ -17,6 +17,10 @@ inside = {(4, 1)}  # (title, folder)
 taken, cleared = set(), set()  # out of a folder's list, (title, folder); out of the history
 
 
+def server_now():
+    return next((t["serverLocation"] for t in reversed(told) if "serverLocation" in t), 2)
+
+
 def item(i, full):
     file, year, title = titles[i % len(titles)][:3]
     pic = "http://127.0.0.1:%d/posters/%s.jpg" % (port, file)
@@ -27,14 +31,14 @@ def item(i, full):
     if i % 7 == 6:
         it["plot"], it["posters"]["wide"] = plot, "http://127.0.0.1:%d/catalog.tsv" % port  # not a picture
     if full:
-        it["plot"] = plot
+        it["plot"], it["imdb"] = plot, 944947
         if i % 2 == 0:
             it["posters"]["wide"] = "http://127.0.0.1:%d/wide.jpg" % port
         it["director"], it["cast"] = "Дени Вильнёв", "Эми Адамс, Джереми Реннер, Форест Уитакер, Майкл Стулбарг, Марк О’Брайен"
         if i % 3 == 0:
             it["trailer"] = {"id": 1, "url": "http://127.0.0.1:%d/trailer.mp4" % port}
         video = {"id": i, "number": 1, "title": "", "watching": {"status": 0, "time": 1834},
-                 "files": [{"quality": q, "url": {"hls": "http://127.0.0.1:%d/%s/master-v1a1.m3u8" % (port, q), "hls4": "http://127.0.0.1:%d/%s.m3u8" % (port, q)}}
+                 "files": [{"quality": q, "url": {"hls": "http://127.0.0.1:%d/%s/master-v1a1.m3u8?loc=%d" % (port, q, server_now()), "hls4": "http://127.0.0.1:%d/%s.m3u8?loc=%d" % (port, q, server_now())}}
                            for q in ("1080p", "720p", "480p")],
                  "audios": [{"id": k, "index": k + 1, "lang": l, "channels": c, "type": {"title": t}, "author": a and {"title": a}} for k, (l, c, t, a) in enumerate([
                      ("rus", 6, "Дубляж", None), ("rus", 2, "Многоголосый", "LostFilm"), ("rus", 2, "Многоголосый", "Кубик в Кубе"),
@@ -111,7 +115,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             name = p.split("/")[-1]
             return self.answer(200, ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"\n/index-v1.m3u8?t=1\n" if name != "index-v1.m3u8" else "#EXTM3U\r\n#EXTINF:9,\r\nseg-1.ts\r\n").encode())
         if p == "/seg-1.ts":
-            return self.answer(403, {})
+            return self.answer(200 if server_now() == 3 else 403, {})  # only one server has the films
+        if p == "/segments":
+            if "imdb_id=tt0944947&season=1&episode=3" not in url.query:
+                return self.answer(200, {"intro": None, "recap": None, "outro": None})
+            part = lambda a, b: {"start_ms": a, "end_ms": b}
+            return self.answer(200, {"intro": part(1830000, 1900000), "recap": None, "outro": part(1903000, 1990000)})
         if p.endswith(".srt"):
             cue = "%d\r\n%02d:%02d:%02d,000 --> %02d:%02d:%02d,500\r\n<i>Реплика номер %d,</i>\r\nа это её вторая строка\r\n\r\n"
             return self.answer(404 if "none" in p else 200, "".join(
@@ -142,7 +151,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             now = {}
             for t in told:
                 now.update(t)
-            server = now.get("serverLocation", 2)
+            server = server_now()
             return self.answer(200, {"device": {"id": 77, "settings": dict(
                 {k: {"label": k, "value": now.get(k, d)} for k, d in (("support4k", 0), ("supportHdr", 0), ("supportHevc", 1), ("supportSsl", 1), ("mixedPlaylist", 0))},
                 serverLocation={"type": "list", "value": [{"id": i, "label": l, "selected": int(i == server)} for i, l in ((1, "Россия"), (2, "Нидерланды"), (3, "Германия"))]})}})
