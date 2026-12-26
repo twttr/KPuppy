@@ -2,7 +2,7 @@
 """A made-up KinoPub for the preview: fake_kinopub.py <folder> [port].
 
 The folder has posters/*.jpg and catalog.tsv (poster, year, "Русское / Original"). The first two polls of a sign-in are answered
-"not yet". Odd titles have no wide frame, as some of KinoPub's don't."""
+"not yet". Odd titles have no wide frame, as some of KinoPub's don't. KPUPPY_ASKED=<file>: writes down what it's asked for."""
 import http.server, json, os, sys, urllib.parse
 root, port = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8099
 titles = [l.rstrip("\n").split("\t") for l in open(os.path.join(root, "catalog.tsv"), encoding="utf-8") if l[0] != "#"]
@@ -69,9 +69,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def note(self, body=""):
+        if "KPUPPY_ASKED" in os.environ and self.path.startswith("/v1/"):
+            with open(os.environ["KPUPPY_ASKED"], "a") as f:
+                f.write("%s %s %s\n" % (self.command, self.path, body))
+
     def do_POST(self):
         global polls
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        self.note(body)
         if self.path.startswith("/v1/bookmarks/"):
             if not self.headers.get("Authorization") or self.headers.get("Content-Type") != "application/json":
                 return self.answer(400, {})
@@ -108,6 +114,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.answer(200, {"access_token": "a%d" % polls, "refresh_token": "r", "expires_in": 3600})
 
     def do_GET(self):
+        self.note()
         url = urllib.parse.urlparse(self.path)
         p = url.path
         if p.startswith("/posters/") or p in ("/wide.jpg", "/catalog.tsv"):

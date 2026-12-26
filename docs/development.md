@@ -15,6 +15,7 @@ history up to the tag `v0.0.9`.
     cd native
     make test                                                     # reading KinoPub's answers
     make walk                                                     # the whole app under ASan and UBSan, through its screens
+    KPUPPY_SHOTS=<folder> python3 test/walk.py                    # the same, keeping its screens and requests; test/same.py compares two such folders
     make preview && python3 test/fake_kinopub.py <folder> &       # the screen on a computer (Linux)
     KPUPPY_API=http://127.0.0.1:8099 KPUPPY_DATA=/tmp/kp build/host/kpuppy
     KPUPPY_CLIENT_SECRET=... make ipk WEBOS_SDK=...               # the package for the TV

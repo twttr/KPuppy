@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The whole app, built with CHECK=1, walked through its screens by a script on a stand-in KinoPub: an error with memory fails it.
-Needs xvfb-run and Mesa."""
+Needs xvfb-run and Mesa. KPUPPY_SHOTS=<folder> keeps the pictures of the screens and what KinoPub was asked for, for same.py."""
 import concurrent.futures, os, re, struct, subprocess, sys, tempfile, time, zlib
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -62,6 +62,13 @@ HOLD = """500 hold;1500 shot /dev/null;1600 Down;1650 Down;1700 Return;2300 Down
 5450 Return;6000 Up;6050 Up;6100 Return;7000 shot /dev/null;7100 Return;7600 Escape;7700 Escape;7900 Return;9000 Up;9400 shot /dev/null;9500 Down;9700 Down;9750 Down;
 9800 Down;9850 hold;10800 shot /dev/null;10900 Escape;11000 Escape;11500 quit"""
 HOME = "2500 quit"
+# the pointer: a title's page, a folder, a season, an episode, the film paused; then the settings, the search, a channel, a catalogue's filter
+POINTER = """1000 click 452,800;2700 shot /dev/null;2750 click 740,688;3500 shot /dev/null;3550 click 960,505;4300 Escape;4600 click 344,800;5200 shot /dev/null;
+5300 click 280,960;6700 click 960,400;7100 shot /dev/null;7200 click 260,1005;7700 click 300,700;8300 Escape;8500 Escape;9500 hold 452,800;10900 shot /dev/null;11000 Escape;11500 quit"""
+POINTED = """200 click 1260,80;1200 click 500,566;1400 click 500,206;1800 shot /dev/null;1900 click 1400,226;2300 click 160,80;3000 shot /dev/null;3100 click 230,300;3200 click 320,300;
+4600 click 200,680;5600 shot /dev/null;5700 Escape;6200 click 964,80;7200 click 200,300;8200 shot /dev/null;8300 Escape;8400 Escape;9000 click 500,80;10000 Down;10200 Down;
+10900 click 452,800;12000 shot /dev/null;12100 click 300,80;12500 shot /dev/null;12600 click 500,240;13600 click 452,300;14600 shot /dev/null;14700 quit"""
+WEBP = "300 Right;2500 shot /dev/null;2600 quit"  # wide pictures as most of KinoPub's are
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["/v1/device/notify: 200", "page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8?loc=2, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8?loc=2, voice -1", "subtitles: status 200, 3000 lines",
@@ -78,9 +85,11 @@ def walk(number, keys, wanted, more):
     """One run on a KinoPub of its own; what went wrong, or None."""
     port = 8090 + number
     with tempfile.TemporaryDirectory() as d:
+        shots = os.environ.get("KPUPPY_SHOTS") or d
         os.mkdir(d + "/posters")
         open(d + "/posters/p.jpg", "wb").write(png(300, 450, (150, 60, 40)))
-        open(d + "/wide.jpg", "wb").write(png(1280, 720, (40, 60, 150)))
+        webp = more.pop("WEBP", None)
+        open(d + "/wide.jpg", "wb").write(open(here + "/wide.webp", "rb").read() if webp else png(1280, 720, (40, 60, 150)))
         open(d + "/catalog.tsv", "w").write("".join("p\t%d\tНазвание %d / Title %d\n" % (1950 + i, i, i) for i in range(24)))
         settings = more.pop("KPUPPY_SETTINGS", None)
         if settings:
@@ -88,9 +97,11 @@ def walk(number, keys, wanted, more):
         first = more.pop("FIRST", None)
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
-        server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, **more))
+        server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.asked" % (shots, number), **more))
         try:
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
+            count = iter(range(100))
+            script = re.sub("/dev/null", lambda _: "%s/%02d-%02d.ppm" % (shots, number, next(count)), script)
             env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
             if first:  # a run before this one, whose rows and pictures are there at once; then KinoPub may be gone
                 subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT="6000 quit"), timeout=120, stdout=subprocess.DEVNULL)
@@ -98,6 +109,11 @@ def walk(number, keys, wanted, more):
                     server.kill()
             run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            if webp:  # its green is behind the words, at the right
+                with open("%s/%02d-00.ppm" % (shots, number), "rb") as f:
+                    f.seek(-1920 * 1080 * 3 + (200 * 1920 + 1600) * 3, 2)
+                    r, g, b = f.read(3)
+                run.stdout += "WebP is %s\n" % ("there" if g > 2 * r and g > 2 * b else "not there: %d %d %d" % (r, g, b))
         finally:
             server.kill()
     missing = [w for w in wanted if w not in run.stdout]
@@ -124,7 +140,10 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (EXTRAS, ["intro to 1900, credits from 1903 s", "voice 6 of 10", "from 0 ms", "season 2, episode 2", "play: KinoPub was asked ahead", "the end;"], {"KPUPPY_SETTINGS": '{"voice":"eng"}'}),
         (HOLD, ["menu of title 4", "menu of title 5", "/v1/history/clear-for-item: 200", "/v1/watching/togglewatchlist: 200", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "page of title 5", "the subscription ends in 2 days", "the end;"], {"KPUPPY_ENDS": str(int(time.time()) + 3 * 86400 - 600)}),
         (HOME, ["rows: as they were the last time", "the end;"], {"FIRST": "there"}),
-        (HOME, ["rows: as they were the last time", "no connection", "the end;"], {"FIRST": "gone"}))
+        (HOME, ["rows: as they were the last time", "no connection", "the end;"], {"FIRST": "gone"}),
+        (POINTER, ["page of title 5", "/v1/bookmarks/add: 200", "play: season 2, episode 1", "voice 5 of 10", "menu of title 8", "the end;"], {}),
+        (POINTED, ["/v1/device/77/settings: 200", "/v1/items/search: 200", "play: channel", "&genre=1&country=1", "page of title 50", "the end;"], {}),
+        (WEBP, ["WebP is there", "the end;"], {"WEBP": "1"}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

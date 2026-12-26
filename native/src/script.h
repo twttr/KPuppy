@@ -1,6 +1,6 @@
 /* Keys and pictures of the screen by a script, for a look at the app from a computer: KPUPPY_SCRIPT, or on the TV the file
  * /tmp/<the app's id>.do (in the app's sandbox), taken once it's there. "1500 Right;2000 measure;2500 shot /tmp/home.ppm;3000 quit": what
- * happens when, ms from then. "hold" is OK held down for 0.7 s, its repeats not marked as such. "type" is a text from the TV's keyboard. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
+ * happens when, ms from then. "hold" is OK held down for 0.7 s, its repeats not marked as such; "click 300,400" and "hold 300,400" are the pointer's. "type" is a text from the TV's keyboard. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
 static void shot(const char *to)
 {
     VideoInfo v = video_info();
@@ -64,11 +64,13 @@ static int script(Uint32 now)
         }
     }
     static Uint32 held;
+    static int x, y;
     if (held) {
-        SDL_Event e = { .type = now - held < 700 ? SDL_KEYDOWN : SDL_KEYUP };
-        e.key.keysym.sym = SDLK_RETURN;
-        SDL_PushEvent(&e);
-        if (e.type == SDL_KEYUP) held = 0;
+        int up = now - held >= 700;
+        SDL_Event e = { .type = x ? SDL_MOUSEBUTTONUP : up ? SDL_KEYUP : SDL_KEYDOWN };
+        if (!x) e.key.keysym.sym = SDLK_RETURN;
+        if (!x || up) SDL_PushEvent(&e);
+        if (up) held = 0;
         return 1;
     }
     while (at) {
@@ -79,13 +81,23 @@ static int script(Uint32 now)
             return 1;
         }
         if (now - from < when) return 1;
+        if (!strcmp(what, "shot")) { /* once all is at rest, so that two runs' pictures are the same; a spinner never is */
+            if (moving && now - from < when + 1500) return 1;
+            from = now - when;
+        }
         at = strchr(at, ';');
         if (at) at++;
         if (!strcmp(what, "quit")) return 0;
         if (!strcmp(what, "shot")) shot(arg);
         else if (!strcmp(what, "measure")) measure();
-        else if (!strcmp(what, "hold")) {
-            held = now ? now : 1;
+        else if (!strcmp(what, "hold") || !strcmp(what, "click")) {
+            x = 0;
+            if (sscanf(arg, "%d,%d", &x, &y) == 2) {
+                SDL_Event move = { .motion = { .type = SDL_MOUSEMOTION, .x = x, .y = y } }, down = { .button = { .type = SDL_MOUSEBUTTONDOWN, .x = x, .y = y } };
+                SDL_PushEvent(&move);
+                SDL_PushEvent(&down);
+            }
+            held = *what == 'h' ? now : now - 700;
             return 1;
         }
         else if (!strcmp(what, "type")) {
