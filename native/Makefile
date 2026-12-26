@@ -9,8 +9,9 @@
 
 COMMON := src/main.c src/ui.c src/title.c src/player.c src/settings.c src/grid.c src/subs.c src/net.c src/kinopub.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
 HEADERS := $(wildcard src/*.h homeplus/*.h)
+appinfo = $(shell sed -n 's/^  "$(1)": "\(.*\)",/\1/p' webos/appinfo.json)
 CFLAGS := -std=gnu11 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D_REENTRANT -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
-          -Wno-format-truncation -Isrc -Ihomeplus -Ithird_party -Ithird_party/SDL2
+          -Wno-format-truncation -Isrc -Ihomeplus -Ithird_party -Ithird_party/SDL2 -DKPUPPY_ID='"$(call appinfo,id)"' -DKPUPPY_VERSION='"$(call appinfo,version)"'
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
 SECRET = -DKPUPPY_CLIENT_SECRET='"$(KPUPPY_CLIENT_SECRET)"'
 HOST_SDL ?= $(firstword $(wildcard /usr/lib/*/libSDL2-2.0.so.0))
@@ -18,7 +19,7 @@ WEBOS_SDK ?= $(HOME)/toolchain/arm-webos-linux-gnueabi_sdk-buildroot
 CROSS := $(WEBOS_SDK)/bin/arm-webos-linux-gnueabi-
 SYSROOT = $(shell $(CROSS)gcc -print-sysroot)
 
-preview: $(COMMON) test/video_fake.c $(HEADERS)
+preview: $(COMMON) test/video_fake.c $(HEADERS) webos/appinfo.json
 	@mkdir -p build/host
 	@$(CC) $(CFLAGS) $(if $(CHECK),$(SANITIZE)) $(SECRET) -o build/host/kpuppy $(COMMON) test/video_fake.c $(HOST_SDL) -lssl -lcrypto -lm -lpthread -ldl
 	@rm -rf build/host/assets && cp -r assets build/host/
@@ -38,7 +39,7 @@ walk:
 	@$(MAKE) preview CHECK=1
 	python3 test/walk.py
 
-webos: $(COMMON) src/video.c $(HEADERS)
+webos: $(COMMON) src/video.c $(HEADERS) webos/appinfo.json
 	@mkdir -p build/webos
 	@$(CROSS)gcc $(CFLAGS) $(SECRET) -ffunction-sections -fdata-sections -fstack-protector-strong -o build/webos/kpuppy $(COMMON) src/video.c \
 	  -L$(SYSROOT)/usr/lib -Wl,--gc-sections -lSDL2 -Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic -lpthread -ldl -lm -Wl,-rpath-link,$(SYSROOT)/usr/lib -Wl,-rpath,'$$ORIGIN/lib'

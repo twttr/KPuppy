@@ -9,6 +9,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "cJSON.h"
 #include "gfx.h"
 #include "grid.h"
 #include "kinopub.h"
@@ -314,6 +315,22 @@ static void red(void)
 }
 
 static void ask_code(void);
+
+/* What this TV is called among the account's devices: "LG webOS TV", "webOS 05.30.25", "KPuppy 1.0.0". */
+static void tell_name(void)
+{
+    char text[4096], body[200], *v;
+    FILE *f = fopen("/var/run/nyx/os_info.json", "r");
+    text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
+    if (f) fclose(f);
+    cJSON *o = cJSON_Parse(text);
+    v = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "webos_manufacturing_version"));
+    if (!v || strspn(v, "0123456789.") != strlen(v)) v = "";
+    snprintf(body, sizeof body, "{\"title\":\"LG webOS TV\",\"hardware\":\"webOS%s%.20s\",\"software\":\"KPuppy " KPUPPY_VERSION "\"}", *v ? " " : "", v);
+    cJSON_Delete(o);
+    say("the TV's name: %s", body);
+    job_api("/v1/device/notify", body, TAG_NOTIFY, 0, 0);
+}
 
 void sign_out(void)
 {
@@ -646,8 +663,7 @@ static void take(Result *r)
         break;
     case TAG_POLL:
         if (r->status == 200) {
-            /* how this TV is called among the account's devices */
-            job_api("/v1/device/notify", "{\"title\":\"LG webOS TV\",\"hardware\":\"webOS\",\"software\":\"KPuppy native\"}", TAG_NOTIFY, 0, 0);
+            tell_name();
             open_part(HOME_PART);
         }
         else if (r->status == 202) S.poll_at = SDL_GetTicks() + (Uint32)kp_code.interval * 1000;
@@ -1165,15 +1181,15 @@ static const char *data_dir(const char *base)
 {
     static char dir[500];
     const char *home = getenv("HOME"), *set = getenv("KPUPPY_DATA");
-    char *pref = SDL_GetPrefPath("KPuppy", "prototype");
+    char *pref = SDL_GetPrefPath("KPuppy", KPUPPY_ID);
     char list[5][500] = { "" };
     snprintf(list[0], sizeof list[0], "%s", set ? set : "");
     snprintf(list[1], sizeof list[1], "%s", pref ? pref : "");
-    if (home) snprintf(list[2], sizeof list[2], "%s/.kpuppy-prototype", home);
+    if (home) snprintf(list[2], sizeof list[2], "%s/." KPUPPY_ID, home);
     snprintf(list[3], sizeof list[3], "%sdata", base);
     /* on a TV none of those can be written; this one can, and outlives a restart. Every app can write beside it, so the
      * folder has to be this app's own */
-    strcpy(list[4], "/media/developer/com.kpuppy.prototype");
+    strcpy(list[4], "/media/developer/" KPUPPY_ID);
     SDL_free(pref);
     for (int i = 0; i < 5; i++) {
         struct stat st;
@@ -1209,7 +1225,7 @@ int main(void)
     }
     SDL_version sdl;
     SDL_GetVersion(&sdl);
-    say("KPuppy, native prototype; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
+    say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
     S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H,
                              SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
@@ -1240,8 +1256,10 @@ int main(void)
     net_start(ca);
     video_see_through(S.win);
     video_start();
-    if (kp_signed_in()) open_part(HOME_PART);
-    else ask_code();
+    if (kp_signed_in()) {
+        tell_name(); /* each time, as the version may be a new one */
+        open_part(HOME_PART);
+    } else ask_code();
 
     Uint64 tick = SDL_GetPerformanceFrequency(), last = 0;
     Uint32 second = 0;

@@ -1,5 +1,5 @@
 /* Keys and pictures of the screen by a script, for a look at the app from a computer: KPUPPY_SCRIPT, or on the TV the file
- * /tmp/kpuppy.do (in the app's sandbox), taken once it's there. "1500 Right;2000 measure;2500 shot /tmp/home.ppm;3000 quit": what
+ * /tmp/<the app's id>.do (in the app's sandbox), taken once it's there. "1500 Right;2000 measure;2500 shot /tmp/home.ppm;3000 quit": what
  * happens when, ms from then. "type" is a text from the TV's keyboard. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
 static void shot(const char *to)
 {
@@ -50,13 +50,13 @@ static int script(Uint32 now)
     before = now;
     if (!looked || (!at && now - looked > 500)) {
         const char *s = looked ? NULL : getenv("KPUPPY_SCRIPT");
-        FILE *f = s ? NULL : fopen("/tmp/kpuppy.do", "r");
+        FILE *f = s ? NULL : fopen("/tmp/" KPUPPY_ID ".do", "r");
         looked = now ? now : 1;
         if (s) snprintf(text, sizeof text, "%s", s);
         if (f) {
             text[fread(text, 1, sizeof text - 1, f)] = 0;
             fclose(f);
-            if (rename("/tmp/kpuppy.do", "/tmp/kpuppy.done")) *text = 0; /* (or it would run forever) */
+            if (rename("/tmp/" KPUPPY_ID ".do", "/tmp/" KPUPPY_ID ".done")) *text = 0; /* (or it would run forever) */
         }
         if (s || f) {
             at = text;
