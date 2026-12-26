@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- When the stream breaks off, the film goes on by itself from the same place
+- When KinoPub's server doesn't send the video, KPuppy looks for another one that does and stays with it
+- Skip intro and recap, and go to the next episode from the credits. The times come from [introdb.app](https://introdb.app), which is sent the series' IMDb number, the season and the episode. You can switch it off in the settings
+- The language of voices and subtitles for all titles, in the settings
+- Subtitles: size, position, background and delay, in the player
+- A list of all episodes in the player
+- Live TV: up and down change the channel, and the channels you watched last come first
+
 ## 1.0.0
 
 KPuppy is a new app: native, drawn by the TV's graphics chip, with a new look and a new logo. It replaces the web app.

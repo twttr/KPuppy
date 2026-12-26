@@ -35,6 +35,7 @@ typedef struct {
     char url[1000];            /* subtitles only */
     int shift;                 /* ms, subtitles only */
     char lang[8];
+    int forced;                /* subtitles: only the signs */
 } Track;
 
 /* What OK on a title plays. */
@@ -48,7 +49,12 @@ typedef struct {
     char label[200];      /* "Сезон 1, серия 3: ..." or "" */
     int video, season;    /* as marktime wants them; season 0: a film */
     int from;             /* seconds */
+    char imdb[16];        /* "tt0944947", or "" */
 } Play;
+
+/* The parts of an episode that may be passed over, ms; to 0: there's none. */
+enum { RECAP, INTRO, CREDITS, SKIPS };
+typedef struct { int from, to; } Skip;
 
 extern int kp_adaptive; /* streams that follow the network's speed go first */
 void kp_init(const char *data_dir);
@@ -82,6 +88,15 @@ int kp_title(const char *json, Title *t);
 int kp_next(const Title *t);
 /* video 0: the one kp_next() gives. */
 int kp_play(const char *json, int season, int video, Play *p);
+int kp_same_language(const char *a, const char *b); /* "ger" and "deu" */
+const char *kp_language(const char *code);          /* its name */
+/* What introdb.app knows of an episode. */
+void kp_skips(const char *json, Skip skip[SKIPS]);
+/* For job_call(), about "id season video": the title asked for anew, then KinoPub told to send from its other servers, one after another, till the
+ * film's file comes. b: its number, as kp_find_for() has it. status 200: it's in body, as /v1/items/<id> gives it, and KinoPub stays with that server; else with the one it had. */
+void kp_find_server(Result *r);
+void kp_find_for(int number);                   /* that search is waited for, any other gives up; 0: none is */
+void kp_finding(char *server, size_t cap);      /* which one is tried; "": still the one it had */
 /* What titles are filtered by. */
 typedef struct { int id; char title[80]; } Option;
 /* Genres or countries (malloc'd array, *n of them); type: only those of it, NULL: all. */

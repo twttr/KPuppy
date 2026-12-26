@@ -4,8 +4,8 @@
 
 | Button | Browsing | Title page | Player |
 |---|---|---|---|
-| Arrows | move | move | left and right seek by 15 seconds, faster when held; down goes to the buttons |
-| OK | open | press the button, play the episode | pause, or press the button |
+| Arrows | move | move | left and right seek by 15 seconds, faster when held; down goes to the buttons; in live TV, up and down change the channel |
+| OK | open | press the button, play the episode | pause, or press the button; skips the intro while that button is shown |
 | Up from the first row | the menu | | |
 | Back | one step back, from the home screen: quit | the page before | close the list, then the player |
 | Red | in My list: delete a folder or take a title out of the history (press twice); in a folder: take the title out | | voices |
@@ -21,6 +21,12 @@ The Magic Remote's pointer works too.
 
 - A film or an episode goes on from where it was left, on any of your devices.
 - The voice, subtitles and quality you choose are kept for each title.
+- When the stream breaks off, KPuppy tries again for about a minute and a half and goes on from the same place. After that, OK tries once more.
+- When the server refuses the video, the other servers of your KinoPub account are tried one after another. The one that works stays chosen in the settings; if none does, yours is put back.
+- "Skip intro", "Skip recap" and, in the credits, "Next episode" appear where introdb.app knows the times. Many series have them, not all.
+- Subtitles → the last line of the list: their size, position, background and delay. The delay is kept for the title, the look for all of them.
+- Episodes: the whole series in one list, left and right go from season to season.
+- A channel you watch for half a minute is among the first in the list next time.
 - The next episode begins by itself 8 seconds after the end of one.
 - KinoPub counts one vote for each title, and it can't be changed later.
 
@@ -30,8 +36,10 @@ The Magic Remote's pointer works too.
 |---|---|
 | Quality | what films start in |
 | Stream | fixed: one quality from the first second; adaptive: follows the speed of the network, but starts low |
+| Audio language, subtitle language | what films start with, until you choose something else for a title |
+| Skip intros and credits | the buttons for it in the player. When it's on, introdb.app is sent the series' IMDb number, the season and the episode, and nothing about you or your account |
 | Server | where KinoPub sends video from |
 | 4K, HDR, HEVC | whether KinoPub offers these to this TV |
 | Language | English, Russian or German; the TV's own at first |
 
-A film stuttering, or the server refuses it (403)? Try another server first. Then a lower quality, or check your VPN.
+A film stuttering, or the server refuses it (403)? Try another server first (after a 403 KPuppy does so itself). Then a lower quality, or check your VPN.

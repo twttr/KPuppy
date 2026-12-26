@@ -13,12 +13,15 @@
 #include <time.h>
 
 enum { TAG_DEVICE = TAG_SETTINGS, TAG_USER, TAG_SAVED };
-enum { QUALITY, STREAM, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, LANGUAGE, LEAVE, ROWS };
-enum { TOP = 176, ROW_H = 72, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
+enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, LANGUAGE, LEAVE, ROWS };
+enum { TOP = 176, ROW_H = 60, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
 
 static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Качество видео", NULL, "С каким качеством начинать фильм. Если такого у фильма нет, берётся ближайшее. В плеере можно выбрать другое, и для этого фильма оно запомнится." },
     { "Поток", NULL, "Фиксированный сразу идёт в выбранном качестве. Адаптивный начинает с худшего и подстраивается под скорость сети: пригодится, если фильмы останавливаются." },
+    { "Язык озвучки", NULL, "С какой озвучкой начинать фильм или сериал. В плеере можно выбрать другую, и для этого названия она запомнится." },
+    { "Язык субтитров", NULL, "На каком языке сразу включать субтитры. В плеере их можно выключить или сменить, и для этого названия выбор запомнится." },
+    { "Пропуск заставок и титров", NULL, "Кнопка в плеере, которая перематывает заставку сериала, а на титрах включает следующую серию. Где они, знает introdb.app: он получает номер сериала на IMDb, сезон и серию." },
     { "Сервер", "serverLocation", "Откуда Кинопаб отдаёт видео. Попробуй другой, если фильмы грузятся медленно." },
     { "4K", "support4k", "Показывать качество 2160p у фильмов, где оно есть." },
     { "HDR", "supportHdr", "Расширенный диапазон яркости и цвета в фильмах 4K." },
@@ -33,7 +36,10 @@ static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2
 static const struct { const char *id, *name; } languages[] = { { "ru", "Русский" }, { "en", "English" }, { "de", "Deutsch" } };
 static const char *const streams[] = { "Фиксированный", "Адаптивный" };
 
-Settings settings = { .quality = "1080p", .watching = 1 };
+static const char *const spoken[] = { "", "rus", "ukr", "eng", "ger", "fre", "spa", "ita", "pol", "jpn", "kor" };
+enum { SPOKEN = sizeof spoken / sizeof *spoken, CHANNELS = sizeof settings.channel / sizeof *settings.channel };
+
+Settings settings = { .quality = "1080p", .watching = 1, .skips = 1, .subs_size = 1 };
 
 static struct {
     char file[600];
@@ -46,13 +52,20 @@ static struct {
     float open_in;
 } P;
 
-static void save(void)
+void settings_save(void)
 {
     char fresh[620];
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "quality", settings.quality);
     cJSON_AddBoolToObject(o, "adaptive", settings.adaptive);
     cJSON_AddBoolToObject(o, "watching", settings.watching);
+    cJSON_AddBoolToObject(o, "skips", settings.skips);
+    cJSON_AddStringToObject(o, "voice", settings.voice);
+    cJSON_AddStringToObject(o, "subs", settings.subs);
+    cJSON_AddNumberToObject(o, "subs_size", settings.subs_size);
+    cJSON_AddNumberToObject(o, "subs_place", settings.subs_place);
+    cJSON_AddNumberToObject(o, "subs_back", settings.subs_back);
+    cJSON_AddItemToObject(o, "channels", cJSON_CreateIntArray(settings.channel, CHANNELS));
     cJSON_AddStringToObject(o, "language", languages[words_language].id);
     char *text = cJSON_PrintUnformatted(o);
     snprintf(fresh, sizeof fresh, "%s.new", P.file);
@@ -63,6 +76,16 @@ static void save(void)
     }
     free(text);
     cJSON_Delete(o);
+}
+
+void settings_channel(int id)
+{
+    int k = 0;
+    if (settings.channel[0] == id) return;
+    while (k < CHANNELS - 1 && settings.channel[k] != id) k++;
+    memmove(settings.channel + 1, settings.channel, (size_t)k * sizeof *settings.channel);
+    settings.channel[0] = id;
+    settings_save();
 }
 
 /* That of the TV's menu, till another is chosen. */
@@ -82,9 +105,15 @@ static int menu_language(void)
     return language;
 }
 
+static int saved_number(const cJSON *o, const char *key, int most, int other)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
+    return cJSON_IsNumber(v) && v->valuedouble >= 0 && v->valuedouble <= most ? (int)v->valuedouble : other;
+}
+
 void settings_init(const char *data_dir)
 {
-    char text[1000] = "";
+    char text[2000] = "";
     snprintf(P.file, sizeof P.file, "%s/settings.json", data_dir);
     FILE *f = fopen(P.file, "r");
     if (f) {
@@ -99,6 +128,20 @@ void settings_init(const char *data_dir)
     for (int i = 0; i < 3; i++) if (cJSON_IsString(l) && !strcmp(l->valuestring, languages[i].id)) words_language = i;
     settings.adaptive = kp_adaptive = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "adaptive"));
     settings.watching = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(o, "watching"));
+    settings.skips = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(o, "skips"));
+    const cJSON *voice = cJSON_GetObjectItemCaseSensitive(o, "voice"), *subs = cJSON_GetObjectItemCaseSensitive(o, "subs");
+    for (int i = 0; i < SPOKEN; i++) {
+        if (cJSON_IsString(voice) && !strcmp(voice->valuestring, spoken[i])) strcpy(settings.voice, spoken[i]);
+        if (cJSON_IsString(subs) && !strcmp(subs->valuestring, spoken[i])) strcpy(settings.subs, spoken[i]);
+    }
+    settings.subs_size = saved_number(o, "subs_size", 3, 1);
+    settings.subs_place = saved_number(o, "subs_place", 3, 0);
+    settings.subs_back = saved_number(o, "subs_back", 2, 0);
+    const cJSON *channels = cJSON_GetObjectItemCaseSensitive(o, "channels");
+    for (int i = 0; i < CHANNELS; i++) {
+        const cJSON *c = cJSON_GetArrayItem(channels, i);
+        settings.channel[i] = cJSON_IsNumber(c) ? (int)c->valuedouble : 0;
+    }
     cJSON_Delete(o);
 }
 
@@ -170,18 +213,23 @@ static void tell(const char *key, int value)
 
 /* ---- options ---- */
 
-static int options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == LANGUAGE ? 3 : row == SERVER ? P.servers : 0; }
+static int options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == VOICE || row == SUBS ? SPOKEN : row == LANGUAGE ? 3 : row == SERVER ? P.servers : 0; }
 
 static int option_now(void)
 {
     if (P.row == STREAM) return settings.adaptive;
     if (P.row == SERVER) return P.server_now;
+    for (int i = 0; i < SPOKEN; i++) if ((P.row == VOICE || P.row == SUBS) && !strcmp(spoken[i], P.row == VOICE ? settings.voice : settings.subs)) return i;
     if (P.row == LANGUAGE) return words_language;
     for (int i = 0; i < 4; i++) if (!strcmp(settings.quality, qualities[i].id)) return i;
     return 1;
 }
 
-static const char *option_name(int row, int k) { return row == QUALITY ? qualities[k].name : row == STREAM ? T(streams[k]) : row == LANGUAGE ? languages[k].name : P.server[k].name; }
+static const char *option_name(int row, int k)
+{
+    if (row == VOICE || row == SUBS) return k ? kp_language(spoken[k]) : row == VOICE ? T("как у Кинопаба") : T("не включать");
+    return row == QUALITY ? qualities[k].name : row == STREAM ? T(streams[k]) : row == LANGUAGE ? languages[k].name : P.server[k].name;
+}
 
 static void choose(void)
 {
@@ -193,12 +241,14 @@ static void choose(void)
         return;
     }
     if (P.row == QUALITY) strcpy(settings.quality, qualities[P.option].id);
+    else if (P.row == VOICE) strcpy(settings.voice, spoken[P.option]);
+    else if (P.row == SUBS) strcpy(settings.subs, spoken[P.option]);
     else if (P.row == STREAM) settings.adaptive = kp_adaptive = P.option;
     else {
         words_language = P.option;
         job_api("/v1/user", NULL, TAG_USER, 0, 0); /* how long the subscription lasts is said in words */
     }
-    save();
+    settings_save();
 }
 
 static void press(void)
@@ -212,9 +262,10 @@ static void press(void)
         P.open = 1;
         P.option = option_now();
         P.first = P.option > 6 ? P.option - 6 : 0;
-    } else if (P.row == WATCHING) {
-        settings.watching = !settings.watching;
-        save();
+    } else if (P.row == WATCHING || P.row == SKIPPING) {
+        if (P.row == WATCHING) settings.watching = !settings.watching;
+        else settings.skips = !settings.skips;
+        settings_save();
     } else if (P.row == LEAVE) {
         if (P.sure) sign_out();
         else message(T("Нажми OK ещё раз, чтобы выйти"), 4000);
@@ -282,8 +333,8 @@ void settings_draw(int focused)
         if (i == LEAVE) continue;
         if (rows[i].key && !P.device) {
             put_grey(U.medium, 28, "…", LEFT + LIST_W - 44, mid, 0, 2, 0.6f, ink);
-        } else if (i == WATCHING || (rows[i].key && i != SERVER)) {
-            draw_switch(LEFT + LIST_W - 106, mid, i == WATCHING ? settings.watching : P.on[i], lit);
+        } else if (i == WATCHING || i == SKIPPING || (rows[i].key && i != SERVER)) {
+            draw_switch(LEFT + LIST_W - 106, mid, i == WATCHING ? settings.watching : i == SKIPPING ? settings.skips : P.on[i], lit);
         } else {
             int row = P.row;
             P.row = i; /* (option_now() is about it) */

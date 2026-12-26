@@ -15,27 +15,41 @@
 #include <string.h>
 #include <time.h>
 
-enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK };
-enum { VOICE, SUBS, QUALITY, NEXT, PILLS };
-enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 440 };
+enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS };
+enum { VOICE, SUBS, QUALITY, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
+enum { SIZE, PLACE, BACK, DELAY, STYLES };
+enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
+enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
+enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
+enum { PIECE = 12000 }; /* ms: a seek lands at the beginning of a piece of the stream, up to that much early. So nearer to its end an intro isn't passed over: it could go back */
 enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
 static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
 
 /* What was chosen for a title, kept for its next episodes and evenings. */
-typedef struct { char voice[250], subs[250], quality[8]; } Choice;
+typedef struct { char voice[250], subs[250], quality[8]; int delay; } Choice; /* subs "-": none; "": as the settings say; delay: theirs, ms */
+static const int sizes[] = { 40, 48, 58, 70 }, places[] = { 0, 50, 100, 800 }; /* px; above the foot */
 
 static struct {
     char title[160], file[600];
     int id, asked, season, video; /* the title; asked: its id while KinoPub is waited for */
     int on, live; /* live: a TV channel, which has no length and no seeking */
     Play p;
+    Title t; /* its episodes */
     Choice c;
     int voice, subs, address; /* subs -1: off */
     int seek_to, mark_at, length;
     Uint32 seek_at, key_at, next_at, tried_at, again_at; /* tried_at: when the first address was; again_at: when a channel is */
     int marks; /* on their way to KinoPub */
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
+    /* after a break */
+    int breaks, again, place, failed; /* how many in a row; again: what's asked for goes on from place, in s; failed: given up */
+    Uint32 back_at, moved_at;         /* when to go on; when the film's position last changed */
+    int position, steady, searched, search; /* searched: another server was looked for; search: its number */
+    int searching, skips_asked;
+    Skip skip[SKIPS];
+    int offer; /* the part it's in, or -1 */
+    Uint32 offer_at;
     float bar;
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
     int pill;
@@ -43,9 +57,9 @@ static struct {
     Cue *cue;
     int cues, subs_serial;
     char said[600];
-    struct { float x, y, w, h; int list, k; } hit[PILLS + LIST_SEEN];
+    struct { float x, y, w, h; int list, k; } hit[PILLS + LIST_SEEN + 1];
     int hits;
-} P = { .list = -1, .subs = -1 };
+} P = { .list = -1, .subs = -1, .offer = -1 };
 
 /* ---- what's chosen ---- */
 
@@ -77,6 +91,7 @@ static void recall(void)
     if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "voice"))) snprintf(P.c.voice, sizeof P.c.voice, "%s", v->valuestring);
     if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "subs"))) snprintf(P.c.subs, sizeof P.c.subs, "%s", v->valuestring);
     if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "quality"))) snprintf(P.c.quality, sizeof P.c.quality, "%s", v->valuestring);
+    if (cJSON_IsNumber(v = cJSON_GetObjectItemCaseSensitive(c, "delay")) && fabs(v->valuedouble) <= 60000) P.c.delay = (int)v->valuedouble;
     cJSON_Delete(o);
 }
 
@@ -89,6 +104,7 @@ static void remember(void)
     cJSON_AddStringToObject(c, "voice", P.c.voice);
     cJSON_AddStringToObject(c, "subs", P.c.subs);
     cJSON_AddStringToObject(c, "quality", P.c.quality);
+    cJSON_AddNumberToObject(c, "delay", P.c.delay);
     cJSON_DeleteItemFromObjectCaseSensitive(o, id);
     cJSON_AddItemToObject(o, id, c);
     while (cJSON_GetArraySize(o) > 200) cJSON_DeleteItemFromArray(o, 0); /* the oldest */
@@ -117,6 +133,15 @@ static int chosen(const Track *t, int n, const char *key, int other)
         if (lang && lang[1] && !strcmp(t[i].lang, lang + 1)) by_lang = i;
     }
     return by_name >= 0 ? by_name : by_lang >= 0 ? by_lang : other;
+}
+
+/* The first in that language, whole subtitles before those that are only signs. */
+static int in_language(const Track *t, int n, const char *lang, int other)
+{
+    int signs = other;
+    for (int i = n - 1; i >= 0; i--) if (kp_same_language(t[i].lang, lang)) signs = i;
+    for (int i = 0; i < n; i++) if (kp_same_language(t[i].lang, lang) && !t[i].forced) return i;
+    return signs;
 }
 
 static int is_quality(int address, const char *q) { return !strncmp(P.p.from_where[address].kind, q, strlen(q)) && P.p.from_where[address].kind[strlen(q)] == ' '; }
@@ -151,11 +176,20 @@ static void play_address(int i)
     char url[2100];
     int by_address = kp_voice_address(P.p.from_where[i].url, P.voice, url, sizeof url);
     P.address = i;
+    if (P.p.season) say("play: season %d, episode %d", P.p.season, P.p.video);
     say("play: %s %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, P.p.from_where[i].codec, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
     video_play(url, P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
 }
 
 static int now_at(const VideoInfo *v) { return P.seek_to >= 0 ? P.seek_to : v->shown && v->position > 0 ? v->position : P.p.from * 1000; }
+
+/* Why it doesn't play is found out again. */
+static void look_anew(void)
+{
+    P.looked = 0;
+    P.look_status = -1;
+    P.look_serial++;
+}
 
 /* The same film from where it is: another voice or quality. */
 static void play_again(int address)
@@ -165,6 +199,7 @@ static void play_again(int address)
     P.seek_to = -1;
     P.seek_at = 0;
     P.tried_at = SDL_GetTicks();
+    look_anew();
     play_address(address);
 }
 
@@ -191,14 +226,16 @@ static void start(void)
     P.seek_to = P.list = -1;
     P.seek_at = P.next_at = P.again_at = 0;
     P.zone = P.pill = P.length = 0;
+    P.back_at = 0;
+    P.failed = P.steady = P.position = 0;
+    P.offer = -1;
     P.list_in = 0;
     P.mark_at = P.p.from;
-    P.key_at = P.tried_at = SDL_GetTicks();
-    P.looked = P.look_status = 0;
-    P.look_serial++;
+    P.key_at = P.tried_at = P.moved_at = SDL_GetTicks();
+    look_anew();
     P.bar = 1;
-    P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, 0);
-    take_subs(chosen(P.p.sub, P.p.subs, P.c.subs, -1));
+    P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
+    take_subs(!strcmp(P.c.subs, "-") ? -1 : chosen(P.p.sub, P.p.subs, P.c.subs, in_language(P.p.sub, P.p.subs, settings.subs, -1)));
     int i = of_quality(P.c.quality);
     for (int q = 0, on = 0; i < 0 && q < 4; q++) { /* the one set for all, or the next lower */
         on |= !strcmp(qualities[q], settings.quality);
@@ -207,14 +244,72 @@ static void start(void)
     play_address(i < 0 ? 0 : i);
 }
 
-static void ask(int season, int video)
+static void ask_title(void)
 {
     char path[64];
     P.asked = P.id;
-    P.season = season;
-    P.video = video;
     snprintf(path, sizeof path, "/v1/items/%d", P.id);
     job_api(path, NULL, TAG_PLAY, P.id, 0);
+}
+
+static void ask(int season, int video)
+{
+    P.season = season;
+    P.video = video;
+    P.breaks = P.again = P.searched = P.skips_asked = 0;
+    P.back_at = 0;
+    memset(P.skip, 0, sizeof P.skip);
+    ask_title();
+}
+
+/* ---- after a break ---- */
+
+/* The film goes on by itself from where it was, a little later each time. 0: that was tried often enough. */
+static int go_on(const VideoInfo *v)
+{
+    static const int waits[] = { 300, 2000, 4000, 8000, 15000, 15000, 15000, 15000 };
+    if (P.breaks == sizeof waits / sizeof *waits) return 0;
+    if (!P.breaks || v->shown) P.place = now_at(v) / 1000;
+    mark();
+    say("play: broke off at %d s, once more in %d ms", P.place, waits[P.breaks]);
+    video_stop();
+    P.back_at = SDL_GetTicks() + (Uint32)waits[P.breaks++];
+    P.list = P.seek_to = -1;
+    P.seek_at = 0;
+    P.zone = 0;
+    return 1;
+}
+
+/* KinoPub's addresses go out of date, and each time name another machine: they're asked for anew. */
+static void resume(void)
+{
+    P.back_at = 0;
+    P.failed = 0;
+    if (P.id) {
+        P.again = 1;
+        P.season = P.p.season;
+        P.video = P.p.video;
+        ask_title();
+        return;
+    }
+    P.p.from = P.live ? 0 : P.place;
+    P.tried_at = P.moved_at = SDL_GetTicks();
+    P.steady = 0;
+    look_anew();
+    play_address(0);
+}
+
+static void search(void)
+{
+    char what[60];
+    P.searched = P.again = P.searching = 1;
+    if (!P.breaks) P.place = P.p.from;
+    P.asked = P.id;
+    P.season = P.p.season;
+    P.video = P.p.video;
+    kp_find_for(++P.search);
+    snprintf(what, sizeof what, "%d %d %d", P.id, P.season, P.video);
+    job_call(kp_find_server, what, TAG_PLAY, P.search);
 }
 
 void play_title(const Item *it, int season, int video)
@@ -230,7 +325,9 @@ void play_title(const Item *it, int season, int video)
 /* A stream that isn't of a title. */
 static void play_other(const char *title, const char *label, const char *kind, const char *url)
 {
-    P.id = P.asked = 0;
+    P.id = P.asked = P.breaks = P.again = 0;
+    memset(P.skip, 0, sizeof P.skip);
+    P.t.n = 0;
     snprintf(P.title, sizeof P.title, "%s", title);
     P.c = (Choice){ 0 };
     P.p = (Play){ .n = 1 };
@@ -269,7 +366,11 @@ static void play_next(void) { play_episode(P.p.next_season, P.p.next_video); }
 
 int player_saving(void) { return P.marks > 0; }
 int player_asked(void) { return P.asked; }
-void player_forget(void) { P.asked = 0; }
+void player_forget(void)
+{
+    P.asked = P.searching = 0;
+    kp_find_for(0);
+}
 
 void player_leave(void)
 {
@@ -277,12 +378,14 @@ void player_leave(void)
     int told = mark();
     video_stop();
     drop_subs();
-    P.on = P.asked = 0;
-    P.next_at = 0;
+    player_forget();
+    P.on = 0;
+    P.next_at = P.back_at = 0;
     player_screen(0, told || !P.id);
 }
 
-int player_mine(const Result *r) { return r->tag == TAG_PLAY && r->a == P.asked; }
+/* (a search says its number, not the title's) */
+int player_mine(const Result *r) { return r->tag == TAG_PLAY && P.asked && (P.searching ? r->b == P.search : r->a == P.asked && !r->b); }
 
 void player_take(Result *r)
 {
@@ -290,12 +393,45 @@ void player_take(Result *r)
     case TAG_PLAY:
         if (!player_mine(r)) return;
         P.asked = 0;
-        if (!kp_play(r->body, P.season, P.video, &P.p)) {
+        int searched = P.searching, again = P.again;
+        P.searching = P.again = 0;
+        static Play p; /* (large) */
+        if (!kp_play(r->body, P.season, P.video, &p)) {
+            if (searched) {
+                P.failed = 1;
+                return;
+            }
+            if (again) {
+                VideoInfo v = { 0 };
+                if (!go_on(&v)) P.failed = 1;
+                return;
+            }
             message(r->status == 200 ? T("У этого названия нет видео") : T("Кинопаб не отвечает"), 5000);
             player_leave();
             return;
         }
+        if (searched) {
+            char server[80], s[200];
+            kp_finding(server, sizeof server);
+            snprintf(s, sizeof s, T("Видео теперь идёт с сервера «%s»"), server);
+            if (*server) message(s, 6000);
+        }
+        P.p = p;
+        if (again) P.p.from = P.place;
+        kp_title(r->body, &P.t);
         start();
+        if (settings.skips && P.p.season && P.p.imdb[0] && !P.skips_asked) {
+            P.skips_asked = 1;
+            char url[160];
+            const char *other = getenv("KPUPPY_SKIPS"); /* (a stand-in, on a computer) */
+            snprintf(url, sizeof url, "%s/segments?imdb_id=%s&season=%d&episode=%d", other ? other : "https://api.introdb.app", P.p.imdb, P.p.season, P.p.video);
+            job_file(url, TAG_SKIPS, P.id, P.p.season * 10000 + P.p.video);
+        }
+        break;
+    case TAG_SKIPS:
+        if (!P.on || r->a != P.id || r->b != P.p.season * 10000 + P.p.video) return;
+        kp_skips(r->status == 200 ? r->body : NULL, P.skip);
+        say("skips: status %d, recap to %d, intro to %d, credits from %d s", r->status, P.skip[RECAP].to / 1000, P.skip[INTRO].to / 1000, P.skip[CREDITS].from / 1000);
         break;
     case TAG_MARK:
         P.marks--;
@@ -325,6 +461,7 @@ static int has_pill(int k)
     case QUALITY:
         for (int i = 1, first = (int)strcspn(P.p.from_where[0].kind, " "); i < P.p.n; i++) if (strncmp(P.p.from_where[i].kind, P.p.from_where[0].kind, (size_t)first)) return 1;
         return 0;
+    case EPISODES: return P.t.n > 1;
     default: return P.p.next_video > 0;
     }
 }
@@ -332,7 +469,9 @@ static int has_pill(int k)
 static int rows_n(int list)
 {
     if (list == VOICE) return P.p.voices;
-    if (list == SUBS) return P.p.subs + 1; /* the first turns them off */
+    if (list == SUBS) return P.p.subs + 1 + (P.subs >= 0); /* the first turns them off, the last is how they look */
+    if (list == EPISODES) return P.t.n;
+    if (list == STYLE) return STYLES;
     int n = 0;
     for (int q = 0; q < 4; q++) n += of_quality(qualities[q]) >= 0;
     return n;
@@ -348,29 +487,75 @@ static int current_row(int list)
 {
     if (list == VOICE) return P.voice;
     if (list == SUBS) return P.subs + 1;
+    if (list == STYLE) return -1;
+    for (int k = 0; list == EPISODES && k < P.t.n; k++) if (P.t.ep[k].season == P.p.season && P.t.ep[k].number == P.p.video) return k;
     for (int k = 0; k < rows_n(QUALITY); k++) if (is_quality(P.address, quality_row(k))) return k;
     return 0;
 }
 
 static void open_list(int list)
 {
-    if (!has_pill(list)) {
+    if (list != STYLE && !has_pill(list)) {
         message(list == VOICE ? T("Здесь одна озвучка") : T("Здесь нет субтитров"), 3000);
         return;
     }
     int n = rows_n(list);
     P.list = list;
     P.zone = 1;
-    P.pill = list;
+    if (list != STYLE) P.pill = list;
     P.row = current_row(list);
+    if (P.row < 0) P.row = 0;
     P.first = P.row - LIST_SEEN / 2;
     if (P.first > n - LIST_SEEN) P.first = n - LIST_SEEN;
     if (P.first < 0) P.first = 0;
 }
 
+static const char *style_name(int k)
+{
+    static const char *const names[] = { "Размер", "Положение", "Фон", "Задержка" };
+    return T(names[k]);
+}
+
+static const char *style_now(int k)
+{
+    static const char *const size[] = { "мелкий", "обычный", "крупный", "очень крупный" }, *const place[] = { "внизу", "чуть выше", "ещё выше", "вверху" },
+                      *const back[] = { "нет", "полупрозрачный", "чёрный" };
+    static char s[40];
+    if (k == SIZE) return T(size[settings.subs_size]);
+    if (k == PLACE) return T(place[settings.subs_place]);
+    if (k == BACK) return T(back[settings.subs_back]);
+    snprintf(s, sizeof s, T("%+.2f с"), P.c.delay / 1000.0);
+    return s;
+}
+
+/* Left and right change a line of it, OK goes round. */
+static void restyle(int way, int round)
+{
+    int *const what[] = { &settings.subs_size, &settings.subs_place, &settings.subs_back }, n[] = { 4, 4, 3 };
+    if (P.row == DELAY) {
+        P.c.delay += way * 250;
+        if (P.c.delay > 60000 || P.c.delay < -60000) P.c.delay -= way * 250;
+        remember();
+        return;
+    }
+    int k = *what[P.row] + way;
+    if (round) k %= n[P.row];
+    if (k < 0 || k >= n[P.row]) return;
+    *what[P.row] = k;
+    settings_save();
+}
+
 static void choose(void)
 {
     int list = P.list, was = current_row(list);
+    if (list == STYLE) {
+        restyle(1, 1);
+        return;
+    }
+    if (list == SUBS && P.row > P.p.subs) {
+        open_list(STYLE);
+        return;
+    }
     P.list = -1;
     if (P.row == was && !(list == SUBS && P.subs >= 0 && !P.cues)) return; /* (subtitles that didn't come: again) */
     if (list == VOICE) {
@@ -379,13 +564,25 @@ static void choose(void)
         play_again(P.address);
     } else if (list == SUBS) {
         take_subs(P.row - 1);
-        P.c.subs[0] = 0;
+        strcpy(P.c.subs, "-");
         if (P.subs >= 0) key_name(&P.p.sub[P.subs], P.c.subs, sizeof P.c.subs);
+    } else if (list == EPISODES) {
+        play_episode(P.t.ep[P.row].season, P.t.ep[P.row].number);
+        return;
     } else {
         snprintf(P.c.quality, sizeof P.c.quality, "%s", quality_row(P.row));
         play_again(of_quality(P.c.quality));
     }
     remember();
+}
+
+/* The next season's first episode in the list, or this one's and the one before's. */
+static void step_season(int way)
+{
+    int k = P.row;
+    if (way > 0) while (k < P.t.n - 1 && P.t.ep[k].season == P.t.ep[P.row].season) k++;
+    else if (k) for (k--; k && P.t.ep[k - 1].season == P.t.ep[k].season;) k--;
+    strip_move(P.t.n, &P.row, &P.first, LIST_SEEN, k - P.row);
 }
 
 static void step_pill(int dx)
@@ -405,6 +602,7 @@ static void seek(const VideoInfo *v, int way)
     int by = way * (held < 10 ? 15000 : 60000);
     if (P.live || v->duration <= 0) return;
     int most = v->duration > 5000 ? v->duration - 5000 : 0;
+    P.offer = -1;
     P.seek_to = (P.seek_to >= 0 ? P.seek_to : v->position) + by;
     if (P.seek_to > most) P.seek_to = most;
     if (P.seek_to < 0) P.seek_to = 0;
@@ -414,6 +612,20 @@ static void seek(const VideoInfo *v, int way)
 int player_media_key(SDL_Keycode k)
 {
     return k == SDLK_AUDIOPLAY || k == SDLK_PAUSE || k == SDLK_AUDIOSTOP || k == SDLK_AUDIONEXT || k == SDLK_AUDIOPREV || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN;
+}
+
+/* Whether OK passes over the part of the episode it's in. */
+static int offered(void) { return P.offer >= 0 && !P.zone && P.list < 0 && P.seek_to < 0 && (P.offer == CREDITS || SDL_GetTicks() - P.offer_at < OFFER_FOR); }
+
+static void pass_over(void)
+{
+    if (P.offer == CREDITS) {
+        play_next();
+        return;
+    }
+    P.seek_to = P.skip[P.offer].to;
+    P.seek_at = P.key_at - 500; /* at once */
+    P.offer = -1;
 }
 
 static void media_key(SDL_Keycode k, const VideoInfo *v)
@@ -445,18 +657,28 @@ void player_key(SDL_Keycode k)
         else if (k == SDLK_ESCAPE) player_leave();
         return;
     }
-    if (P.asked || v.state == VIDEO_FAILED) {
+    if (P.asked || P.back_at || P.failed || v.state == VIDEO_FAILED) {
         if (k == SDLK_ESCAPE) player_leave();
+        else if (k == SDLK_RETURN && !P.asked && !P.back_at) { /* once more */
+            if (!P.breaks) P.place = P.p.from;
+            P.breaks = P.searched = 0;
+            resume();
+        }
         return;
     }
-    if (k == SDLK_v || k == SDLK_s) {
+    if (P.live && (k == SDLK_UP || k == SDLK_DOWN)) {
+        grid_next_channel(k == SDLK_UP ? 1 : -1);
+    } else if (k == SDLK_v || k == SDLK_s) {
         int list = k == SDLK_v ? VOICE : SUBS;
         if (P.list == list) P.list = -1;
         else open_list(list);
     } else if (P.list >= 0) {
         if (k == SDLK_ESCAPE) P.list = -1;
         else if (k == SDLK_RETURN) choose();
-        else strip_move(rows_n(P.list), &P.row, &P.first, LIST_SEEN, (k == SDLK_DOWN) - (k == SDLK_UP));
+        else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+            if (P.list == STYLE) restyle(k == SDLK_LEFT ? -1 : 1, 0);
+            if (P.list == EPISODES) step_season(k == SDLK_LEFT ? -1 : 1);
+        } else strip_move(rows_n(P.list), &P.row, &P.first, LIST_SEEN, (k == SDLK_DOWN) - (k == SDLK_UP));
     } else if (P.zone) {
         if (k == SDLK_UP || k == SDLK_ESCAPE) P.zone = 0;
         else if (k == SDLK_LEFT || k == SDLK_RIGHT) step_pill(k == SDLK_LEFT ? -1 : 1);
@@ -468,6 +690,8 @@ void player_key(SDL_Keycode k)
         P.pill = -1;
         step_pill(1);
         P.zone = P.pill >= 0;
+    } else if (k == SDLK_RETURN && offered()) {
+        pass_over();
     } else if (k == SDLK_RETURN && (v.state == VIDEO_PLAYING || v.state == VIDEO_PAUSED)) {
         video_pause(v.state == VIDEO_PLAYING);
         if (v.state == VIDEO_PLAYING) mark();
@@ -479,7 +703,7 @@ void player_key(SDL_Keycode k)
 int player_point(int x, int y)
 {
     P.key_at = SDL_GetTicks();
-    if (P.next_at || P.asked) return 1;
+    if (P.next_at || P.asked || P.back_at) return 1;
     for (int i = P.hits - 1; i >= 0; i--) {
         if (x < P.hit[i].x || x >= P.hit[i].x + P.hit[i].w || y < P.hit[i].y || y >= P.hit[i].y + P.hit[i].h) continue;
         if (P.hit[i].list >= 0) P.row = P.hit[i].k;
@@ -500,11 +724,33 @@ void player_tick(Uint32 now, const VideoInfo *v)
         if ((Sint32)(now - P.next_at) >= 0) play_next();
         return;
     }
+    if (P.back_at) {
+        if ((Sint32)(now - P.back_at) >= 0) resume();
+        return;
+    }
+    if (P.failed) return;
+    /* a stream may stop coming and say nothing, at its very end too */
+    if (v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || v->position != P.position) P.moved_at = now;
+    P.position = v->position;
+    int at_end = P.length > 0 && v->position > P.length - 20000, ended = v->state == VIDEO_ENDED || (at_end && now - P.moved_at > 8000);
+    if (!ended && ((v->state == VIDEO_FAILED && v->shown) || now - P.moved_at > STEADY)) {
+        if (!go_on(v)) P.failed = 1;
+        return;
+    }
+    if (!P.steady && v->shown && P.moved_at == now && v->state == VIDEO_PLAYING && now - P.tried_at > STEADY) {
+        P.steady = 1;
+        P.breaks = P.searched = 0;
+        if (P.live) grid_channel_stays();
+    }
+    int in = -1;
+    for (int i = 0; i < SKIPS && v->shown && P.seek_to < 0; i++)
+        if (v->position >= P.skip[i].from && v->position < P.skip[i].to - (i == CREDITS ? 2000 : PIECE) && (i != CREDITS || P.p.next_video)) in = i;
+    if (in != P.offer) P.offer = in, P.offer_at = now, moving = 1;
     if (P.seek_to >= 0 && P.seek_at && now - P.seek_at > 500) {
         video_seek(P.seek_to);
         P.seek_at = 0;
         P.key_at = now;
-    } else if (P.seek_to >= 0 && !P.seek_at && (abs(v->position - P.seek_to) < 5000 || now - P.key_at > 6000)) {
+    } else if (P.seek_to >= 0 && !P.seek_at && (abs(v->position - P.seek_to) < PIECE || now - P.key_at > 6000)) {
         P.seek_to = -1;
     }
     if (v->duration > 0) P.length = v->duration;
@@ -514,7 +760,7 @@ void player_tick(Uint32 now, const VideoInfo *v)
         int ms = v->position, since = (int)(now - v->at);
         char say_now[sizeof P.said];
         if (v->state == VIDEO_PLAYING && !v->buffering && since > 0) ms += since < 1500 ? since : 1500;
-        subs_at(P.cue, P.cues, ms - P.p.sub[P.subs].shift, say_now, sizeof say_now);
+        subs_at(P.cue, P.cues, ms - P.p.sub[P.subs].shift - P.c.delay, say_now, sizeof say_now);
         if (strcmp(say_now, P.said)) {
             strcpy(P.said, say_now);
             moving = 1;
@@ -527,8 +773,12 @@ void player_tick(Uint32 now, const VideoInfo *v)
         if (P.live && now - P.tried_at < CHANNEL_FOR) {
             if (!P.again_at) P.again_at = now + 2000;
             else if ((Sint32)(now - P.again_at) >= 0) P.again_at = 0, play_address(0);
+        } else if (P.look_status >= 0 && !(P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR)) { /* no address is left, and it's known why */
+            int refused = P.look_status == 403, silent = !P.look_status || P.look_status >= 500, gone = P.look_status == 404 || P.look_status == 410;
+            if (P.id && !P.searched && (refused || (silent && !P.breaks))) search();
+            else if (!P.breaks || gone || P.live || !go_on(v)) P.failed = 1;
         }
-    } else if (v->state == VIDEO_ENDED) {
+    } else if (ended) {
         if (!P.p.next_video) {
             player_leave();
             return;
@@ -545,6 +795,7 @@ void player_update(float dt, const VideoInfo *v)
     Uint32 quiet = SDL_GetTicks() - P.key_at;
     if (P.zone && P.list < 0 && quiet > 8000) P.zone = 0;
     int bar = v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || P.list >= 0 || quiet < (P.zone ? 8000 : 4000);
+    if (offered()) moving = 1; /* till it goes */
     fade(&P.bar, (float)bar, 0.25f, dt);
     fade(&P.list_in, (float)(P.list >= 0), 0.15f, dt);
 }
@@ -559,20 +810,23 @@ static void hit(float x, float y, float w, float h, int list, int k)
     }
 }
 
-/* White with a dark rim, from the foot up. */
-static void draw_subs(float foot)
+/* White with a dark rim or on a dark ground, from the foot up. */
+static void draw_subs(const char *said, float foot)
 {
     char s[sizeof P.said], *line[8];
-    int n = 0;
-    snprintf(s, sizeof s, "%s", P.said);
+    int n = 0, px = sizes[settings.subs_size], step = px * 13 / 10;
+    snprintf(s, sizeof s, "%s", said);
     for (char *at = s, *next; at && n < 8; at = next) {
         if ((next = strchr(at, '\n'))) *next++ = 0;
         line[n++] = at;
     }
     for (int i = 0; i < n; i++) {
-        float y = foot - (n - 1 - i) * 62;
-        for (int k = 0; k < 8; k++) put_grey(U.semi, 48, line[i], W / 2.0f + 3 * cosf(k * 0.7854f), y + 3 * sinf(k * 0.7854f), 1700, 1, 0.8f, 0);
-        put(U.semi, 48, line[i], W / 2.0f, y, 1700, 1, 1);
+        float y = foot - (n - 1 - i) * step;
+        int w = settings.subs_back ? text_w(U.semi, px, line[i]) : 0;
+        if (w > 1700) w = 1700;
+        if (w) r_shape((W - w) / 2.0f - 18, y - step / 2.0f, w + 36, step, 8, 0, 0, 0, settings.subs_back == 1 ? 150 : 255, 0, 1, 1);
+        for (int k = 0; k < 8 && !w; k++) put_grey(U.semi, px, line[i], W / 2.0f + 3 * cosf(k * 0.7854f), y + 3 * sinf(k * 0.7854f), 1700, 1, 0.8f, 0);
+        put(U.semi, px, line[i], W / 2.0f, y, 1700, 1, 1);
     }
 }
 
@@ -582,7 +836,30 @@ static void pill_text(int k, char *s, size_t cap)
     if (k == VOICE) snprintf(s, cap, T("Озвучка: %s"), P.p.voice[P.voice].name);
     else if (k == SUBS) snprintf(s, cap, T("Субтитры: %s"), P.subs < 0 ? T("выключены") : P.p.sub[P.subs].name);
     else if (k == QUALITY) snprintf(s, cap, T("Качество: %.*s"), (int)strcspn(kind, " "), kind);
-    else snprintf(s, cap, T("Следующая серия"));
+    else snprintf(s, cap, "%s", k == EPISODES ? T("Серии") : T("Следующая серия"));
+}
+
+/* A line of the lists: its name and what's said beside it. */
+static void row_text(int list, int k, char *name, char *more, size_t cap)
+{
+    const Track *t = list == VOICE ? &P.p.voice[k] : list == SUBS && k && k <= P.p.subs ? &P.p.sub[k - 1] : NULL;
+    *more = 0;
+    if (t) {
+        snprintf(name, cap, "%s", t->name);
+        snprintf(more, cap, "%s", t->more);
+    } else if (list == SUBS) {
+        snprintf(name, cap, "%s", k ? T("Вид и задержка") : T("Выключить"));
+    } else if (list == STYLE) {
+        snprintf(name, cap, "%s", style_name(k));
+        snprintf(more, cap, k == P.row ? "‹  %s  ›" : "%s", style_now(k));
+    } else if (list == EPISODES) {
+        const Episode *e = &P.t.ep[k];
+        if (*e->title) snprintf(name, cap, "%d. %s", e->number, e->title);
+        else snprintf(name, cap, T("Серия %d"), e->number);
+        if (e->season) snprintf(more, cap, T("Сезон %d"), e->season);
+    } else {
+        snprintf(name, cap, "%s", quality_row(k));
+    }
 }
 
 static void draw_list(float x, float a)
@@ -595,14 +872,14 @@ static void draw_list(float x, float a)
     if (x > W - LEFT - LIST_W) x = W - LEFT - LIST_W;
     r_shape(x, y, LIST_W, h, 40, 26, 26, 31, (Uint8)(254 * a), 0, 1, 1);
     for (int k = P.first; k < n && k < P.first + shown; k++) {
-        const Track *t = list == VOICE ? &P.p.voice[k] : list == SUBS && k ? &P.p.sub[k - 1] : NULL;
-        const char *name = t ? t->name : list == SUBS ? T("Выключить") : quality_row(k);
+        char name[200], more[200];
+        row_text(list, k, name, more, sizeof name);
         float ry = y + 20 + (k - P.first) * ROW_H, mid = ry + ROW_H / 2.0f;
         int on = k == P.row, ink = on ? 20 : 255;
         if (on) r_shape(x + 20, ry + 2, LIST_W - 40, ROW_H - 4, 22, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
         if (k == now) put_grey(U.bold, 28, "✓", x + 54, mid, 0, 1, a, ink);
-        int w = put_grey(U.semi, 28, name, x + 82, mid, t && t->more[0] ? 330 : 600, 0, a, ink);
-        if (t && t->more[0]) put_grey(U.medium, 24, t->more, x + LIST_W - 44, mid, LIST_W - 82 - w - 74, 2, a * 0.65f, ink);
+        int w = put_grey(U.semi, 28, name, x + 82, mid, !*more ? 600 : list == EPISODES ? 460 : 330, 0, a, ink);
+        if (*more) put_grey(U.medium, 24, more, x + LIST_W - 44, mid, LIST_W - 82 - w - 74, 2, a * 0.65f, ink);
         if (P.list >= 0) hit(x + 20, ry, LIST_W - 40, ROW_H, list, k);
     }
     /* there's more that way */
@@ -641,23 +918,42 @@ void player_draw(const VideoInfo *v)
         put(U.medium, 28, T("OK включит её сразу, Назад закроет плеер."), W / 2.0f, 590, 0, 1, 0.6f);
         return;
     }
+    if (P.back_at || (P.asked && P.again)) {
+        char server[80] = "";
+        if (P.searching) kp_finding(server, sizeof server);
+        if (*server) snprintf(s, sizeof s, T("Сервер не отдаёт видео. Пробую «%s»"), server);
+        else snprintf(s, sizeof s, "%s", P.searching ? T("Сервер не отдаёт видео. Ищу другой") : T("Видео прервалось. Продолжу с того же места"));
+        put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
+        draw_spinner(W / 2.0f, 540, 34, 1);
+        put(U.medium, 30, s, W / 2.0f, 640, 1500, 1, 0.8f);
+        return;
+    }
     if (P.live && !v->shown && SDL_GetTicks() - P.tried_at < CHANNEL_FOR) {
         if (SDL_GetTicks() - P.tried_at > 6000) put(U.medium, 30, T("Канал запускается, это может занять до минуты"), W / 2.0f, 640, 0, 1, 0.7f);
-    } else if (v->state == VIDEO_FAILED && !P.asked) {
-        put(U.bold, 48, T("Видео не запустилось"), W / 2.0f, 440, 0, 1, 1);
+    } else if (P.failed && !P.asked) {
+        put(U.bold, 48, P.breaks ? T("Видео прервалось") : T("Видео не запустилось"), W / 2.0f, 440, 0, 1, 1);
         /* the TV says the same of a file that isn't there and of one it can't play */
-        if (P.look_status == 403) snprintf(s, sizeof s, T("Сервер не отдал видео (403). Попробуй другой в настройках. Если включён VPN, проверь его."));
+        if (P.look_status == 403) snprintf(s, sizeof s, "%s", P.searched ? T("Ни один сервер Кинопаба не отдал видео (403). Если включён VPN, проверь его.") : T("Сервер не отдал видео (403). Если включён VPN, проверь его."));
         else if (P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("У Кинопаба сейчас нет этого файла (%d)"), P.look_status);
-        else snprintf(s, sizeof s, "%s", v->error);
+        else snprintf(s, sizeof s, "%s", v->error[0] ? v->error : T("Нет связи с сервером"));
         put(U.medium, 30, s, W / 2.0f, 520, 1500, 1, 0.8f);
-        put(U.medium, 28, T("Жёлтая кнопка или 0 покажет журнал. Назад закроет плеер."), W / 2.0f, 600, 0, 1, 0.6f);
+        put(U.medium, 28, T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), W / 2.0f, 600, 0, 1, 0.6f);
         return;
     }
     if (!v->shown || v->buffering) draw_spinner(W / 2.0f, 540, 34, 1);
     static Tex *scrim;
     if (!scrim) scrim = gfx_gradient(1, 0, 0.86f);
     if (a > 0) r_image(scrim, 0, 520, W, H - 520, 255, 255, 255, (Uint8)(255 * a), 0);
-    if (P.said[0] && v->shown) draw_subs(990 - 310 * a);
+    if (v->shown && (P.said[0] || P.list == STYLE)) { /* with a line to look at while they're being changed */
+        float foot = 990 - (P.list == STYLE ? 390 : 310) * a, up = places[settings.subs_place];
+        draw_subs(P.said[0] ? P.said : T("Так выглядят субтитры"), fmaxf(foot - up, 200));
+    }
+    if (offered()) {
+        const char *what = P.offer == CREDITS ? T("Следующая серия") : P.offer == INTRO ? T("Пропустить заставку") : T("Пропустить пересказ");
+        float w = text_w(U.semi, 30, what) + 76.0f, x = W - LEFT - w, y = 930 - 230 * a;
+        r_shape(x, y, w, 72, 36, 255, 255, 255, 245, 0, 1, 1);
+        put_grey(U.semi, 30, what, x + w / 2, y + 36, 0, 1, 1, 20);
+    }
     if (a <= 0) return;
     put(U.medium, 28, P.p.label, LEFT, 754, 1500, 0, a * 0.8f);
     put(U.bold, 46, P.title, LEFT, 806, 1500, 0, a);

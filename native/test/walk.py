@@ -17,9 +17,9 @@ PLAYER = """1000 Right;1400 Return;2600 Return;6300 shot /dev/null;7000 Return;9
 FAILS = "1000 Right;1400 Return;2600 Return;9500 shot /dev/null;9700 Escape;10000 quit"
 # the menu, every part of it, each setting, and out of the account
 MENU = """500 Up;600 Right;700 Return;1500 Down;1600 Up;1700 Up;1800 Right;1900 Return;2700 Up;2800 Right;2900 Return;3700 Up;3800 Right;3820 Right;3840 Right;3900 Return;
-4500 Return;4600 Up;4700 Return;4800 Down;4900 Return;5000 Down;5100 Return;5200 Down;5300 Return;5400 Down;5500 Return;5600 Down;5700 Return;5900 shot /dev/null;
+4500 Return;4600 Up;4700 Return;4800 Down;4900 Return;5000 Down;5100 Return;5110 Down;5120 Return;5130 Down;5140 Return;5150 Down;5160 Return;5170 Down;5180 Return;5190 Down;5195 Return;5200 Down;5300 Return;5400 Down;5500 Return;5600 Down;5700 Return;5900 shot /dev/null;
 6000 Down;6050 Down;6100 Down;6150 Down;6200 Down;6300 Return;6400 Down;6500 Return;6550 Escape;6600 Escape;7500 Up;7550 Right;7600 Right;7650 Right;7700 Right;7720 Right;7740 Right;7800 Return;
-8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8600 Return;8700 Down;8720 Down;8740 Return;8900 shot /dev/null;9000 Down;9100 Return;9300 Return;10400 quit"""
+8000 Up;8100 Down;8200 Down;8250 Down;8300 Down;8350 Down;8400 Down;8450 Down;8500 Down;8550 Down;8560 Down;8570 Down;8580 Down;8600 Return;8700 Down;8720 Down;8740 Return;8900 shot /dev/null;9000 Down;9100 Return;9300 Return;10400 quit"""
 # the catalogue: a genre, its filters, pages, a title and back; the search: letters, a title, nothing found, no answer
 CATALOGUE = """200 Up;300 Right;400 Return;1200 Down;1220 Down;1250 Right;1300 Return;1900 shot /dev/null;2000 Up;2100 Right;2200 Return;2300 Down;2400 Return;2900 Up;
 2950 Right;3000 Return;3050 Down;3100 Return;3500 Down;3550 Down;3600 Down;3650 Down;3700 Down;3750 Down;3800 Down;3850 Down;3900 Down;3950 Down;4000 Down;4050 Down;4100 Down;4150 Down;4200 Down;4250 Down;
@@ -45,14 +45,22 @@ VOTES = """500 Return;1500 shot /dev/null;1600 Left;%s2300 Return;2800 Left;2900
 PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2300 Return;2400 Down;2450 Down;2500 Return;2900 shot /dev/null;
 3000 Up;3050 Up;3060 Up;3100 Return;3150 Down;3200 Return;3700 Return;5000 Escape;5100 Up;5150 Up;5160 Up;5200 Return;5250 Down;5300 Down;5350 Down;5400 Down;5450 Down;5460 Down;
 5500 Return;6000 Return;6100 Return;7000 Up;7050 Up;7100 y;7300 y;8500 shot /dev/null;9000 y;9200 Down;9300 y;9500 Escape;10500 quit"""
-# the remote's other keys: pause, play, forward, the next episode and the one before; a film left by closing the app; channels up and down
+# the remote's other keys: pause, play, forward, the next episode and the one before; a film left by closing the app; channels up and down, the one watched last first
 MEDIA = """1000 Right;1400 Return;2600 Return;5000 Pause;5300 AudioPlay;5500 AudioNext;5600 shot /dev/null;6500 PageUp;8500 PageDown;10500 AudioNext;12500 quit"""
-CHANNELS = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1400 Return;2200 PageUp;3000 PageDown;3400 PageDown;3800 PageDown;4600 AudioStop;5000 shot /dev/null;5200 quit"""
+CHANNELS = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1400 Return;2200 Up;3000 Down;3400 PageDown;3800 PageDown;4600 AudioStop;5000 shot /dev/null;5200 quit"""
 PERSON = "200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Нолан;2500 Return;2700 Right;2750 Right;2800 Right;2850 Right;2900 shot /dev/null;3000 Return;4000 quit"
+# the stream breaks off, then stands still: the film goes on each time
+BREAKS = "1000 Return;2300 Return;6000 shot /dev/null;42500 quit"
+# only the third server has the films, and in the end KinoPub stays with it
+SERVERS = "1000 Return;2300 Return;5000 shot /dev/null;13000 quit"
+# an intro passed over, a season's list, how subtitles look, the credits
+EXTRAS = """1000 Right;1400 Return;2600 Return;4500 shot /dev/null;4600 Return;6200 Down;6300 S;6400 Down;6450 Down;6500 Return;7500 S;7550 Down;7600 Down;7650 Down;7700 Return;
+7800 Return;7900 Down;7950 Right;8000 Down;8050 Return;8100 Down;8150 Right;8200 Right;8250 Left;8400 shot /dev/null;8500 Escape;8600 Escape;10500 shot /dev/null;10600 Return;
+12500 Down;12600 Right;12700 Right;12800 Right;12900 Return;13000 Right;13100 Right;13200 Left;13250 Down;13400 shot /dev/null;13500 Return;15500 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["/v1/device/notify: 200", "row 1: anew, ", "page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
-PLAYED = ["master-v1a1.m3u8, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8, voice -1", "subtitles: status 200, 3000 lines",
-          "720p/master-v1a2.m3u8, voice -1", "video 4, season 1", "subtitles: status 404", "the end;"]
+PLAYED = ["master-v1a1.m3u8?loc=2, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8?loc=2, voice -1", "subtitles: status 200, 3000 lines",
+          "720p/master-v1a2.m3u8?loc=2, voice -1", "video 4, season 1", "subtitles: status 404", "the end;"]
 
 
 def png(w, h, colour):
@@ -69,12 +77,15 @@ def walk(number, keys, wanted, more):
         open(d + "/posters/p.jpg", "wb").write(png(300, 450, (150, 60, 40)))
         open(d + "/wide.jpg", "wb").write(png(1280, 720, (40, 60, 150)))
         open(d + "/catalog.tsv", "w").write("".join("p\t%d\tНазвание %d / Title %d\n" % (1950 + i, i, i) for i in range(24)))
+        settings = more.pop("KPUPPY_SETTINGS", None)
+        if settings:
+            open(d + "/settings.json", "w").write(settings)
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
         server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)])
         try:
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
-            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_SCRIPT=script, ASAN_OPTIONS="detect_leaks=0", **more)
+            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
             run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         finally:
@@ -86,7 +97,7 @@ def walk(number, keys, wanted, more):
 
 
 RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
-        (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "1"}),
+        (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "http"}),
         (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "the TV out of the account's list: status 200", "sign-in code: status 200", "the end;"], {}),
         (CATALOGUE, ["catalogue: movie, genre 1", "/v1/countries: 200", "/v1/items/search: 200", "page of title", "/v1/items/search: 500", "the end;"], {}),
         (REST, ["/v1/tv: 200", "play: channel", "/v1/history: 200", "page of title", "/v1/bookmarks/1: 200", "/v1/collections/view: 200", "the end;"], {}),
@@ -96,8 +107,11 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (VOTES, ["vote -1: {\"voted\": true", "vote 1: {\"voted\": false", "/v1/items/vote: 200", "the end;"], {}),
         (FILTERS, ["type=serial&sort=views-&perpage=48&page=1&conditions%5B0%5D=kinopoisk_rating%3E%3D7&quality=4&finished=1", "asked: /v1/items?type=movie&sort=views-&perpage=48&page=1\n", "the end;"], {}),
         (MEDIA, ["voice -1, from 0 ms", "mark: 1852 s of video 3, season 1", "/v1/watching/marktime: 200", "the end;"], {}),
-        (CHANNELS, ["live2.m3u8", "live3.m3u8", "live1.m3u8", "live19.m3u8", "the end;"], {}),
-        (PERSON, ["page of title 7", "the end;"], {}))
+        (CHANNELS, ["live1.m3u8", "live2.m3u8", "live5.m3u8", "live19.m3u8", "the end;"], {"KPUPPY_SETTINGS": '{"channels":[6]}'}),
+        (PERSON, ["page of title 7", "the end;"], {}),
+        (BREAKS, ["play: broke off at ", "once more in 300 ms", "once more in 2000 ms", "the end;"], {"KPUPPY_BREAK": "1"}),
+        (SERVERS, ["another server: the same one, asked anew: status 403", "another server: Россия: status 403", "another server: Германия: status 200", "master-v1a1.m3u8?loc=3, voice", "the end;"], {"KPUPPY_FAIL": "loc=2"}),
+        (EXTRAS, ["intro to 1900, credits from 1903 s", "voice 6 of 10", "from 0 ms", "season 2, episode 2", "the end;"], {"KPUPPY_SETTINGS": '{"voice":"eng"}'}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

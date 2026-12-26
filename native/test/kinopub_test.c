@@ -21,6 +21,8 @@ Reply http(const char *url, const char *post, const char *bearer)
     return r;
 }
 
+int stream_status(const char *url) { return 0; }
+
 int main(void)
 {
     int n = 0;
@@ -84,14 +86,14 @@ int main(void)
     assert(!kp_vote("{\"voted\":false}", &it) && !kp_vote("<html>", &it) && !kp_vote(NULL, &it) && it.likes == 4);
 
     /* a title's page: two seasons, a trailer that is only YouTube's page; and one episode of it chosen */
-    const char *series = "{\"item\":{\"id\":7,\"director\":\"Баран бо Одар\",\"cast\":\"Луис Хофманн\",\"trailer\":{\"url\":\"https://youtu.be/x\"},\"seasons\":["
+    const char *series = "{\"item\":{\"id\":7,\"imdb\":944947,\"director\":\"Баран бо Одар\",\"cast\":\"Луис Хофманн\",\"trailer\":{\"url\":\"https://youtu.be/x\"},\"seasons\":["
         "{\"number\":1,\"episodes\":[{\"number\":1,\"watched\":1,\"duration\":3000},{\"number\":2,\"title\":\"Ложь\",\"watching\":{\"status\":0,\"time\":61}}]},"
         "{\"number\":2,\"episodes\":[{\"number\":1,\"watching\":{\"status\":-1},\"files\":[{\"quality\":\"720p\",\"url\":{\"hls\":\"http://a/s2e1\"}}]}]}]}}";
     Title t = { 0 };
     assert(kp_title(series, &t) && t.n == 3 && t.ep[0].seen && t.ep[1].time == 61 && !t.ep[1].seen && t.ep[2].season == 2 && kp_next(&t) == 1);
     assert(!t.trailer[0] && !strcmp(t.director, "Баран бо Одар") && t.ep[0].seconds == 3000);
     assert(!kp_title("<html>", &t) && t.n == 3);
-    assert(kp_play(series, 2, 1, &p) && !strcmp(p.from_where[0].url, "http://a/s2e1") && p.season == 2 && p.video == 1);
+    assert(kp_play(series, 2, 1, &p) && !strcmp(p.from_where[0].url, "http://a/s2e1") && p.season == 2 && p.video == 1 && !strcmp(p.imdb, "tt0944947"));
     assert(!kp_play(series, 2, 9, &p) && !kp_play(series, 1, 2, &p));
     assert(kp_title("{\"item\":{\"id\":8,\"videos\":[]}}", &t) && t.n == 0 && kp_next(&t) == -1);
     kp_item_free(&t.it);
@@ -113,6 +115,13 @@ int main(void)
     assert(n == 1 && f[0].id == 3 && f[0].count == 4 && !strcmp(f[0].title, "Вечером"));
     free(f);
     assert(!kp_folders("{\"items\":{}}", "folders", &n) && n == 0);
+
+    Skip skip[SKIPS];
+    kp_skips("{\"intro\":{\"start_ms\":6000,\"end_ms\":105000},\"recap\":null,\"outro\":{\"start_ms\":9000,\"end_ms\":8000}}", skip);
+    assert(skip[INTRO].from == 6000 && skip[INTRO].to == 105000 && !skip[RECAP].to && !skip[CREDITS].to);
+    kp_skips("<html>", skip);
+    assert(!skip[INTRO].to);
+    assert(kp_same_language("ger", "deu") && !kp_same_language("rus", "ukr") && !kp_same_language("", ""));
 
     char dir[] = "/tmp/kpuppy-test-XXXXXX", file[100];
     assert(mkdtemp(dir));

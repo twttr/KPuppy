@@ -20,6 +20,7 @@
 static char base[200] = "https://api.service-kp.com";
 static char file[600];
 static SDL_mutex *lock; /* the tokens, and renewing them once */
+static SDL_mutex *one;  /* search for a server at a time */
 static char access_token[512], refresh_token[512], leaving[512]; /* leaving: of the sign-in just given up */
 static long long expires;
 DeviceCode kp_code;
@@ -86,6 +87,7 @@ static void save(void)
 void kp_init(const char *data_dir)
 {
     lock = SDL_CreateMutex();
+    one = SDL_CreateMutex();
     const char *other = getenv("KPUPPY_API"); /* (a stand-in, on a computer) */
     if (other) snprintf(base, sizeof base, "%s", other);
     snprintf(file, sizeof file, "%s/tokens.json", data_dir);
@@ -449,7 +451,7 @@ int kp_next(const Title *t)
     return t->n ? 0 : -1;
 }
 
-static const char *language(const char *code)
+const char *kp_language(const char *code)
 {
     static const char *const names[][2] = { { "rus", "русский" }, { "ukr", "украинский" }, { "eng", "английский" }, { "fre", "французский" }, { "fra", "французский" },
         { "ger", "немецкий" }, { "deu", "немецкий" }, { "spa", "испанский" }, { "ita", "итальянский" }, { "jpn", "японский" }, { "kor", "корейский" }, { "chi", "китайский" },
@@ -458,6 +460,8 @@ static const char *language(const char *code)
     for (unsigned i = 0; i < sizeof names / sizeof *names; i++) if (!strncmp(code, names[i][0], 3)) return T(names[i][1]);
     return code;
 }
+
+int kp_same_language(const char *a, const char *b) { return *a && *b && !strcmp(kp_language(a), kp_language(b)); }
 
 static void append(char *out, size_t cap, const char *s)
 {
@@ -471,7 +475,7 @@ static void tracks(Play *p, const cJSON *video)
     cJSON_ArrayForEach(t, at(video, "audios")) {
         if (p->voices == sizeof p->voice / sizeof *p->voice) break;
         Track *v = &p->voice[p->voices++]; /* (none left out: the streams count them all) */
-        const char *type = str(at(t, "type"), "title"), *author = str(at(t, "author"), "title"), *lang = language(str(t, "lang"));
+        const char *type = str(at(t, "type"), "title"), *author = str(at(t, "author"), "title"), *lang = kp_language(str(t, "lang"));
         const char *name = *author ? author : *type ? type : *lang ? lang : T("Без названия");
         int channels = (int)num(t, "channels");
         snprintf(v->lang, sizeof v->lang, "%s", str(t, "lang"));
@@ -483,13 +487,14 @@ static void tracks(Play *p, const cJSON *video)
     cJSON_ArrayForEach(t, at(video, "subtitles")) {
         if (p->subs == sizeof p->sub / sizeof *p->sub) break;
         Track *s = &p->sub[p->subs];
-        const char *url = str(t, "url"), *lang = language(str(t, "lang"));
+        const char *url = str(t, "url"), *lang = kp_language(str(t, "lang"));
         if (!*url || strlen(url) >= sizeof s->url) continue;
         strcpy(s->url, url);
         snprintf(s->lang, sizeof s->lang, "%s", str(t, "lang"));
         if (!*lang) lang = T("без названия");
         copy(s->name, sizeof s->name, lang, strlen(lang));
-        if (truth(at(t, "forced"))) strcpy(s->more, T("только надписи"));
+        s->forced = truth(at(t, "forced"));
+        if (s->forced) strcpy(s->more, T("только надписи"));
         s->shift = (int)(num(t, "shift") * 1000);
         /* two of one language are told apart by their number */
         int same = 1;
@@ -534,6 +539,7 @@ int kp_play(const char *json, int season, int video, Play *p)
         if (!v) v = cJSON_GetArrayItem(at(item, "videos"), k);
         addresses(p, v);
         tracks(p, v);
+        if (num(item, "imdb") > 0) snprintf(p->imdb, sizeof p->imdb, "tt%07d", (int)num(item, "imdb"));
         cJSON_Delete(o);
         p->video = e->number;
         p->season = e->season;
@@ -552,6 +558,95 @@ int kp_play(const char *json, int season, int video, Play *p)
     kp_item_free(&t.it);
     free(t.ep);
     return p->n > 0;
+}
+
+void kp_skips(const char *json, Skip skip[SKIPS])
+{
+    static const char *const names[SKIPS] = { "recap", "intro", "outro" };
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    for (int i = 0; i < SKIPS; i++) {
+        const cJSON *part = at(o, names[i]);
+        double from = num(part, "start_ms"), to = num(part, "end_ms");
+        skip[i] = (Skip){ 0 };
+        if (from >= 0 && to > from + 3000 && to < 1e8) skip[i] = (Skip){ (int)from, (int)to };
+    }
+    cJSON_Delete(o);
+}
+
+/* ---- another server ---- */
+
+static SDL_atomic_t finding; /* the number of the search waited for */
+static char tried[80];       /* under lock */
+
+void kp_find_for(int number) { SDL_AtomicSet(&finding, number); }
+
+void kp_finding(char *server, size_t cap)
+{
+    SDL_LockMutex(lock);
+    snprintf(server, cap, "%s", tried);
+    SDL_UnlockMutex(lock);
+}
+
+static int tell_server(int device, int server)
+{
+    char path[60], body[60];
+    snprintf(path, sizeof path, "/v1/device/%d/settings", device);
+    snprintf(body, sizeof body, "{\"serverLocation\":%d}", server);
+    Reply a = kp_call(path, body);
+    free(a.body);
+    return a.status == 200;
+}
+
+void kp_find_server(Result *r)
+{
+    char path[64];
+    int id = 0, season = 0, video = 0, was = -1, device, found = 0, moved = 0;
+    sscanf(r->body ? r->body : "", "%d %d %d", &id, &season, &video);
+    free(r->body);
+    r->body = NULL;
+    r->status = 0;
+    SDL_LockMutex(one);
+    SDL_LockMutex(lock);
+    tried[0] = 0;
+    SDL_UnlockMutex(lock);
+    snprintf(path, sizeof path, "/v1/items/%d", id);
+    Reply d = kp_call("/v1/device/info", NULL);
+    cJSON *o = d.body ? cJSON_Parse(d.body) : NULL;
+    const cJSON *list = at(at(at(at(o, "device"), "settings"), "serverLocation"), "value");
+    device = (int)num(at(o, "device"), "id");
+    int n = device ? cJSON_GetArraySize(list) : 0;
+    for (int k = 0; k < n; k++) if (num(cJSON_GetArrayItem(list, k), "selected")) was = k;
+    if (was < 0) n = 0; /* which to go back to isn't known */
+    Play *p = malloc(sizeof *p);
+    /* -1: where it was, as its addresses go out of date and each time name another machine */
+    for (int k = -1; p && d.status == 200 && k < n && !found && SDL_AtomicGet(&finding) == r->b; k++) {
+        const cJSON *server = cJSON_GetArrayItem(list, k);
+        if (k == was && k >= 0) continue;
+        if (k >= 0) {
+            SDL_LockMutex(lock);
+            copy(tried, sizeof tried, str(server, "label"), strlen(str(server, "label")));
+            SDL_UnlockMutex(lock);
+            moved = 1;
+            if (!tell_server(device, (int)num(server, "id"))) continue;
+        }
+        /* the change may take KinoPub a moment */
+        for (int again = 0; again < (k < 0 ? 1 : 3) && !found && SDL_AtomicGet(&finding) == r->b; again++) {
+            if (again) SDL_Delay(1500);
+            Reply a = kp_call(path, NULL);
+            int status = a.status == 200 && kp_play(a.body, season, video, p) ? stream_status(p->from_where[0].url) : 0;
+            say("another server: %s: status %d", k < 0 ? "the same one, asked anew" : str(server, "label"), status);
+            found = status == 200;
+            if (found) r->body = a.body;
+            else free(a.body);
+        }
+    }
+    if (moved && (!found || SDL_AtomicGet(&finding) != r->b))
+        for (int i = 0; i < 3 && !tell_server(device, (int)num(cJSON_GetArrayItem(list, was), "id")); i++) SDL_Delay(1000);
+    SDL_UnlockMutex(one);
+    r->status = found ? 200 : d.status == 401 ? 401 : 0;
+    free(p);
+    free(d.body);
+    cJSON_Delete(o);
 }
 
 Folder *kp_folders(const char *json, const char *key, int *n)
