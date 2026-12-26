@@ -74,6 +74,7 @@ static Row my_rows[] = {
     { "История", { KP_HISTORY, .many = 40 } },
     { "Мои сериалы", { KP_FOLLOWED } },
     { "Закладки", { KP_FOLDERS } },
+    { "Закладки", { KP_FOLDER } }, /* where there are no folders */
 };
 /* By their number, HOME_ROWS and so on. */
 #define ROWS(r) { r, sizeof r / sizeof *r }

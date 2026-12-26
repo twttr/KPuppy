@@ -172,7 +172,7 @@ static int mark(void)
     if (!P.id || !cinema->tell_time || s < 5 || abs(s - P.mark_at) < 3) return 0;
     P.mark_at = s;
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
-    cinema->tell_time(P.id, P.p.season, P.p.video, s, TAG_MARK, 0, 0);
+    cinema->tell_time(P.id, P.p.season, P.p.video, s, v.duration / 1000, TAG_MARK, 0, 0);
     P.marks++;
     return 1;
 }
