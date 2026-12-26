@@ -740,6 +740,8 @@ VideoInfo video_info(void)
     return i;
 }
 
+const int video_alone = 1;
+
 void video_see_through(SDL_Window *win)
 {
     /* SDL_SysWMinfo, with room: LG's SDL writes more than its header says */

@@ -5,10 +5,11 @@
 <h1 align="center">KPuppy</h1>
 
 <p align="center">
-  A fast, native client for online cinemas on LG TVs.<br><br>
+  A fast, native client for online cinemas on LG TVs and Android.<br><br>
   <a href="https://github.com/twttr/KPuppy/releases/latest"><img src="https://img.shields.io/github/v/release/twttr/KPuppy?color=ff4b3e&cacheSeconds=600" alt="Latest release"></a>
   <img src="https://github.com/twttr/KPuppy/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI">
   <img src="https://img.shields.io/badge/webOS-3.0%2B-blue" alt="webOS 3.0 or later">
+  <img src="https://img.shields.io/badge/Android-7%2B-3ddc84" alt="Android 7 or later">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
@@ -31,6 +32,7 @@
 - Ratings from Kinopoisk, IMDb and the cinema's own viewers, likes and dislikes
 - Search for titles, actors and directors, and a catalogue filtered by genre, country, year, rating, 4K and finished series
 - Several cinemas in one app, with a button in the menu to go from one to the other
+- Made for a remote on a TV and for fingers on a tablet or a phone
 - In English, Russian and German
 
 ## Supported online cinemas
@@ -45,17 +47,22 @@ You need your own account with a subscription at one of them. KPuppy has no vide
 
 ## What it runs on
 
-webOS 3.0 or later.
+LG TVs with webOS 3.0 or later, and Android 7 or later.
 
-| webOS | TVs from | State |
+| System | Devices | State |
 |---|---|---|
-| 4.5 | 2019 | Tested: films, series, live TV, 4K HDR |
-| 3.x, 4.0 | 2016–2018 | Should work the same way, not tested |
-| 5 and later | 2020 | The app is ready for it, but nobody has tested video there yet |
+| webOS 4.5 | LG TVs of 2019 | Tested: films, series, live TV, 4K HDR |
+| webOS 3.x, 4.0 | LG TVs of 2016–2018 | Should work the same way, not tested |
+| webOS 5 and later | LG TVs from 2020 on | The app is ready for it, but nobody has tested video there yet |
+| Android | tablets | Tested on a Galaxy Tab S9: films, series, gestures |
+| Android | phones | Should work the same way, not tested |
+| Android TV, Google TV | TVs and boxes | The app is made for the remote there too, but nobody has tested it yet |
 
-If you have one of the untested TVs, please [tell us how it went](https://github.com/twttr/KPuppy/issues).
+If you have one of the untested devices, please [tell us how it went](https://github.com/twttr/KPuppy/issues).
 
 ## Installing
+
+### LG TVs
 
 1. Install [Homebrew Channel](https://www.webosbrew.org/) on the TV.
 2. In its settings, add the repository `https://twttr.github.io/webos-apps`.
@@ -65,9 +72,15 @@ If you have one of the untested TVs, please [tell us how it went](https://github
 Or install the `.ipk` from the [latest release](https://github.com/twttr/KPuppy/releases/latest) yourself. Coming from version 0.x,
 you sign in once more. 4K, HDR and HEVC are switched on in the settings.
 
+### Android and Android TV
+
+Take the `.apk` from the [latest release](https://github.com/twttr/KPuppy/releases/latest), if it has one (they do after 1.3.0), and open it on the device.
+Android asks once to allow apps from there. From a computer, or to a TV: `adb install KPuppy_<version>.apk`. A newer version goes over
+the old one, and you stay signed in.
+
 ## More
 
-- [Guide](docs/guide.md): the remote's buttons and the settings
+- [Guide](docs/guide.md): the remote's buttons, the gestures and the settings
 - [Development](docs/development.md): building, testing and how video works
 - [Changelog](CHANGELOG.md)
 - [Credits and licences](docs/credits.md)

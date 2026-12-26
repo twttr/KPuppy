@@ -18,7 +18,7 @@ enum { ACROSS = 7, PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 1
 enum { GENRE, COUNTRY, YEAR, RATING, QUALITY, STATUS, SORT, FILTERS };
 enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS, NAMING }; /* open */
 enum { BAR, KEYS, CARDS }; /* where the focus is */
-enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
+enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330, FIELD_W = 1200, FIELD_Y = 130, FIELD_H = 76 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
 enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58, LIST_SEEN = 13 };
 
 static const struct { const char *name; int what; } sorts[] = {
@@ -50,6 +50,7 @@ static struct {
     Uint32 typed;
     int changing;                     /* an answer to a change of the bookmarks is awaited */
     int key_row, key_i, tv, found;    /* tv: the TV's own keyboard was asked for; found: to go on to what's found */
+    int top;                          /* the first row in sight, when it's fingers that move them */
     float y, yv, down, downv;         /* the scroll in rows; from the keyboard to the posters */
 } P;
 
@@ -70,7 +71,7 @@ static void drop_items(void)
     free(P.cards);
     P.items = NULL;
     P.cards = NULL;
-    P.n = P.page = P.more = P.asked = P.failed = P.focus = P.changing = P.where = 0;
+    P.n = P.page = P.more = P.asked = P.failed = P.focus = P.top = P.changing = P.where = 0;
     P.y = P.yv = 0;
     P.gen++;
 }
@@ -193,6 +194,8 @@ void grid_red(void)
     cinema->tell_folder(folder_shown(), P.items[P.focus].id, 0, TAG_CHANGE, 0, P.gen);
 }
 
+static void tv_keyboard(int on);
+
 static void create_folder(void)
 {
     if (P.changing) return;
@@ -297,6 +300,7 @@ void grid_take(Result *r)
 
 int grid_tick(Uint32 now)
 {
+    if (P.tv && U.finger && !SDL_IsTextInputActive()) tv_keyboard(0); /* it was put away by its own button */
     if (P.open != SEARCH || !P.typed || now - P.typed < 500) return 0;
     P.typed = 0;
     drop_items();
@@ -509,6 +513,7 @@ int grid_key(SDL_Keycode k)
         tv_keyboard(0);
         P.found = k == SDLK_RETURN && P.open == SEARCH;
         if (P.open == NAMING) P.key_row = 3, P.key_i = READY;
+        if (P.open == NAMING && U.finger && k == SDLK_RETURN) create_folder();
         if (P.found && !P.typed) to_cards();
         return 1;
     }
@@ -520,7 +525,7 @@ int grid_key(SDL_Keycode k)
         return 1;
     }
     if (k == SDLK_ESCAPE) {
-        if (P.open != SEARCH || P.area == KEYS) return 0;
+        if (P.open != SEARCH || P.area == KEYS || U.finger) return 0;
         P.area = KEYS;
         P.focus = 0;
         keep_posters();
@@ -551,11 +556,36 @@ int grid_key(SDL_Keycode k)
     return 1;
 }
 
+/* With fingers there's a field to type into, not the letters. */
+static int field(void) { return U.finger && (P.open == SEARCH || P.open == NAMING); }
+/* How much lower the posters begin than in a catalogue. */
+static float lowered(void) { return field() ? 60 : (1 - P.down) * KEYS_TALL; }
+
+int grid_drag(const Drag *d)
+{
+    if (P.list) {
+        if (d->tall && !d->end) roll(&P.first, &P.option, options(P.pill), LIST_SEEN, -d->by / LIST_ROW);
+        return 1;
+    }
+    if (!d->tall || !P.n) return 0;
+    int was = P.top;
+    P.top = drag(&P.y, &P.yv, -d->by / ROW_H, d->end, (P.n - 1) / ACROSS);
+    if (P.top == was) return 1;
+    P.focus = P.top * ACROSS;
+    P.area = CARDS;
+    if (P.more && !P.asked && P.n - P.focus < 6 * ACROSS) ask();
+    keep_posters();
+    return 1;
+}
+
 int grid_point(int x, int y)
 {
     if (P.list) {
         int k = P.first + (y - LIST_Y - 14) / LIST_ROW;
-        if (x < list_x() || x > list_x() + LIST_W || y < LIST_Y + 14 || k >= options(P.pill) || k >= P.first + LIST_SEEN) return 0;
+        if (x < list_x() || x > list_x() + LIST_W || y < LIST_Y + 14 || k >= options(P.pill) || k >= P.first + LIST_SEEN) {
+            if (U.finger) P.list = 0;
+            return 0;
+        }
         P.option = k;
         return 1;
     }
@@ -568,8 +598,13 @@ int grid_point(int x, int y)
         }
         return 0;
     }
-    int top = CARDS_Y + (P.area == KEYS ? KEYS_TALL : 0);
-    if (P.area == KEYS && y >= KEYS_Y && y < KEYS_Y + KEY_ROWS * KEY_H) {
+    if (field() && y >= FIELD_Y && y < FIELD_Y + FIELD_H && x >= LEFT && x < LEFT + FIELD_W) {
+        if (P.q[0] && x > LEFT + FIELD_W - 90) grid_type("");
+        tv_keyboard(1);
+        return 0;
+    }
+    int top = CARDS_Y + (field() ? 60 : P.area == KEYS ? KEYS_TALL : 0);
+    if (!field() && P.area == KEYS && y >= KEYS_Y && y < KEYS_Y + KEY_ROWS * KEY_H) {
         int row = (y - KEYS_Y) / KEY_H;
         for (int i = 0; i < keys_in(row); i++) {
             float kx, w;
@@ -582,10 +617,10 @@ int grid_point(int x, int y)
         return 0;
     }
     if (y < top || x < LEFT) return 0;
-    int row = (y - top) / ROW_H, col = (x - LEFT) / PITCH, k = (P.focus / ACROSS + row) * ACROSS + col;
+    int row = (y - top) / ROW_H, col = (x - LEFT) / PITCH, k = ((U.finger ? P.top : P.focus / ACROSS) + row) * ACROSS + col;
     if (col >= ACROSS || (x - LEFT) % PITCH > CARD_W || (y - top) % ROW_H > CARD_H || k >= P.n) return 0;
     /* only the row at the top takes the focus at once: another would come up under the pointer */
-    if (row) return 0;
+    if (row && !U.finger) return 0;
     P.area = CARDS;
     P.focus = k;
     return 1;
@@ -595,12 +630,13 @@ int grid_point(int x, int y)
 
 void grid_update(float dt)
 {
-    spring(&P.y, &P.yv, (float)(P.focus / ACROSS), 0.45f, 1, dt);
+    if (!U.finger) P.top = P.focus / ACROSS;
+    spring(&P.y, &P.yv, (float)P.top, 0.45f, 1, dt);
     spring(&P.down, &P.downv, P.area != KEYS, 0.45f, 1, dt);
     fade(&P.list_in, (float)P.list, 0.12f, dt);
     for (int i = 0; i < P.n; i++) {
         Card *c = &P.cards[i];
-        int on = i == P.focus && P.area == CARDS;
+        int on = i == P.focus && P.area == CARDS && !U.finger;
         if (!c->poster && !on && c->s == 0) continue;
         spring(&c->s, &c->sv, (float)on, on ? 0.4f : 0.35f, on ? 0.68f : 1, dt);
         if (c->poster) fade(&c->in, 1, 0.25f, dt);
@@ -630,7 +666,7 @@ static void draw_bar(int focused)
     for (int i = 0; i < FILTERS; i++) {
         if (!has_filter(i)) continue;
         float w = P.pill_x[i + 1] - P.pill_x[i];
-        int on = focused && P.area == BAR && i == P.pill, set = option_now(i) != 0;
+        int on = focused && P.area == BAR && i == P.pill && (!U.finger || P.list), set = option_now(i) != 0;
         if (on) r_shape(P.pill_x[i], 52, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
         else if (set) r_shape(P.pill_x[i] + 4, 56, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
         put_grey(U.semi, px, s[i], P.pill_x[i] + w / 2, 80, 0, 1, on || set ? 1 : 0.7f, on ? 20 : 255);
@@ -651,6 +687,15 @@ static void draw_list(void)
         if (k == option_now(P.pill)) put_grey(U.bold, 26, "✓", x + 40, mid, 0, 1, a, on ? 20 : 255);
         put_grey(U.semi, 27, option_name(P.pill, k), x + 66, mid, LIST_W - 96, 0, a, on ? 20 : 255);
     }
+}
+
+static void draw_field(void)
+{
+    float mid = FIELD_Y + FIELD_H / 2.0f;
+    r_shape(LEFT, FIELD_Y, FIELD_W, FIELD_H, 28, 255, 255, 255, P.tv ? 56 : 30, 0, 1, 1);
+    int n = put(U.semi, 36, P.q[0] ? P.q : P.open == NAMING ? T("Название папки") : T("Название фильма или сериала"), LEFT + 32, mid, FIELD_W - 140, 0, P.q[0] ? 1 : 0.5f);
+    if (P.tv) r_shape(LEFT + 32 + (P.q[0] ? (float)n + 5 : -6), mid - 22, 3, 44, 1.5f, 255, 255, 255, 220, 0, 1, 1);
+    if (P.q[0]) put(U.semi, 44, "×", LEFT + FIELD_W - 46, mid - 2, 0, 1, 0.7f);
 }
 
 static void draw_keyboard(int focused, float a, float up)
@@ -708,7 +753,7 @@ static void draw_channel(int i, float y, float a)
 
 void grid_draw(int focused)
 {
-    float lower = (1 - P.down) * KEYS_TALL;
+    float lower = lowered();
     for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
         for (int i = pass ? P.focus : 0; i < (pass ? P.focus + 1 : P.n) && i < P.n; i++) {
             float d = (float)(i / ACROSS) - P.y, y = CARDS_Y + lower + d * ROW_H, a = d < 0 ? 1 + d * 2.2f : 1;
@@ -724,13 +769,14 @@ void grid_draw(int focused)
     part("posters");
     if (P.open == CATALOGUE) draw_bar(focused);
     else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, folder_shown() ? 900 : 1500, 0, 1);
+    else if (field()) draw_field();
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
     if (P.open == NAMING) put(U.bold, 38, T("Новая папка закладок"), LEFT, 80, 1500, 0, 1);
-    if (folder_shown() && P.n) put(U.medium, 26, T("Красная кнопка уберёт название из папки"), W - 240, 80, 0, 2, 0.6f);
+    if (folder_shown() && P.n && !U.finger) put(U.medium, 26, T("Красная кнопка уберёт название из папки"), W - 240, 80, 0, 2, 0.6f);
     part("over the posters");
     float middle = (CARDS_Y + lower + H) / 2;
     if (P.n) {
-        if (P.area != KEYS) draw_info(INFO_Y + lower);
+        if (P.area != KEYS && !U.finger) draw_info(INFO_Y + lower);
     } else if (P.asked || P.changing) {
         draw_spinner(W / 2.0f, middle, 34, 1);
     } else if (P.failed) {

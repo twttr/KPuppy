@@ -8,7 +8,8 @@ KPuppy is under the [MIT licence](../LICENSE). It includes other people's work, 
 | [Inter](https://rsms.me/inter/), the font | [OFL](../native/assets/fonts/LICENSE-Inter.txt) |
 | [cJSON](https://github.com/DaveGamble/cJSON) | [MIT](../native/third_party/LICENSE-cJSON) |
 | [stb](https://github.com/nothings/stb) | MIT or public domain |
-| [SDL2](https://www.libsdl.org/), headers only | zlib |
+| [SDL2](https://www.libsdl.org/): headers only on webOS, the library in the Android app | zlib |
+| [Media3 ExoPlayer](https://github.com/androidx/media), plays the films on Android | Apache 2.0 |
 | [OpenSSL](https://www.openssl.org/) | [Apache 2.0](../native/third_party/LICENSE-OpenSSL) |
 | [libjpeg-turbo](https://libjpeg-turbo.org/). This software is based in part on the work of the Independent JPEG Group | [BSD and IJG](../native/third_party/LICENSE-libjpeg-turbo) |
 

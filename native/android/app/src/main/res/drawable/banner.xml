@@ -1,0 +1,5 @@
+<!-- Android TV's home screen shows this, 320 x 180 dp -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><size android:width="320dp" android:height="180dp" /><solid android:color="#0c0c0f" /></shape></item>
+    <item android:width="120dp" android:height="120dp" android:gravity="center"><bitmap android:src="@mipmap/icon" /></item>
+</layer-list>

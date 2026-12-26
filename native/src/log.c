@@ -1,4 +1,5 @@
 #include "log.h"
+#include "platform.h"
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -32,6 +33,7 @@ void say(const char *fmt, ...)
     if (n > (int)sizeof out - 1) n = sizeof out - 1;
     if (fd >= 0 && write(fd, out, (size_t)n) < 0) { /* the disk is full: the screen still has it */ }
     fputs(out, stderr);
+    platform_log(text);
     snprintf(lines[count++ % LOG_LINES], sizeof lines[0], "%.1f %.180s", s, text);
     pthread_mutex_unlock(&lock);
 }

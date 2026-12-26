@@ -1,14 +1,16 @@
 # Development
 
-KPuppy is a client for online cinemas, a native app in C (`native/`), drawn by the TV's GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
+KPuppy is a client for online cinemas, a native app in C (`native/`), for LG's webOS and for Android, drawn by the GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
 history up to the tag `v0.0.9`.
 
 | Folder | What's there |
 |---|---|
-| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
+| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
+| `native/platform` | what each system does its own way, in a folder of its own: `webos`, `android`, and `desktop` for a computer. `video.c` there plays the film, `platform.c` has the rest. `pictures.c` is for the systems with libwebp and libjpeg-turbo |
 | `native/homeplus` | the renderer |
 | `native/test` | the tests, and `fake_kinopub.py` and `fake_vokino.py`, stand-ins for the cinemas |
-| `native/webos` | the package's manifest and icons |
+| `native/webos` | the TV package's manifest and icons |
+| `native/android` | the Android project: its Java, manifest and build |
 
 ## Building
 
@@ -23,6 +25,32 @@ history up to the tag `v0.0.9`.
 
 `WEBOS_SDK` is the [openlgtv/buildroot-nc4](https://github.com/openlgtv/buildroot-nc4/releases) toolchain; run its
 `relocate-sdk.sh` once after unpacking. CI builds the package too: it's in the run's artifacts (`.github/workflows/ci.yml`).
+
+## Systems
+
+The app in `src/` asks nowhere which system it runs on. What differs is behind two headers: `platform.h` (the device's name, the language, the
+folders, the log, reading pictures) and `video.h` (the film). For another system, write both in `platform/<system>/` and give its build
+`src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
+
+## Fingers
+
+There's one set of screens with two ways to use them. `U.touch` is the view for fingers (the setting "View", or what the device is), `U.finger` says that
+the last to be used in it was a finger: then nothing is lit as in focus, what's in sight moves with the finger (`drag()` in `ui.c`, which hands over to the
+same springs), and the buttons for going back and for a pause are drawn. A key brings the focus back. In the player a finger up or down the
+left side is for the screen's light and at the right side for the sound (`platform_level()`), two taps at a side jump by 10 s. `H` is 1080, or more on a screen higher than 16:9.
+
+    KPUPPY_TOUCH=1 KPUPPY_H=1200 build/host/kpuppy                # a tablet's view on a computer; script.h has "tap" and "drag"
+
+## Android
+
+    ANDROID_HOME=... ANDROID_NDK_ROOT=... native/android/deps.sh  # SDL and OpenSSL, once
+    native/android/gradlew -p native/android assembleRelease
+    native/test/emulator.sh                                       # the debug APK on an emulator, with the stand-in cinema
+
+CI builds the APK too (the artifact `kpuppy-android`), for Android 7 and later: TVs, tablets and phones. Its log: `adb logcat -s KPuppy`.
+
+CI signs the release APK with the key in the secrets `ANDROID_KEYSTORE` (a PKCS12 file in base64, alias `kpuppy`) and `ANDROID_KEYSTORE_PASSWORD`.
+Android takes an update only with the same key, so keep a copy: GitHub doesn't give a secret back. Without `KPUPPY_KEYSTORE` a build on a computer has the debug key.
 
 ## Cinemas
 
@@ -43,7 +71,7 @@ VoKino has no published API; `vokino.c` was written from what its site asks for.
 
 `KPUPPY_VOKINO=127.0.0.1:<port>` points the app at `fake_vokino.py`.
 
-## Video
+## Video on webOS
 
 Before webOS 5 the picture is on a single video plane under the app's window, so the window over a film is transparent.
 The TV's media server (`luna://com.webos.media`) runs the stream, and `libAcbAPI.so.1` turns the plane on. The order
@@ -75,6 +103,6 @@ takes key presses and pictures of its screen from a file there, `/tmp/com.kpuppy
 
 ## Releasing
 
-1. Set the version in `native/webos/appinfo.json` and write it up in `CHANGELOG.md`.
-2. Push the tag `v<version>`. The workflow builds the package, makes the release with the text from the changelog, and updates
+1. Set the version in `native/webos/appinfo.json` (the Android app takes it from there) and write it up in `CHANGELOG.md`.
+2. Push the tag `v<version>`. The workflow builds the packages for webOS and Android, makes the release with both and the text from the changelog, and updates
    [webos-apps](https://github.com/twttr/webos-apps), where Homebrew Channel finds it.

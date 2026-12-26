@@ -17,6 +17,7 @@
 #include "cinema.h"
 #include "log.h"
 #include "net.h"
+#include "platform.h"
 #include "player.h"
 #include "settings.h"
 #include "title.h"
@@ -49,6 +50,8 @@ static struct {
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
     int pic_soft, pic_old_soft, pic_id, pic_asked, pic_stood_in;
     float pic_in;
+    int pressed, pressed_x, pressed_y; /* a finger rests there */
+    Uint32 pressed_at;
     int hidden, dirty, diagnostics;
     /* signing in */
     int code_shown, code_failed;
@@ -121,19 +124,12 @@ static void open_part(int part)
 
 static void ask_code(void);
 
-/* What this TV is called among the account's devices: "LG webOS TV", "webOS 05.30.25", "KPuppy 1.0.0". */
+/* What this device is called among the account's: "LG webOS TV", "webOS 05.30.25", "KPuppy 1.0.0". */
 static void tell_name(void)
 {
-    char text[4096], hardware[40], *v;
-    FILE *f = fopen("/var/run/nyx/os_info.json", "r");
-    text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
-    if (f) fclose(f);
-    cJSON *o = cJSON_Parse(text);
-    v = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "webos_manufacturing_version"));
-    if (!v || strspn(v, "0123456789.") != strlen(v)) v = "";
-    snprintf(hardware, sizeof hardware, "webOS%s%.20s", *v ? " " : "", v);
-    cJSON_Delete(o);
-    if (cinema->tell_name) cinema->tell_name(hardware, TAG_NOTIFY, 0, 0);
+    char version[60];
+    platform_version(version, sizeof version);
+    if (cinema->tell_name) cinema->tell_name(version, TAG_NOTIFY, 0, 0);
 }
 
 void sign_out(void)
@@ -430,25 +426,47 @@ static void draw_menu(void)
     }
 }
 
+/* The cinemas at the top of the sign-in, side by side: the one at x, or NULL. */
+enum { TAB_W = 300, TAB_H = 72 };
+#define TAB_Y (150 + DOWN) /* (what's here is in the middle then) */
+static const Cinema *const tabs[] = { &kinopub, &vokino };
+
+static const Cinema *tab_at(int x, int y)
+{
+    if (y < TAB_Y || y >= TAB_Y + TAB_H || x < W / 2 - TAB_W || x >= W / 2 + TAB_W) return NULL;
+    return tabs[x >= W / 2];
+}
+
+static int sign_in_to(const Cinema *c)
+{
+    if (c && c != cinema) to_other_cinema();
+    return 1;
+}
+
 static void draw_login(void)
 {
-    float way = (float)text_w(U.semi, 28, part_name(OTHER_PART)) + 72;
-    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 250, 0, 1, 1);
-    r_shape((W - way) / 2, 900, way, 72, 36, 255, 255, 255, 245, 0, 1, 1);
-    put_grey(U.semi, 28, part_name(OTHER_PART), W / 2.0f, 936, 0, 1, 1, 20);
+    put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105 + DOWN, 0, 1, 0.75f);
+    glass(W / 2.0f - TAB_W, TAB_Y, 2 * TAB_W, TAB_H, TAB_H / 2.0f, 1, 1);
+    for (int i = 0; i < 2; i++) {
+        float x = W / 2.0f - TAB_W * (1 - i);
+        int on = tabs[i] == cinema;
+        if (on) r_shape(x, TAB_Y, TAB_W, TAB_H, TAB_H / 2.0f, 255, 255, 255, 245, 0, 1, 1);
+        put_grey(U.semi, 30, T(tabs[i]->name), x + TAB_W / 2.0f, TAB_Y + TAB_H / 2.0f, 0, 1, on ? 1 : 0.8f, on ? 20 : 255);
+    }
+    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 325 + DOWN, 0, 1, 1);
     if (S.code_failed) {
-        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 520, 0, 1, 0.8f);
+        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 580 + DOWN, 0, 1, 0.8f);
         return;
     }
     if (!S.code_shown) {
-        draw_spinner(W / 2.0f, 540, 30, 1);
+        draw_spinner(W / 2.0f, 600 + DOWN, 30, 1);
         return;
     }
-    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 350, 0, 1, 0.75f);
-    put(U.semi, 40, kp_code.address, W / 2.0f, 410, 1600, 1, 1);
-    glass(W / 2.0f - 420, 490, 840, 230, 60, 0.6f, 1);
-    put(U.bold, 120, kp_code.user_code, W / 2.0f, 605, 780, 1, 1);
-    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 800, 0, 1, 0.75f);
+    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 425 + DOWN, 0, 1, 0.75f);
+    put(U.semi, 40, kp_code.address, W / 2.0f, 485 + DOWN, 1600, 1, 1);
+    glass(W / 2.0f - 420, 565 + DOWN, 840, 230, 60, 0.6f, 1);
+    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680 + DOWN, 780, 1, 1);
+    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 875 + DOWN, 0, 1, 0.75f);
 }
 
 static struct Pace {
@@ -536,6 +554,7 @@ static void render(float dt, const VideoInfo *v)
             draw_clock();
             if (S.screen == TITLE) {
                 title_draw();
+                if (U.finger) draw_back(1);
             } else {
                 draw_menu();
                 part("menu");
@@ -549,6 +568,7 @@ static void render(float dt, const VideoInfo *v)
             r_backdrop_image(0, 255, 0); /* the glows, in one layer */
             part("behind");
             if (S.screen == GRID) grid_draw(!S.menu);
+            if (S.screen == GRID && U.finger && !grid_is_part()) draw_back(1);
             if (S.screen != LOGIN) draw_clock();
             if (S.screen != LOGIN && (!grid_is_open() || grid_is_part())) draw_menu();
             if (S.screen == LOGIN) draw_login();
@@ -587,26 +607,16 @@ static SDL_Keycode remote_key(SDL_Keycode k)
     case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDLK_KP_ENTER: return SDLK_RETURN;
     case SDL_SCANCODE_0: return SDLK_0;
     case SDL_SCANCODE_AC_BACK: return SDLK_AC_BACK;
+    case SDLK_SELECT: return SDLK_RETURN; /* the middle of Android's remote */
     case KEY_PLAY: case SDL_SCANCODE_AUDIOPLAY: return SDLK_AUDIOPLAY;
     case SDL_SCANCODE_PAUSE: return SDLK_PAUSE;
     case SDL_SCANCODE_STOP: case SDL_SCANCODE_AUDIOSTOP: return SDLK_AUDIOSTOP;
-    case 285: return SDLK_AUDIOPREV; /* rewind */
-    case 286: return SDLK_AUDIONEXT; /* fast forward */
+    case 285: case SDLK_AUDIOREWIND: return SDLK_AUDIOPREV; /* rewind */
+    case 286: case SDLK_AUDIOFASTFORWARD: return SDLK_AUDIONEXT; /* fast forward */
     case KEY_CHANNEL_UP: return SDLK_PAGEUP;
     case KEY_CHANNEL_DOWN: return SDLK_PAGEDOWN;
     default: return k;
     }
-}
-
-/* The letters of an SDL_TEXTINPUT. LG's SDL has one more number before them (the input's serial, which read as
- * text gave a byte of 1), as it has in a key's event, which is why remote_key() finds a scancode. */
-static char *typed(SDL_Event *e)
-{
-#ifdef __arm__
-    return e->text.text + 4;
-#else
-    return e->text.text;
-#endif
 }
 
 /* While the TV's keyboard is up: 1, if the key is about the text. A letter comes as SDL_TEXTINPUT too. */
@@ -622,6 +632,9 @@ static int typing_key(SDL_Keycode k)
     if (erase) grid_type(NULL);
     return erase || !(is_back(to) || to == SDLK_RETURN || to == SDLK_LEFT || to == SDLK_RIGHT || to == SDLK_UP || to == SDLK_DOWN);
 }
+
+/* Keys that move a focus: it has to be seen then. */
+static int by_keys(SDL_Keycode k) { return k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_RETURN; }
 
 /* The title in focus, when OK held on it opens its menu. */
 static const Item *to_hold(void)
@@ -688,7 +701,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (S.screen == LOGIN) {
-        if (k == SDLK_RETURN) to_other_cinema();
+        if (k == SDLK_LEFT || k == SDLK_RIGHT) sign_in_to(tabs[k == SDLK_RIGHT]);
         return !is_back(k);
     }
     if (S.menu) {
@@ -772,7 +785,8 @@ static void hide(int hidden)
     S.hidden = hidden;
     S.dirty = 1;
     S.ok_at = 0;
-    if (hidden) player_forget(), player_leave(); /* there's one video plane for all apps */
+    if (hidden && !video_alone && S.screen == PLAYER && !player_asked()) player_pause();
+    else if (hidden) player_forget(), player_leave();
 }
 
 /* ---- start ---- */
@@ -788,9 +802,7 @@ static const char *data_dir(const char *base)
     snprintf(list[1], sizeof list[1], "%s", pref ? pref : "");
     if (home) snprintf(list[2], sizeof list[2], "%s/." KPUPPY_ID, home);
     snprintf(list[3], sizeof list[3], "%sdata", base);
-    /* on a TV none of those can be written; this one can, and outlives a restart. Every app can write beside it, so the
-     * folder has to be this app's own */
-    strcpy(list[4], "/media/developer/" KPUPPY_ID);
+    if (platform_data) strcpy(list[4], platform_data);
     SDL_free(pref);
     for (int i = 0; i < 5; i++) {
         struct stat st;
@@ -815,11 +827,96 @@ static Font *font(const char *base, const char *name)
 
 #include "script.h"
 
-int main(void)
+/* A tap: what's there is pressed at once. 0: the app ends. */
+static int tap(int x, int y)
+{
+    if (S.screen == LOGIN) return sign_in_to(tab_at(x, y));
+    int leads_back = S.screen == TITLE || (S.screen == GRID && !grid_is_part());
+    if (leads_back && !title_menu() && x < BACK_W && y < BACK_H) return key(SDLK_ESCAPE, 0);
+    return (S.screen == LOADING && S.message[0]) || point(x, y) ? key(SDLK_RETURN, 0) : 1;
+}
+
+/* In the view for fingers what's under one moves with it; in the TV's a drag moves the focus against it, a step at a time. 0: the app ends. */
+static int finger(const SDL_TouchFingerEvent *f)
+{
+    enum { STEP = 130, SLACK = 22 };
+    static SDL_FingerID id;
+    static float x, y, speed; /* where it was told of last, or the last step was made */
+    static Uint32 at;
+    static int down, dragged;
+    static Drag d;
+    float to_x = f->x * W, to_y = f->y * H;
+    S.dirty = S.touched = 1;
+    if (f->type == SDL_FINGERDOWN) {
+        if (down) return 1; /* a second finger */
+        id = f->fingerId;
+        down = 1;
+        dragged = S.ok_done = 0;
+        x = to_x, y = to_y;
+        speed = 0;
+        at = f->timestamp;
+        d = (Drag){ .x = (int)x, .y = (int)y };
+        U.finger = U.touch;
+    } else if (!down || f->fingerId != id) {
+        return 1;
+    }
+    int up = f->type == SDL_FINGERUP;
+    if (up) down = 0;
+    S.pressed = !up && !dragged && !S.ok_done && S.screen != PLAYER; /* (a finger never lies still: held once, it isn't again) */
+    if (f->type == SDL_FINGERDOWN) S.pressed_x = d.x, S.pressed_y = d.y, S.pressed_at = SDL_GetTicks();
+    if (S.screen == PLAYER && !title_menu()) {
+        player_finger(f->type, (int)to_x, (int)to_y);
+        return 1;
+    }
+    if (S.ok_done) return 1; /* it was held */
+    float dx = to_x - x, dy = to_y - y;
+    if (!dragged) {
+        if (fmaxf(fabsf(dx), fabsf(dy)) < SLACK) return up ? tap(d.x, d.y) : 1;
+        dragged = 1;
+        S.pressed = 0;
+        d.tall = fabsf(dy) > fabsf(dx);
+        if (S.screen == GRID && grid_typing()) grid_key(SDLK_ESCAPE); /* its keyboard goes */
+    }
+    if (U.finger) {
+        Uint32 gone = f->timestamp - at;
+        d.end = up;
+        d.by = d.tall ? dy : dx;
+        x = to_x, y = to_y;
+        at = f->timestamp;
+        if (gone) speed += (d.by * 1000 / (float)gone - speed) * fminf(1, (float)gone / 40);
+        if (up) d.by = speed;
+        if (title_menu() || S.screen == TITLE) title_drag(&d);
+        else if (S.screen == HOME) home_drag(&d);
+        else if (S.screen == GRID) grid_drag(&d);
+        else if (S.screen == SETTINGS) settings_drag(&d);
+        if (up) U.held = NULL;
+        return 1;
+    }
+    for (; dx = to_x - x, dy = to_y - y, fmaxf(fabsf(dx), fabsf(dy)) >= STEP;) {
+        int wide = fabsf(dx) > fabsf(dy);
+        if (wide) x += copysignf(STEP, dx), y = to_y;
+        else y += copysignf(STEP, dy), x = to_x;
+        if (!key(wide ? dx < 0 ? SDLK_RIGHT : SDLK_LEFT : dy < 0 ? SDLK_DOWN : SDLK_UP, 0)) return 0;
+    }
+    return 1;
+}
+
+/* A finger that rests on a title opens its menu, as OK held does; an episode has one of its own. */
+static void finger_rests(void)
+{
+    S.pressed = 0;
+    if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || !point(S.pressed_x, S.pressed_y)) return;
+    if (to_hold()) hold(), S.ok_done = 1;
+    else if (S.screen == TITLE && title_hold()) S.ok_done = 1;
+}
+
+int main(int argc, char *argv[])
 {
     SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true"); /* Back comes to the app */
     SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT", "true");
     SDL_SetHint("SDL_WEBOS_CURSOR_SLEEP_TIME", "5000");
+    SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+    SDL_SetHint("SDL_TOUCH_MOUSE_EVENTS", "0"); /* finger() has them */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         say("SDL: %s", SDL_GetError());
         return 1;
@@ -828,8 +925,11 @@ int main(void)
     SDL_GetVersion(&sdl);
     say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
-    S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H,
+    S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
                              SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
+    int w = W, h = 0;
+    if (S.win) SDL_GetWindowSize(S.win, &w, &h);
+    H = h * W > w * 1080 ? h * W / w : 1080; /* a tablet's screen is higher than a TV's */
     if (!S.win || !r_init(S.win, W, H)) {
         say("window or OpenGL ES: %s", SDL_GetError());
         return 1;
@@ -837,9 +937,8 @@ int main(void)
     int alpha = 0;
     SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha);
     say("%s, alpha %d bits", r_gl_info(0), alpha);
-    char *found = SDL_GetBasePath(), base[400], ca[460];
-    snprintf(base, sizeof base, "%s", found ? found : "./");
-    SDL_free(found);
+    char base[400], ca[460];
+    platform_start(base, sizeof base);
     U.medium = font(base, "Medium");
     U.semi = font(base, "SemiBold");
     U.bold = font(base, "Bold");
@@ -873,11 +972,13 @@ int main(void)
             case SDL_QUIT: running = 0; break;
             case SDL_TEXTINPUT:
                 if (S.screen != GRID || !grid_typing()) break; /* a computer's SDL sends it with every key */
-                say("the TV's keyboard: %d bytes", (int)strlen(typed(&e)));
-                if (*typed(&e)) grid_type(typed(&e)); /* (an empty one comes too, for its own bookkeeping) */
+                const char *letters = platform_typed(e.text.text);
+                say("the TV's keyboard: %d bytes", (int)strlen(letters));
+                if (*letters) grid_type(letters); /* (an empty one comes too, for its own bookkeeping) */
                 S.dirty = 1;
                 break;
             case SDL_KEYDOWN:
+                if (U.finger && !(S.screen == GRID && grid_typing()) && by_keys(remote_key(e.key.keysym.sym))) U.finger = 0;
                 if (remote_key(e.key.keysym.sym) == SDLK_RETURN) {
                     int held = (S.ok_at || S.ok_done) && SDL_GetTicks() - S.ok_seen < 1000; /* (LG's SDL doesn't mark repeats as such) */
                     S.ok_seen = SDL_GetTicks();
@@ -897,7 +998,8 @@ int main(void)
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                if ((S.screen == LOGIN && e.button.y >= 900 && e.button.y < 972) || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
+                if (S.screen == LOGIN) sign_in_to(tab_at(e.button.x, e.button.y));
+                else if ((S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
                     if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
@@ -906,6 +1008,7 @@ int main(void)
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = 0;
                 break;
+            case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: running &= finger(&e.tfinger); break;
             case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == SETTINGS || S.screen == GRID || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
             case SDL_APP_DIDENTERFOREGROUND: hide(0); break;
@@ -917,6 +1020,7 @@ int main(void)
         }
         Uint32 now = SDL_GetTicks();
         if (S.ok_at && (Sint32)(now - S.ok_at) > 500) hold(), S.ok_done = 1;
+        if (S.pressed && now - S.pressed_at > 500) finger_rests();
         /* while something moves, one answer a frame: a picture takes milliseconds to hand to the GPU */
         for (Result *r; (r = net_poll());) {
             take(r);

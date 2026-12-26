@@ -70,7 +70,7 @@ POINTED = """200 click 1260,80;1200 click 500,566;1400 click 500,206;1800 shot /
 10900 click 452,800;12000 shot /dev/null;12100 click 300,80;12500 shot /dev/null;12600 click 500,240;13600 click 452,300;14600 shot /dev/null;14700 quit"""
 WEBP = "300 Right;2500 shot /dev/null;2600 quit"  # wide pictures as most of KinoPub's are
 # the other cinema: from KinoPub to its sign-in, back, there again and in; rows KinoPub doesn't have, a collection, and back
-OTHER = """200 click 1450,80;1200 shot /dev/null;1300 Return;3000 Up;%s3400 Return;5000 shot /dev/null;12000 Down;12100 Down;12500 shot /dev/null;
+OTHER = """200 click 1450,80;1200 shot /dev/null;1300 Left;3000 Up;%s3400 Return;5000 shot /dev/null;12000 Down;12100 Down;12500 shot /dev/null;
 12600 click 838,80;19600 shot /dev/null;19700 Down;19800 Down;19900 Down;19950 Down;20500 shot /dev/null;20600 Return;24600 shot /dev/null;24700 Escape;25000 Up;25050 Up;25100 Up;25150 Up;25170 Up;%s25500 Return;27500 shot /dev/null;27600 quit""" % (
     "".join("%d Right;" % t for t in range(3050, 3400, 50)), "".join("%d Right;" % t for t in range(25200, 25500, 50)))
 # there: a genre's films, one country's and only 4K; the search; the settings
@@ -128,10 +128,10 @@ def walk(number, keys, wanted, more):
             script = re.sub("/dev/null", lambda _: "%s/%02d-%02d.ppm" % (shots, number, next(count)), script)
             env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_VOKINO="127.0.0.1:%d" % (port + 100), KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
             if first:  # a run before this one, whose rows and pictures are there at once; then KinoPub may be gone
-                subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT="6000 quit"), timeout=120, stdout=subprocess.DEVNULL)
+                subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1200x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT="6000 quit"), timeout=120, stdout=subprocess.DEVNULL)
                 if first == "gone":
                     server.kill()
-            run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
+            run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1200x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
             if webp:  # its green is behind the words, at the right
                 with open("%s/%02d-00.ppm" % (shots, number), "rb") as f:
@@ -149,6 +149,17 @@ def walk(number, keys, wanted, more):
         return "%s\nwalk %d: exit status %d, not in the log: %s" % (run.stdout, number, run.returncode, missing)
     print("walk %d: ok, %d answers" % (number, run.stdout.count(": 200")))
 
+
+# fingers, on a tablet's higher screen: rows, a page, the player's bar and buttons, the search's field, the list of filters
+TOUCH = """300 shot /dev/null;400 drag 1200,800,500,800;1100 shot /dev/null;1200 drag 600,900,600,350;2200 shot /dev/null;2300 tap 730,800;4000 shot /dev/null;
+4100 drag 900,900,900,500;5000 shot /dev/null;5100 drag 1200,520,500,520;6000 shot /dev/null;6100 drag 900,500,900,900;6900 tap 200,688;9500 tap 900,300;10200 shot /dev/null;
+10300 tap 960,988;10900 shot /dev/null;11000 tap 960,600;11200 drag 700,988,1100,988;12000 shot /dev/null;12200 tap 48,80;13100 tap 48,80;13900 tap 140,80;14600 shot /dev/null;14700 tap 400,170;15100 type мат;17200 shot /dev/null;
+17300 drag 600,900,600,300;18200 shot /dev/null;18300 tap 730,600;19900 tap 48,80;20500 tap 1240,80;21900 shot /dev/null;22000 quit"""
+
+# a finger held on an episode opens its menu, once however it trembles; the page moves only as far as there's something below; then the film: two taps at a side, a finger up it
+GESTURES = """1200 drag 600,900,600,350;2300 tap 945,800;4500 shot /dev/null;4600 drag 900,900,900,500;5600 shot /dev/null;5700 drag 900,500,900,900;6700 down 300,960;7400 move 302,961;7450 move 299,960;7500 move 301,962;7600 move 300,960;7700 up 300,960;8300 shot /dev/null;
+8400 tap 900,620;9400 shot /dev/null;9500 down 300,960;10200 move 302,961;10300 up 300,960;10900 tap 900,540;14000 tap 1500,500;14120 tap 1500,500;14300 tap 1500,500;14400 shot /dev/null;15800 tap 300,500;15920 tap 300,500;
+17500 drag 300,900,300,500;17600 shot /dev/null;19000 drag 1600,500,1600,900;19100 shot /dev/null;20500 tap 300,500;21100 shot /dev/null;24000 quit"""
 
 RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "http"}),
@@ -179,8 +190,11 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (ACCOUNT, ["/v2/bookmarks/add: 200", "/v2/timeline/watch: 200", "mark: ", "/v2/timeline/unwatch: 200", "/v2/timeline/list: 200", "/v2/bookmarks/bookmark_list: 200", "row 0: anew, 1", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
         (UNFIT, ["play: 2160p http HDR, 3 of 3", "play: 1080p http , 1 of 3", "status 200, 1000 bytes", "the end;"], {"VOKINO": "in", "KPUPPY_FAIL": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (SLOW, ["play: 2160p http HDR", "once more in 300 ms", "once more in 2000 ms", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_BREAK": "2", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
-        (SLOW, ["play: 2160p http HDR", "stood still for too long at 6 s", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_SLOW": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}))
-which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
-with concurrent.futures.ThreadPoolExecutor(3) as pool:
-    wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
-sys.exit("\n".join(wrong) or None)
+        (SLOW, ["play: 2160p http HDR", "stood still for too long at 6 s", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_SLOW": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
+        (TOUCH, ["page of title", "play: a finger's jump to", "the TV's keyboard: asked for", "/v1/items/search: 200", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}),
+        (GESTURES, ["menu of episode", "/v1/watching/toggle: 200", "play: 10 s by taps", "play: 20 s by taps", "play: -10 s by taps", "level: light 1.00", "level: sound 0.00", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}))
+if __name__ == "__main__":
+    which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
+    sys.exit("\n".join(wrong) or None)

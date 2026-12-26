@@ -1,4 +1,4 @@
-/* A film on the TV: webOS's media server fetches and decodes it. From webOS 5 on it shows it in a window the TV makes
+/* A film; each system has its own (platform.h). On the TV webOS's media server fetches and decodes it. From webOS 5 on it shows it in a window the TV makes
  * for it, before that libAcbAPI puts it on the video plane; both lie under the app's window. Everything runs on a thread of its own. */
 #ifndef KP_VIDEO_H
 #define KP_VIDEO_H
@@ -16,6 +16,8 @@ typedef struct {
     char error[200];
 } VideoInfo;
 
+/* One film at a time for all the TV's apps: it's let go of when another app comes to the front. Else it waits there, paused. */
+extern const int video_alone;
 /* Takes away what SDL told the compositor: that the window hides all that's under it. */
 void video_see_through(SDL_Window *win);
 void video_start(void);

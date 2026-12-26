@@ -16,6 +16,8 @@ void player_leave(void);
 int player_mine(const Result *r); /* an answer still waited for */
 void player_take(Result *r);
 void player_key(SDL_Keycode k); /* arrows, Return, Escape for Back, 'v' and 's' for the lists of voices and subtitles */
+void player_finger(Uint32 type, int x, int y); /* SDL_FINGERDOWN... */
+void player_pause(void); /* another app is in front */
 int player_point(int x, int y); /* 1: something takes a click there */
 int player_saving(void); /* the place it was left at is on its way to the cinema */
 int player_media_key(SDL_Keycode k); /* Play, Pause, Stop, rewind, fast forward, and the channels' keys */
