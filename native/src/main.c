@@ -14,7 +14,7 @@
 #include "gfx.h"
 #include "grid.h"
 #include "home.h"
-#include "kinopub.h"
+#include "cinema.h"
 #include "log.h"
 #include "net.h"
 #include "player.h"
@@ -79,7 +79,7 @@ static void first_screen(void)
     if (S.screen != LOADING) return;
     int known = home_known();
     if (known > 0) S.screen = HOME;
-    else if (known) message(T("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
+    else if (known) message(named("%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
 }
 
 /* Opens a part of the menu, or asks for the same one anew. */
@@ -119,13 +119,13 @@ static void tell_name(void)
     if (!v || strspn(v, "0123456789.") != strlen(v)) v = "";
     snprintf(hardware, sizeof hardware, "webOS%s%.20s", *v ? " " : "", v);
     cJSON_Delete(o);
-    kp_tell_name(hardware, TAG_NOTIFY, 0, 0);
+    if (cinema->tell_name) cinema->tell_name(hardware, TAG_NOTIFY, 0, 0);
 }
 
 void sign_out(void)
 {
-    kp_sign_out();
-    job_call(kp_unlink, NULL, TAG_NOTIFY, 0);
+    cinema->sign_out();
+    job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
     ask_code();
 }
 
@@ -139,7 +139,7 @@ static void ask_code(void)
     S.screen = LOGIN;
     S.code_shown = S.code_failed = 0;
     S.poll_at = 0;
-    job_call(kp_ask_code, NULL, TAG_CODE, 0);
+    job_call(cinema->ask_code, NULL, TAG_CODE, 0);
 }
 
 /* A title without a picture: better none than the one before it. */
@@ -244,7 +244,7 @@ static void take(Result *r)
 {
     S.dirty = 1;
     if (r->status == 401 && (home_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
-        kp_sign_out();
+        cinema->sign_out();
         player_forget();
         player_leave();
         ask_code();
@@ -392,9 +392,9 @@ static void draw_menu(void)
 
 static void draw_login(void)
 {
-    put(U.bold, 60, T("Вход в Кинопаб"), W / 2.0f, 250, 0, 1, 1);
+    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 250, 0, 1, 1);
     if (S.code_failed) {
-        put(U.medium, 32, T("Кинопаб не отвечает. Пробую ещё раз."), W / 2.0f, 520, 0, 1, 0.8f);
+        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 520, 0, 1, 0.8f);
         return;
     }
     if (!S.code_shown) {
@@ -804,7 +804,7 @@ int main(void)
     S.glow = gfx_glow(256, 256);
     snprintf(ca, sizeof ca, "%sassets/cacert.pem", base);
     const char *data = data_dir(base);
-    kp_init(data);
+    cinema->init(data);
     disk_init(data);
     player_init(data);
     settings_init(data);
@@ -812,7 +812,7 @@ int main(void)
     net_start(ca);
     video_see_through(S.win);
     video_start();
-    if (kp_signed_in()) {
+    if (cinema->signed_in()) {
         tell_name(); /* each time, as the version may be a new one */
         settings_remind();
         open_part(HOME_PART);
@@ -882,7 +882,7 @@ int main(void)
         }
         if (S.poll_at && S.screen == LOGIN && (Sint32)(now - S.poll_at) >= 0) {
             S.poll_at = 0;
-            if (S.code_shown) job_call(kp_poll_code, NULL, TAG_POLL, 0);
+            if (S.code_shown) job_call(cinema->poll_code, NULL, TAG_POLL, 0);
             else ask_code();
         }
         if (S.screen == HOME) home_tick();

@@ -1,7 +1,7 @@
-/* What reads KinoPub's answers and keeps the sign-in, with the network made up. */
+/* What reads KinoPub's answers and keeps its sign-in, with the network made up. */
 #undef NDEBUG
 #include "disk.h"
-#include "kinopub.h"
+#include "cinema.h"
 #include "subs.h"
 #include "words.h"
 #include <assert.h>
@@ -133,40 +133,40 @@ int main(void)
 
     char dir[] = "/tmp/kpuppy-test-XXXXXX", file[100];
     assert(mkdtemp(dir));
-    kp_init(dir);
-    assert(!kp_signed_in());
+    kinopub.init(dir);
+    assert(!kinopub.signed_in());
     Result r = { 0 };
     next[0].status = 200, next[0].body = "{\"access_token\":\"a\",\"refresh_token\":\"r\",\"expires_in\":3600}";
-    kp_poll_code(&r);
-    assert(r.status == 200 && kp_signed_in());
+    kinopub.poll_code(&r);
+    assert(r.status == 200 && kinopub.signed_in());
     /* a renewal the network lost leaves the sign-in; one KinoPub refuses ends it */
     asked = 0;
     next[0].status = 401, next[1].status = 0, next[1].body = NULL;
-    Reply a = kp_call("/v1/items", NULL);
-    assert(a.status == 0 && kp_signed_in());
+    Reply a = kinopub.call("/v1/items", NULL);
+    assert(a.status == 0 && kinopub.signed_in());
     free(a.body);
     asked = 0;
     next[1].status = 400;
-    a = kp_call("/v1/items", NULL);
+    a = kinopub.call("/v1/items", NULL);
     assert(a.status == 401);
     free(a.body);
-    kp_sign_out();
-    assert(!kp_signed_in());
+    kinopub.sign_out();
+    assert(!kinopub.signed_in());
 
     /* what KinoPub is asked for */
-    assert(!strcmp(kp_list_address(&(List){ KP_BY_IMDB, "serial", 48, .genre = 3, .country = 5, .from = 1990, .to = 1999, .kinopoisk = 7, .uhd = 1, .finished = 1 }, 2),
+    assert(!strcmp(kinopub.list_address(&(List){ KP_BY_IMDB, "serial", 48, .genre = 3, .country = 5, .from = 1990, .to = 1999, .kinopoisk = 7, .uhd = 1, .finished = 1 }, 2),
                    "/v1/items?type=serial&sort=imdb_rating-&perpage=48&page=2&genre=3&country=5&year=1990-1999&conditions%5B0%5D=kinopoisk_rating%3E%3D7&quality=4&finished=1"));
-    assert(!strcmp(kp_list_address(&(List){ KP_NEW, "movie", .from = 2020, .to = 2020 }, 0), "/v1/items?type=movie&sort=created-&year=2020"));
-    assert(!strcmp(kp_list_address(&(List){ KP_COLLECTION, .many = 48, .id = 7 }, 1), "/v1/collections/view?id=7&perpage=48&page=1"));
-    assert(!strcmp(kp_list_address(&(List){ KP_FOLDER, .many = 48, .id = 7 }, 1), "/v1/bookmarks/7?perpage=48&page=1"));
-    assert(!strcmp(kp_list_address(&(List){ KP_HISTORY, .many = 40 }, 0), "/v1/history?perpage=40") && !strcmp(kp_list_address(&(List){ KP_FOLLOWED }, 0), "/v1/watching/serials?subscribed=1"));
-    kp_ask_search("a b&", IN_CAST, 48, 1, 0, 0, 0);
+    assert(!strcmp(kinopub.list_address(&(List){ KP_NEW, "movie", .from = 2020, .to = 2020 }, 0), "/v1/items?type=movie&sort=created-&year=2020"));
+    assert(!strcmp(kinopub.list_address(&(List){ KP_COLLECTION, .many = 48, .id = 7 }, 1), "/v1/collections/view?id=7&perpage=48&page=1"));
+    assert(!strcmp(kinopub.list_address(&(List){ KP_FOLDER, .many = 48, .id = 7 }, 1), "/v1/bookmarks/7?perpage=48&page=1"));
+    assert(!strcmp(kinopub.list_address(&(List){ KP_HISTORY, .many = 40 }, 0), "/v1/history?perpage=40") && !strcmp(kinopub.list_address(&(List){ KP_FOLLOWED }, 0), "/v1/watching/serials?subscribed=1"));
+    kinopub.ask_search("a b&", IN_CAST, 48, 1, 0, 0, 0);
     assert(!strcmp(said_path, "/v1/items/search?perpage=48&page=1&field=cast&q=a%20b%26"));
-    kp_tell_seen(7, 2, 0, 0, 0, 0);
+    kinopub.tell_seen(7, 2, 0, 0, 0, 0);
     assert(!strcmp(said_path, "/v1/watching/toggle?id=7&season=2") && !strcmp(said_post, "none"));
-    kp_tell_seen(7, 0, 1, 0, 0, 0);
+    kinopub.tell_seen(7, 0, 1, 0, 0, 0);
     assert(!strcmp(said_path, "/v1/watching/toggle?id=7&video=1"));
-    kp_tell_new_folder("Моё \"1\\2\"\n", 0, 0, 0);
+    kinopub.tell_new_folder("Моё \"1\\2\"\n", 0, 0, 0);
     assert(!strcmp(said_post, "{\"title\":\"Моё \\\"1\\\\2\\\"\"}"));
 
     /* what's kept for the next run */

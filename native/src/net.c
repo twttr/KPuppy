@@ -1,7 +1,7 @@
 /* A small HTTPS client over OpenSSL and the workers that use it. See net.h. */
 #include "net.h"
 #include "disk.h"
-#include "kinopub.h"
+#include "cinema.h"
 #include "log.h"
 
 #include <dlfcn.h>
@@ -543,7 +543,7 @@ static int worker(void *arg)
             else free(a.body);
             if (!r->rgba) say("picture: status %d, not shown", a.status);
         } else {
-            Reply a = j->file ? http(j->url, NULL, NULL) : kp_call(j->url, j->post);
+            Reply a = j->file ? http(j->url, NULL, NULL) : r->from->call(j->url, j->post);
             r->status = a.status;
             r->body = a.body;
         }
@@ -566,6 +566,7 @@ static void add(Job *j, int tag, int a, int b)
     j->r->tag = tag;
     j->r->a = a;
     j->r->b = b;
+    j->r->from = cinema; /* it may be another by the time it's done */
     SDL_LockMutex(lock);
     Job **p = &jobs;
     while (*p && (*p)->rank < j->rank) p = &(*p)->next;

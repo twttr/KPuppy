@@ -2,7 +2,7 @@
 #ifndef KP_UI_H
 #define KP_UI_H
 #include "gfx.h"
-#include "kinopub.h"
+#include "cinema.h"
 
 enum { W = 1920, H = 1080, LEFT = 92 };
 enum { CARD_W = 212, CARD_H = 318, PITCH = CARD_W + 42 };

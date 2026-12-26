@@ -89,7 +89,7 @@ static void years(int k, char *shown, size_t cap, int *from, int *to)
 static void ask(void)
 {
     if (P.open == SEARCH) {
-        kp_ask_search(P.q, P.where, PER_PAGE, P.page + 1, TAG_PAGE, P.page + 1, P.gen);
+        cinema->ask_search(P.q, P.where, PER_PAGE, P.page + 1, TAG_PAGE, P.page + 1, P.gen);
     } else {
         int page = P.open == CHANNELS ? 0 : P.page + 1;
         if (P.open == CATALOGUE) {
@@ -98,9 +98,9 @@ static void ask(void)
             *l = (List){ sorts[P.pick[SORT]].what, l->type, PER_PAGE, .genre = P.pick[GENRE], .country = P.pick[COUNTRY], .kinopoisk = ratings[P.pick[RATING]].kinopoisk,
                          .imdb = ratings[P.pick[RATING]].imdb, .uhd = P.pick[QUALITY], .finished = P.pick[STATUS] };
             years(P.pick[YEAR], shown, sizeof shown, &l->from, &l->to);
-            say("asked: %s", kp_list_address(l, page));
+            say("asked: %s", cinema->list_address(l, page));
         }
-        kp_ask_list(&P.wanted, page, TAG_PAGE, P.page + 1, P.gen);
+        cinema->ask_list(&P.wanted, page, TAG_PAGE, P.page + 1, P.gen);
     }
     P.asked = 1;
     P.failed = 0;
@@ -133,11 +133,11 @@ void grid_open(const char *type, const char *name, int genre)
     P.area = CARDS;
     P.down = 1;
     say("catalogue: %s, genre %d", type, genre);
-    if (!P.opts[1]) kp_ask_list(&(List){ KP_COUNTRIES }, 0, TAG_COUNTRIES, 0, 0);
+    if (!P.opts[1]) cinema->ask_list(&(List){ KP_COUNTRIES }, 0, TAG_COUNTRIES, 0, 0);
     free(P.opt[0]);
     P.opt[0] = NULL;
     P.opts[0] = 0;
-    kp_ask_list(&(List){ KP_GENRES }, 0, TAG_GENRES, 0, 0);
+    cinema->ask_list(&(List){ KP_GENRES }, 0, TAG_GENRES, 0, 0);
     ask();
 }
 
@@ -189,7 +189,7 @@ void grid_red(void)
 {
     if (!folder_shown() || !P.n || P.changing) return;
     P.changing = 1;
-    kp_tell_folder(folder_shown(), P.items[P.focus].id, 0, TAG_CHANGE, 0, P.gen);
+    cinema->tell_folder(folder_shown(), P.items[P.focus].id, 0, TAG_CHANGE, 0, P.gen);
 }
 
 static void create_folder(void)
@@ -200,7 +200,7 @@ static void create_folder(void)
         return;
     }
     P.changing = 1;
-    kp_tell_new_folder(P.q, TAG_CHANGE, 0, P.gen);
+    cinema->tell_new_folder(P.q, TAG_CHANGE, 0, P.gen);
 }
 
 static void take_change(const Result *r)
@@ -713,7 +713,7 @@ void grid_draw(int focused)
     } else if (P.asked || P.changing) {
         draw_spinner(W / 2.0f, middle, 34, 1);
     } else if (P.failed) {
-        put(U.medium, 32, P.open != SEARCH ? T("Кинопаб не ответил. Нажми OK, чтобы попробовать ещё раз.") : T("Кинопаб не ответил. Измени запрос, чтобы попробовать ещё раз."), W / 2.0f, middle, 0, 1, 0.8f);
+        put(U.medium, 32, P.open != SEARCH ? named("%s не ответил. Нажми OK, чтобы попробовать ещё раз.") : named("%s не ответил. Измени запрос, чтобы попробовать ещё раз."), W / 2.0f, middle, 0, 1, 0.8f);
     } else if (P.open == NAMING) {
         put(U.medium, 32, T("Набери название и нажми «Готово»"), W / 2.0f, middle, 0, 1, 0.5f);
     } else if (P.open != SEARCH || P.looked_for) {

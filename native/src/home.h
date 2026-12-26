@@ -2,7 +2,7 @@
 #ifndef KP_HOME_H
 #define KP_HOME_H
 #include "gfx.h"
-#include "kinopub.h"
+#include "cinema.h"
 
 enum { TAG_HOME = 20 }; /* its answers' tags begin here, and end before player.h's */
 

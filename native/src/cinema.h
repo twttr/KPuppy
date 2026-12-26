@@ -1,6 +1,7 @@
-/* KinoPub: signing in, the tokens, and what its answers say. */
-#ifndef KP_KINOPUB_H
-#define KP_KINOPUB_H
+/* The cinema the app is at: signing in, what it's asked for, and what its answers say. KinoPub is one (kinopub.c); another is a file with
+ * a Cinema of its own, whose call() gives its answers in the form KinoPub's have, as that's the one cinema.c reads. */
+#ifndef KP_CINEMA_H
+#define KP_CINEMA_H
 #include "net.h"
 
 typedef struct {
@@ -57,24 +58,14 @@ enum { RECAP, INTRO, CREDITS, SKIPS };
 typedef struct { int from, to; } Skip;
 
 extern int kp_adaptive; /* streams that follow the network's speed go first */
-void kp_init(const char *data_dir);
-int kp_signed_in(void);
-void kp_sign_out(void);
-void kp_unlink(Result *r);          /* for job_call(), after kp_sign_out(): the TV goes from the account's devices */
-
-/* Blocking, on a worker. kp_call renews the token when it has run out. */
-Reply kp_call(const char *path, const char *post);
-
 /* Signing in with a code: ask for one, show it, then poll until it's entered. */
 typedef struct {
     char code[128], user_code[32], address[128];
     int interval;
 } DeviceCode;
 extern DeviceCode kp_code;          /* written by the worker before its result is taken */
-void kp_ask_code(Result *r);        /* status 200: kp_code is set */
-void kp_poll_code(Result *r);       /* status 200: signed in; 202: not yet; else: a new code is needed */
 
-/* ---- what KinoPub is asked for ---- */
+/* ---- what a cinema is asked for ---- */
 
 /* A list of titles, or of what holds them. type, genre to finished: for those that take them, 0 or NULL: any. */
 typedef struct {
@@ -83,37 +74,58 @@ typedef struct {
            KP_HOT, KP_POPULAR, KP_GENRES, KP_COUNTRIES, KP_COLLECTIONS, KP_COLLECTION, KP_CHANNELS,
            KP_BEGUN, KP_FOLLOWED, KP_HISTORY, KP_FOLDERS, KP_FOLDER } what; /* from KP_BEGUN on it's the account's own */
     const char *type;             /* "movie", "serial", "documovie", "docuserial", "concert", "tvshow", "3D" */
-    int many;                     /* on a page; 0: KinoPub's own number */
+    int many;                     /* on a page; 0: the cinema's own number */
     int id;                       /* a collection's or a folder's */
     int genre, country, from, to; /* from, to: years */
     int kinopoisk, imdb, uhd, finished; /* the least rating; only what's in 4K; only what has ended */
 } List;
+const char *named(const char *russian); /* the words with its name in place of their %s, good till the next call */
 int this_year(void);
-/* The list's address, page 0: without one. It's also what the answer is kept under (disk.c). Good till the next call. */
-const char *kp_list_address(const List *l, int page);
-const char *kp_about_address(int id);           /* the same, of all about a title but its files */
-
-/* Each asks, or tells, and comes back at once: the answer comes with tag, a and b (net.h's job_api). */
-void kp_ask_list(const List *l, int page, int tag, int a, int b);
 enum { IN_TITLES, IN_DIRECTORS, IN_CAST, PLACES };
-void kp_ask_search(const char *words, int where, int many, int page, int tag, int a, int b);
-void kp_ask_person(const char *name, int directs, int tag, int a, int b); /* the titles they directed or played in */
-void kp_ask_similar(int id, int tag, int a, int b);
-void kp_ask_about(int id, int tag, int a, int b);
-void kp_ask_files(int id, int tag, int a, int b);     /* all about a title, for kp_play() */
-void kp_ask_folders_of(int id, int tag, int a, int b); /* those the title is in */
-void kp_ask_user(int tag, int a, int b);
-void kp_ask_device(int tag, int a, int b);
-void kp_tell_time(int id, int season, int video, int seconds, int tag, int a, int b);
-void kp_tell_seen(int id, int season, int video, int tag, int a, int b); /* the other way round than it was; video 0: a whole season */
-void kp_tell_follow(int id, int tag, int a, int b);   /* the other way round, too */
-void kp_tell_vote(int id, int good, int tag, int a, int b);
-void kp_tell_forget(int id, int tag, int a, int b);   /* out of the history, with its marks */
-void kp_tell_folder(int folder, int id, int in, int tag, int a, int b);
-void kp_tell_new_folder(const char *name, int tag, int a, int b);
-void kp_tell_no_folder(int folder, int tag, int a, int b); /* it goes */
-void kp_tell_setting(int device, const char *key, int value, int tag, int a, int b);
-void kp_tell_name(const char *hardware, int tag, int a, int b); /* how the TV is called in the account */
+
+struct Cinema {
+    const char *name, *key;       /* as it's called; what tells its titles from another's among what's kept of them */
+    void (*init)(const char *data_dir);
+    int (*signed_in)(void);
+    void (*sign_out)(void);
+    /* These four block, on a worker. */
+    void (*leave)(Result *r);     /* for job_call(), after sign_out(): the TV goes from the account's devices */
+    void (*ask_code)(Result *r);  /* status 200: kp_code is set */
+    void (*poll_code)(Result *r); /* status 200: signed in; 202: not yet; else: a new code is needed */
+    Reply (*call)(const char *path, const char *post); /* with the token, which it renews when it has run out */
+    /* The list's address, page 0: without one. It's also what the answer is kept under (disk.c). Good till the next call. */
+    const char *(*list_address)(const List *l, int page);
+    const char *(*about_address)(int id); /* the same, of all about a title but its files */
+
+    /* Each asks, or tells, and comes back at once: the answer comes with tag, a and b (net.h's job_api). */
+    void (*ask_list)(const List *l, int page, int tag, int a, int b);
+    void (*ask_search)(const char *words, int where, int many, int page, int tag, int a, int b);
+    void (*ask_person)(const char *name, int directs, int tag, int a, int b); /* the titles they directed or played in */
+    void (*ask_similar)(int id, int tag, int a, int b);
+    void (*ask_about)(int id, int tag, int a, int b);
+    void (*ask_files)(int id, int tag, int a, int b);      /* all about a title, for kp_play() */
+    void (*ask_folders_of)(int id, int tag, int a, int b); /* those the title is in */
+    void (*ask_user)(int tag, int a, int b);
+    void (*ask_device)(int tag, int a, int b);
+    void (*tell_time)(int id, int season, int video, int seconds, int tag, int a, int b);
+    void (*tell_seen)(int id, int season, int video, int tag, int a, int b); /* the other way round than it was; video 0: a whole season */
+    void (*tell_follow)(int id, int tag, int a, int b);    /* the other way round, too */
+    void (*tell_vote)(int id, int good, int tag, int a, int b);
+    void (*tell_forget)(int id, int tag, int a, int b);    /* out of the history, with its marks */
+    void (*tell_folder)(int folder, int id, int in, int tag, int a, int b);
+    void (*tell_new_folder)(const char *name, int tag, int a, int b);
+    void (*tell_no_folder)(int folder, int tag, int a, int b); /* it goes */
+    void (*tell_setting)(int device, const char *key, int value, int tag, int a, int b);
+    void (*tell_name)(const char *hardware, int tag, int a, int b); /* how the TV is called in the account */
+    /* For job_call(), about "id season video": the title asked for anew, then the cinema told to send from its other servers, one after
+     * another, till the film's file comes. b: its number, as kp_find_for() has it. status 200: it's in body, as ask_files() gives it, and
+     * the cinema stays with that server; else with the one it had. */
+    void (*find_server)(Result *r);
+};
+extern const Cinema *cinema, kinopub;
+const char *named(const char *russian); /* the words with its name in place of their %s, good till the next call */
+int this_year(void);
+int keep_file(const char *path, const char *text); /* whole or not at all, and only for the app; 0: it wasn't kept */
 
 /* ---- what it answers ---- */
 
@@ -134,9 +146,6 @@ int kp_same_language(const char *a, const char *b); /* "ger" and "deu" */
 const char *kp_language(const char *code);          /* its name */
 /* What introdb.app knows of an episode. */
 void kp_skips(const char *json, Skip skip[SKIPS]);
-/* For job_call(), about "id season video": the title asked for anew, then KinoPub told to send from its other servers, one after another, till the
- * film's file comes. b: its number, as kp_find_for() has it. status 200: it's in body, as /v1/items/<id> gives it, and KinoPub stays with that server; else with the one it had. */
-void kp_find_server(Result *r);
 void kp_find_for(int number);                   /* that search is waited for, any other gives up; 0: none is */
 void kp_finding(char *server, size_t cap);      /* which one is tried; "": still the one it had */
 /* What titles are filtered by. */

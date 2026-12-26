@@ -285,7 +285,7 @@ void home_open(int which, const char *name)
             catalogues(r);
             continue;
         }
-        char *was = disk_get(kp_list_address(&r->list, 0), &len, 30);
+        char *was = disk_get(cinema->list_address(&r->list, 0), &len, 30);
         if (was) {
             fill_row(r, was);
             r->cards = calloc((size_t)(r->n ? r->n : 1), sizeof *r->cards);
@@ -293,7 +293,7 @@ void home_open(int which, const char *name)
             r->old = 1;
             free(was);
         }
-        kp_ask_list(&r->list, 0, TAG_ROW, i, P.gen);
+        cinema->ask_list(&r->list, 0, TAG_ROW, i, P.gen);
     }
     P.row = 0;
     P.y = P.yv = 0;
@@ -333,7 +333,7 @@ static void rows_again(void)
     P.stale = 0;
     if (rows == home_rows && !settings.watching) return;
     for (int i = rows_n - 1; i >= 0; i--)
-        if (rows[i].list.what >= KP_BEGUN) kp_ask_list(&rows[i].list, 0, TAG_ROW, i, P.gen);
+        if (rows[i].list.what >= KP_BEGUN) cinema->ask_list(&rows[i].list, 0, TAG_ROW, i, P.gen);
 }
 
 void home_tick(void)
@@ -349,12 +349,12 @@ void home_take(Result *r, int touched)
     switch (r->tag) {
     case TAG_ROW: {
         Row *w = &rows[r->a];
-        int same = r->status == 200 && !disk_put(kp_list_address(&w->list, 0), r->body, strlen(r->body)), old = w->old;
+        int same = r->status == 200 && !disk_put(cinema->list_address(&w->list, 0), r->body, strlen(r->body)), old = w->old;
         w->old = 0;
         if (w->state) {
             int id = focused() ? focused()->id : 0;
             if (r->status == 200 && !same) row_anew(w, r->body, touched);
-            else if (old && r->status != 200) message(T("Кинопаб не отвечает"), 4000);
+            else if (old && r->status != 200) message(named("%s не отвечает"), 4000);
             if (!touched) { /* as though it had been there from the first */
                 to_first();
                 P.y = (float)place(P.row);
@@ -384,7 +384,7 @@ void home_take(Result *r, int touched)
         if (!card_of(r)) return;
         Item *it = &rows[r->a / 1000 % 100].items[r->a % 1000];
         if (!kp_details(r->body, it)) it->detailed = 1; /* what there is will do */
-        else disk_put(kp_about_address(it->id), r->body, strlen(r->body));
+        else disk_put(cinema->about_address(it->id), r->body, strlen(r->body));
         break;
     }
     case TAG_CHANGED:
@@ -399,9 +399,9 @@ int home_details(void)
     Item *it = focused();
     if (!it || P.asked == it->id) return 0;
     size_t len;
-    char *was = disk_get(kp_about_address(it->id), &len, 7);
+    char *was = disk_get(cinema->about_address(it->id), &len, 7);
     if (was) kp_details(was, it), it->detailed = 1;
-    else P.asked = it->id, kp_ask_about(it->id, TAG_DETAILS, card_at(P.row, rows[P.row].focus), P.gen);
+    else P.asked = it->id, cinema->ask_about(it->id, TAG_DETAILS, card_at(P.row, rows[P.row].focus), P.gen);
     free(was);
     return was != NULL;
 }
@@ -459,8 +459,8 @@ void home_red(void)
     }
     P.sure = NULL;
     message("", 0);
-    if (what == KP_FOLDERS) kp_tell_no_folder(-1 - it->id, TAG_CHANGED, 0, P.gen);
-    else kp_tell_forget(it->id, TAG_CHANGED, 0, P.gen);
+    if (what == KP_FOLDERS) cinema->tell_no_folder(-1 - it->id, TAG_CHANGED, 0, P.gen);
+    else cinema->tell_forget(it->id, TAG_CHANGED, 0, P.gen);
 }
 
 int home_key(SDL_Keycode k)

@@ -2,7 +2,7 @@
  * And the keyboard alone, for a new folder's name. */
 #ifndef KP_GRID_H
 #define KP_GRID_H
-#include "kinopub.h"
+#include "cinema.h"
 
 enum { TAG_GRID = 60 }; /* its answers' tags begin here, and end before settings.h's */
 
