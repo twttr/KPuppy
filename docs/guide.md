@@ -46,6 +46,7 @@ cinema you left it in.
   a film doesn't start or stops after a jump.
 - The quality 1080p60 is made smoother, to 60 frames a second, and is often a much smaller file: try it when 1080p stops to load. 4K needs about
   25 Mbit/s at the TV.
+- When a film from there stands still too often or breaks off twice, it goes on in a lower quality, and says so.
 - A voice that has no name in the file is called "Track 3".
 - The place in a film, the watched marks, the history and the bookmarks are those of your VoKino account. It has one list of bookmarks, no folders,
   and episodes are marked one at a time. VoKino keeps the place from the first minute on.

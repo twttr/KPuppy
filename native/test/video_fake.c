@@ -5,7 +5,7 @@
 #include <string.h>
 static VideoInfo v;
 static Uint32 since;
-static int from, plays, breaks, fails;
+static int from, plays, breaks, fails, slow;
 void video_see_through(SDL_Window *win) { (void)win; }
 void video_start(void) { }
 void video_play(const char *url, int ms, int voice)
@@ -13,6 +13,7 @@ void video_play(const char *url, int ms, int voice)
     plays++;
     breaks = getenv("KPUPPY_BREAK") && plays <= 2; /* the first breaks off after a while, the second stands still */
     fails = getenv("KPUPPY_FAIL") && strstr(url, getenv("KPUPPY_FAIL")); /* what the addresses that don't play have in them */
+    slow = getenv("KPUPPY_SLOW") && strstr(url, getenv("KPUPPY_SLOW")); /* these stand still for 11 s, play for 3 and stop */
     say("video: %s, voice %d, from %d ms", url, voice, ms);
     v = (VideoInfo){ .state = VIDEO_LOADING, .duration = getenv("KPUPPY_FILM_MS") ? atoi(getenv("KPUPPY_FILM_MS")) : 6731000 };
     if (strstr(url, ".mkv")) { /* its voices are only in the stream */
@@ -36,8 +37,9 @@ VideoInfo video_info(void)
     }
     v.at = SDL_GetTicks();
     int gone = (int)(SDL_GetTicks() - since);
+    if (slow && gone > 3000) gone = gone < 14000 ? 3000 : gone < 17000 ? gone - 11000 : 6000;
     if (breaks && gone > 2500 && v.state == VIDEO_PLAYING) {
-        if (plays == 2) return v;
+        if (plays == 2 && *getenv("KPUPPY_BREAK") == '1') return v; /* "2": both break off */
         v.state = VIDEO_FAILED;
         return v;
     }

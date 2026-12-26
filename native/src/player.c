@@ -21,6 +21,7 @@ enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
+enum { SLOW = 20000, SMOOTH = 60000 }; /* ms: standing still for that long in all, with less than SMOOTH of playing between, it's too much for the network */
 enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
 enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
 enum { PIECE = 12000 }; /* ms: a seek lands at the beginning of a piece of the stream, up to that much early. So nearer to its end an intro isn't passed over: it could go back */
@@ -48,6 +49,8 @@ static struct {
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
     /* after a break */
     int breaks, again, place, failed; /* how many in a row; again: what's asked for goes on from place, in s; failed: given up */
+    Uint32 slow_at;                   /* when it last stood still, or began */
+    int slow;                         /* for how long it did so, ms */
     Uint32 back_at, moved_at;         /* when to go on; when the film's position last changed */
     int by_choice;                    /* again, as another source or voice was chosen */
     char *names;                      /* the file's own for its voices, a line for each (mkv.h) */
@@ -214,8 +217,8 @@ static void play_again(int address)
     VideoInfo v = video_info();
     P.p.from = now_at(&v) / 1000;
     P.seek_to = -1;
-    P.seek_at = 0;
-    P.tried_at = SDL_GetTicks();
+    P.seek_at = P.slow = 0;
+    P.tried_at = P.moved_at = P.slow_at = SDL_GetTicks();
     look_anew();
     P.first_address = address;
     play_address(address);
@@ -237,6 +240,26 @@ static void take_subs(int k)
     if (k >= 0) job_file(P.p.sub[k].url, TAG_SUBS, 0, P.subs_serial);
 }
 
+/* The best address from that quality down; -1: there's none. */
+static int no_better(int q)
+{
+    char s[120];
+    for (; q < QUALITIES; q++) {
+        int i = of_quality(qualities[q]);
+        if (i < 0) continue;
+        snprintf(s, sizeof s, T("Видео не успевает загружаться, качество теперь %s"), qualities[q]);
+        message(s, 6000);
+        return i;
+    }
+    return -1;
+}
+
+/* Only a source's files: no other server has them, and each is of one size. */
+static void go_lower(void)
+{
+    for (int q = 0; P.p.sources > 1 && P.p.n && q < QUALITIES; q++) if (is_quality(P.address, qualities[q])) P.below = q + 1;
+}
+
 static void start(void)
 {
     if (!P.on) player_screen(1, 0);
@@ -249,7 +272,8 @@ static void start(void)
     P.offer = -1;
     P.list_in = 0;
     P.mark_at = P.p.from;
-    P.key_at = P.tried_at = P.moved_at = SDL_GetTicks();
+    P.key_at = P.tried_at = P.moved_at = P.slow_at = SDL_GetTicks();
+    P.slow = 0;
     look_anew();
     P.bar = 1;
     P.voice = P.p.apart ? P.p.voice_now : chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
@@ -259,15 +283,8 @@ static void start(void)
         on |= !strcmp(qualities[q], settings.quality);
         if (on) i = of_quality(qualities[q]);
     }
-    for (int q = P.below; q && q < QUALITIES; q++) {
-        char s[120];
-        int lower = of_quality(qualities[q]);
-        if (lower < 0) continue;
-        snprintf(s, sizeof s, T("Видео не успевает загружаться, качество теперь %s"), qualities[q]);
-        message(s, 6000);
-        i = lower;
-        break;
-    }
+    int lower = P.below ? no_better(P.below) : -1;
+    if (lower >= 0) i = lower;
     P.first_address = i < 0 ? 0 : i;
     play_address(P.first_address);
 }
@@ -305,8 +322,7 @@ static int go_on(const VideoInfo *v)
 {
     static const int waits[] = { 300, 2000, 4000, 8000, 15000, 15000, 15000, 15000 };
     if (P.breaks == sizeof waits / sizeof *waits) return 0;
-    /* a source's files are large, and no other server has them: the second time a lower quality */
-    for (int q = 0; P.breaks && P.p.sources > 1 && P.p.n && q < QUALITIES; q++) if (is_quality(P.address, qualities[q])) P.below = q + 1;
+    if (P.breaks) go_lower();
     if (!P.breaks || v->shown) P.place = now_at(v) / 1000;
     mark();
     say("play: broke off at %d s, once more in %d ms", P.place, waits[P.breaks]);
@@ -332,7 +348,7 @@ static void resume(void)
         return;
     }
     P.p.from = P.live ? 0 : P.place;
-    P.tried_at = P.moved_at = SDL_GetTicks();
+    P.tried_at = P.moved_at = P.slow_at = SDL_GetTicks();
     P.steady = P.first_address = 0;
     look_anew();
     play_address(0);
@@ -866,14 +882,31 @@ void player_tick(Uint32 now, const VideoInfo *v)
     }
     if (P.failed) return;
     /* a stream may stop coming and say nothing, at its very end too */
-    if (v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || v->position != P.position) P.moved_at = now;
+    int still = (int)(now - P.moved_at);
+    if (v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || v->position != P.position) {
+        if (still > 2000) P.slow += still, P.slow_at = now;
+        else if (now - P.slow_at > SMOOTH) P.slow = 0;
+        P.moved_at = now;
+        still = 0;
+    }
     P.position = v->position;
     int at_end = P.length > 0 && v->position > P.length - 20000, ended = v->state == VIDEO_ENDED || (at_end && now - P.moved_at > 8000);
     if (!ended && ((v->state == VIDEO_FAILED && v->shown) || now - P.moved_at > STEADY)) {
         if (!go_on(v)) P.failed = 1;
         return;
     }
-    if (!P.steady && v->shown && P.moved_at == now && v->state == VIDEO_PLAYING && now - P.tried_at > STEADY) {
+    if (!at_end && still > 2000 && P.slow + still > SLOW) {
+        int was = P.below;
+        go_lower();
+        int lower = P.below != was ? no_better(P.below) : -1;
+        P.slow = 0; /* (there may be nothing lower) */
+        if (lower >= 0) {
+            say("play: stood still for too long at %d s", v->position / 1000);
+            play_again(lower);
+            return;
+        }
+    }
+    if (!P.steady && v->shown && P.moved_at == now && v->state == VIDEO_PLAYING && now - P.slow_at > STEADY) {
         P.steady = 1;
         P.breaks = P.searched = 0;
         if (P.live) grid_channel_stays();
