@@ -9,7 +9,7 @@
     <application android:label="KPuppy" android:icon="@mipmap/icon" android:banner="@drawable/banner" android:allowBackup="false" android:theme="@style/Black"
         android:usesCleartextTraffic="true">
         <activity android:name=".KPuppyActivity" android:exported="true" android:launchMode="singleInstance" android:screenOrientation="sensorLandscape"
-            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|fontScale|fontWeightAdjustment|colorMode|touchscreen|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
