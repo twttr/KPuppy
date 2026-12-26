@@ -2,6 +2,7 @@
 #ifndef KP_SETTINGS_H
 #define KP_SETTINGS_H
 #include "net.h"
+#include "ui.h"
 
 enum { TAG_SETTINGS = 80 }; /* its answers' tags begin here, and end before title.h's */
 
@@ -12,6 +13,7 @@ typedef struct {
     int skips;       /* introdb.app is asked where an episode's intro and credits are */
     char voice[8], subs[8]; /* the languages for titles nothing was chosen for; "": the first voice, no subtitles */
     int subs_size, subs_place, subs_back; /* how subtitles look, see player.c */
+    int view;        /* 0 as the device is, 1 for a TV, 2 for fingers */
     int reminded;    /* the day (since 1970) it last said that the subscription ends */
     int channel[12]; /* the ones watched last, the latest first; 0: no more */
 } Settings;
@@ -25,6 +27,7 @@ void settings_remind(void); /* says so when the subscription is about to end, on
 void settings_take(Result *r);
 int settings_key(SDL_Keycode k); /* arrows, Return, Escape; 0: it was up or back, and there's nowhere to go here */
 int settings_point(int x, int y);
+void settings_drag(const Drag *d);
 void settings_update(float dt);
 void settings_draw(int focused);
 

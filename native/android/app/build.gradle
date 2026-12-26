@@ -1,0 +1,45 @@
+plugins { id 'com.android.application' }
+
+def native_ = rootProject.file('..')
+def sdl = new File(native_, 'build/android/SDL2')
+def app = new groovy.json.JsonSlurper().parse(new File(native_, 'webos/appinfo.json')) // the version is the TV app's
+def number = app.version.tokenize('.')*.toInteger()
+
+android {
+    namespace 'com.kpuppy.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId app.id
+        minSdk 24
+        targetSdk 35 // from 36 on Back no longer comes as a key
+        versionCode number[0] * 10000 + number[1] * 100 + number[2]
+        versionName app.version
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DKPUPPY_ID=${app.id}", "-DKPUPPY_VERSION=${app.version}",
+                          "-DKPUPPY_CLIENT_SECRET=${System.getenv('KPUPPY_CLIENT_SECRET') ?: ''}"
+            }
+        }
+    }
+    buildTypes {
+        // shortcut: signed with the debug key, a key of our own when it goes out to others
+        release { signingConfig signingConfigs.debug }
+    }
+    buildFeatures { buildConfig true }
+    externalNativeBuild { cmake { path '../CMakeLists.txt' } }
+    sourceSets.main {
+        java.srcDir new File(sdl, 'android-project/app/src/main/java')
+        assets.srcDirs = [new File(native_, 'assets')]
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false } // most of it is SDL's code
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.10.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.10.1'
+}

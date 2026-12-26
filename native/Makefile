@@ -8,6 +8,8 @@
 # the secret VITE_CLIENT_SECRET) in the environment to sign in.
 
 COMMON := src/mkv.c src/main.c src/home.c src/ui.c src/title.c src/player.c src/settings.c src/grid.c src/subs.c src/net.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
+WEBOS := platform/webos/platform.c platform/webos/video.c platform/pictures.c
+DESKTOP := platform/desktop/platform.c platform/desktop/video.c platform/pictures.c
 HEADERS := $(wildcard src/*.h homeplus/*.h)
 appinfo = $(shell sed -n 's/^  "$(1)": "\(.*\)",/\1/p' webos/appinfo.json)
 CFLAGS := -std=gnu11 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D_REENTRANT -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
@@ -19,19 +21,19 @@ WEBOS_SDK ?= $(HOME)/toolchain/arm-webos-linux-gnueabi_sdk-buildroot
 CROSS := $(WEBOS_SDK)/bin/arm-webos-linux-gnueabi-
 SYSROOT = $(shell $(CROSS)gcc -print-sysroot)
 
-preview: $(COMMON) test/video_fake.c $(HEADERS) webos/appinfo.json
+preview: $(COMMON) $(DESKTOP) $(HEADERS) webos/appinfo.json
 	@mkdir -p build/host
-	@$(CC) $(CFLAGS) $(if $(CHECK),$(SANITIZE)) $(SECRET) -o build/host/kpuppy $(COMMON) test/video_fake.c $(HOST_SDL) -lssl -lcrypto -lm -lpthread -ldl
+	@$(CC) $(CFLAGS) $(if $(CHECK),$(SANITIZE)) $(SECRET) -o build/host/kpuppy $(COMMON) $(DESKTOP) $(HOST_SDL) -lssl -lcrypto -lm -lpthread -ldl
 	@rm -rf build/host/assets && cp -r assets build/host/
 
 test:
 	python3 test/words_test.py
 	@mkdir -p build/host
-	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/test test/kinopub_test.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/subs.c src/log.c src/words.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
+	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/test test/kinopub_test.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/subs.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/test
 	$(CC) -shared -fPIC -o build/host/libluna-service2.so.3 test/fake_bus.c
 	ln -sf libluna-service2.so.3 build/host/libglib-2.0.so.0 # the same file, so one copy of what it keeps
-	$(CC) $(CFLAGS) $(SANITIZE) -rdynamic -o build/host/video_test test/video_test.c src/video.c src/log.c src/words.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread -ldl
+	$(CC) $(CFLAGS) $(SANITIZE) -rdynamic -o build/host/video_test test/video_test.c platform/webos/platform.c platform/webos/video.c src/log.c src/words.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread -ldl
 	LD_LIBRARY_PATH=build/host ASAN_OPTIONS=detect_leaks=0 build/host/video_test
 
 # The whole app under the same checks, through its screens; needs xvfb-run.
@@ -39,9 +41,9 @@ walk:
 	@$(MAKE) preview CHECK=1
 	python3 test/walk.py
 
-webos: $(COMMON) src/video.c $(HEADERS) webos/appinfo.json
+webos: $(COMMON) $(WEBOS) $(HEADERS) webos/appinfo.json
 	@mkdir -p build/webos
-	@$(CROSS)gcc $(CFLAGS) $(SECRET) -ffunction-sections -fdata-sections -fstack-protector-strong -o build/webos/kpuppy $(COMMON) src/video.c \
+	@$(CROSS)gcc $(CFLAGS) $(SECRET) -ffunction-sections -fdata-sections -fstack-protector-strong -o build/webos/kpuppy $(COMMON) $(WEBOS) \
 	  -L$(SYSROOT)/usr/lib -Wl,--gc-sections -lSDL2 -Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic -lpthread -ldl -lm -Wl,-rpath-link,$(SYSROOT)/usr/lib -Wl,-rpath,'$$ORIGIN/lib'
 	$(CROSS)strip build/webos/kpuppy
 	@mkdir -p build/webos/lib # not every TV has it

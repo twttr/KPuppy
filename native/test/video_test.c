@@ -1,4 +1,4 @@
-/* A film as on webOS 5 and later, where the TV makes a window for it: src/video.c on a made-up media server (fake_bus.c). */
+/* A film as on webOS 5 and later, where the TV makes a window for it: platform/webos/video.c on a made-up media server (fake_bus.c). */
 #include "video.h"
 #include <assert.h>
 #include <dlfcn.h>

@@ -2,6 +2,7 @@
 #include "cinema.h"
 #include "json.h"
 #include "log.h"
+#include "platform.h"
 
 #include <fcntl.h>
 #include <stdarg.h>
@@ -326,7 +327,7 @@ static void tell_setting(int device, const char *key, int value, int tag, int a,
 static void tell_name(const char *hardware, int tag, int a, int b)
 {
     char body[200];
-    snprintf(body, sizeof body, "{\"title\":\"LG webOS TV\",\"hardware\":\"%s\",\"software\":\"KPuppy " KPUPPY_VERSION "\"}", hardware);
+    snprintf(body, sizeof body, "{\"title\":\"%s\",\"hardware\":\"%s\",\"software\":\"KPuppy " KPUPPY_VERSION "\"}", platform_name, hardware);
     say("the TV's name: %s", body);
     job_api("/v1/device/notify", body, tag, a, b);
 }

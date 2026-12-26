@@ -3,6 +3,7 @@
 #include "cJSON.h"
 #include "cinema.h"
 #include "log.h"
+#include "platform.h"
 #include "title.h"
 #include "ui.h"
 #include "words.h"
@@ -13,7 +14,7 @@
 #include <time.h>
 
 enum { TAG_DEVICE = TAG_SETTINGS, TAG_USER, TAG_SAVED };
-enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, LANGUAGE, LEAVE, ROWS };
+enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, VIEW, LANGUAGE, LEAVE, ROWS };
 enum { TOP = 176, ROW_H = 60, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
 
 static const struct { const char *name, *key, *about; } rows[ROWS] = {
@@ -29,11 +30,13 @@ static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Защищённое соединение", "supportSsl", "Загружать видео по HTTPS." },
     { "Смешанный плейлист", "mixedPlaylist", "Собирать в одном потоке варианты HEVC и H.264." },
     { "«Продолжить просмотр» на главной", NULL, "Ряды с начатыми фильмами и твоими сериалами на главном экране." },
+    { "Вид", NULL, "Для ТВ: выбранное подсвечено, и по экрану ходят стрелками. Для касаний: списки едут за пальцем, нажатие сразу открывает, есть кнопка «Назад»." },
     { "Язык", NULL, "Язык приложения. Названия и описания остаются на русском." },
     { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится новый код." },
 };
 static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2160p)" }, { "1080p", "Full HD (1080p)" }, { "720p", "HD (720p)" }, { "480p", "SD (480p)" } };
 static const struct { const char *id, *name; } languages[] = { { "ru", "Русский" }, { "en", "English" }, { "de", "Deutsch" } };
+static const char *const views[] = { "Авто", "Для ТВ", "Для касаний" };
 static const char *const streams[] = { "Фиксированный", "Адаптивный" };
 
 static const char *const spoken[] = { "", "rus", "ukr", "eng", "ger", "fre", "spa", "ita", "pol", "jpn", "kor" };
@@ -42,7 +45,7 @@ enum { SPOKEN = sizeof spoken / sizeof *spoken, CHANNELS = sizeof settings.chann
 Settings settings = { .quality = "1080p", .watching = 1, .skips = 1, .subs_size = 1 };
 
 /* What KinoPub keeps, or alone has. */
-static int there(int row) { return cinema->ask_device || !(rows[row].key || row == STREAM); }
+static int there(int row) { return row == VIEW ? platform_touch() >= 0 : cinema->ask_device || !(rows[row].key || row == STREAM); }
 
 static struct {
     char file[600];
@@ -68,6 +71,7 @@ void settings_save(void)
     cJSON_AddNumberToObject(o, "subs_size", settings.subs_size);
     cJSON_AddNumberToObject(o, "subs_place", settings.subs_place);
     cJSON_AddNumberToObject(o, "subs_back", settings.subs_back);
+    cJSON_AddNumberToObject(o, "view", settings.view);
     cJSON_AddNumberToObject(o, "reminded", settings.reminded);
     cJSON_AddItemToObject(o, "channels", cJSON_CreateIntArray(settings.channel, CHANNELS));
     cJSON_AddStringToObject(o, "language", languages[words_language].id);
@@ -93,22 +97,16 @@ void settings_channel(int id)
     settings_save();
 }
 
-/* That of the TV's menu, till another is chosen. */
+/* That of the system's menu, till another is chosen. */
 static int menu_language(void)
 {
-    char text[1000] = "";
-    FILE *f = fopen("/var/luna/preferences/localeInfo", "r");
-    if (f) {
-        text[fread(text, 1, sizeof text - 1, f)] = 0;
-        fclose(f);
-    }
-    cJSON *o = cJSON_Parse(text);
-    const cJSON *ui = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(o, "localeInfo"), "locales"), "UI");
-    int language = words_of_locale(cJSON_IsString(ui) ? ui->valuestring : "");
-    say("the TV's menu: %s", cJSON_IsString(ui) ? ui->valuestring : "language unknown");
-    cJSON_Delete(o);
-    return language;
+    char its[40];
+    platform_locale(its, sizeof its);
+    say("the system's menu: %s", *its ? its : "language unknown");
+    return words_of_locale(its);
 }
+
+static void take_view(void) { U.touch = settings.view ? settings.view == 2 : platform_touch() == 1; U.finger &= U.touch; }
 
 static int saved_number(const cJSON *o, const char *key, int most, int other)
 {
@@ -142,6 +140,9 @@ void settings_init(const char *data_dir)
     settings.subs_size = saved_number(o, "subs_size", 3, 1);
     settings.subs_place = saved_number(o, "subs_place", 3, 0);
     settings.subs_back = saved_number(o, "subs_back", 2, 0);
+    settings.view = saved_number(o, "view", 2, 0);
+    take_view();
+    U.finger = U.touch;
     settings.reminded = saved_number(o, "reminded", 1000000, 0);
     const cJSON *channels = cJSON_GetObjectItemCaseSensitive(o, "channels");
     for (int i = 0; i < CHANNELS; i++) {
@@ -225,13 +226,14 @@ void settings_take(Result *r)
 
 /* ---- options ---- */
 
-static int options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == VOICE || row == SUBS ? SPOKEN : row == LANGUAGE ? 3 : row == SERVER ? P.servers : 0; }
+static int options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == VOICE || row == SUBS ? SPOKEN : row == LANGUAGE || row == VIEW ? 3 : row == SERVER ? P.servers : 0; }
 
 static int option_now(void)
 {
     if (P.row == STREAM) return settings.adaptive;
     if (P.row == SERVER) return P.server_now;
     for (int i = 0; i < SPOKEN; i++) if ((P.row == VOICE || P.row == SUBS) && !strcmp(spoken[i], P.row == VOICE ? settings.voice : settings.subs)) return i;
+    if (P.row == VIEW) return settings.view;
     if (P.row == LANGUAGE) return words_language;
     for (int i = 0; i < 4; i++) if (!strcmp(settings.quality, qualities[i].id)) return i;
     return 1;
@@ -240,7 +242,7 @@ static int option_now(void)
 static const char *option_name(int row, int k)
 {
     if (row == VOICE || row == SUBS) return k ? kp_language(spoken[k]) : row == VOICE ? T("первая в списке") : T("не включать");
-    return row == QUALITY ? qualities[k].name : row == STREAM ? T(streams[k]) : row == LANGUAGE ? languages[k].name : P.server[k].name;
+    return row == QUALITY ? qualities[k].name : row == STREAM ? T(streams[k]) : row == VIEW ? T(views[k]) : row == LANGUAGE ? languages[k].name : P.server[k].name;
 }
 
 static void choose(void)
@@ -255,6 +257,7 @@ static void choose(void)
     if (P.row == QUALITY) strcpy(settings.quality, qualities[P.option].id);
     else if (P.row == VOICE) strcpy(settings.voice, spoken[P.option]);
     else if (P.row == SUBS) strcpy(settings.subs, spoken[P.option]);
+    else if (P.row == VIEW) settings.view = P.option, take_view();
     else if (P.row == STREAM) settings.adaptive = kp_adaptive = P.option;
     else {
         words_language = P.option;
@@ -308,6 +311,8 @@ int settings_key(SDL_Keycode k)
     return 1;
 }
 
+void settings_drag(const Drag *d) { if (P.open && d->tall && !d->end) roll(&P.first, &P.option, options(P.row), 8, -d->by / OPTION_H); }
+
 int settings_point(int x, int y)
 {
     if (P.open && x >= SIDE_X && y >= TOP) {
@@ -317,6 +322,7 @@ int settings_point(int x, int y)
         return 1;
     }
     int k = -1, n = (y - TOP) / ROW_H;
+    if (P.open && U.finger) P.open = 0; /* a tap beside it */
     if (P.open || x < LEFT || x >= LEFT + LIST_W || y < TOP) return 0;
     while (n >= 0 && ++k < ROWS) n -= there(k);
     if (k >= ROWS) return 0;
@@ -344,7 +350,7 @@ void settings_draw(int focused)
     for (int i = 0; i < ROWS; i++) {
         if (!there(i)) continue;
         float y = TOP + above++ * ROW_H, mid = y + ROW_H / 2.0f;
-        int lit = focused && i == P.row, ink = lit ? 20 : 255;
+        int lit = focused && i == P.row && (!U.finger || P.open), ink = lit ? 20 : 255;
         if (lit) r_shape(LEFT + 12, y + 2, LIST_W - 24, ROW_H - 4, 26, 255, 255, 255, P.open ? 150 : 245, 0, 1, 1);
         put_grey(U.semi, 30, T(rows[i].name), LEFT + 44, mid, 620, 0, 1, ink);
         if (i == LEAVE) continue;

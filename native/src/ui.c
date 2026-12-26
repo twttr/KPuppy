@@ -168,7 +168,7 @@ Uint32 focus_moved;
 
 void spring(float *x, float *v, float to, float response, float damping, float dt)
 {
-    if (*x == to && *v == 0) return;
+    if ((*x == to && *v == 0) || x == U.held) return;
     float k = 2 * (float)M_PI / response, c = 2 * damping * k;
     k *= k;
     int n = (int)ceilf(dt * 240);
@@ -205,6 +205,37 @@ void keep_picture(Card *c, const char *url, int near, int tag, int a, int b, int
         c->asked = 0;
         c->in = 0;
     }
+}
+
+int drag(float *x, float *v, float by, int end, int most)
+{
+    moving = 1;
+    if (!end && (*x < 0 || *x > most)) by *= 0.35f; /* past its end it comes unwillingly */
+    U.held = end ? NULL : x;
+    *v = end ? by : 0;
+    if (!end) *x += by;
+    int to = (int)lroundf(*x + (end ? by * 0.25f : 0));
+    return to < 0 ? 0 : to > most ? most : to;
+}
+
+void roll(int *first, int *focus, int n, int seen, float by)
+{
+    static float left;
+    int most = n > seen ? n - seen : 0;
+    left = by * left < 0 ? by : left + by;
+    int whole = (int)left;
+    left -= (float)whole;
+    *first += whole;
+    if (*first > most) *first = most;
+    if (*first < 0) *first = 0;
+    if (*focus < *first) *focus = *first;
+    if (*focus >= *first + seen) *focus = *first + seen - 1;
+}
+
+void draw_back(float alpha)
+{
+    r_shape(16, 48, 64, 64, 32, 40, 40, 46, (Uint8)(190 * alpha), 0, 1, 1);
+    put(U.bold, 46, "‹", 47, 77, 0, 1, alpha);
 }
 
 int strip_move(int n, int *focus, int *first, int seen, int dx)

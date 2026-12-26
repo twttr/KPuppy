@@ -485,8 +485,51 @@ int home_key(SDL_Keycode k)
     return 1;
 }
 
+/* The row that's drawn at y, or -1. */
+static int row_at(int y)
+{
+    for (int i = 0; i < rows_n; i++) {
+        float top = PANEL_Y - 56 + ((float)place(i) - P.y) * ROW_PITCH;
+        if (rows[i].state == 1 && y >= top && y < top + ROW_PITCH) return i;
+    }
+    return -1;
+}
+
+int home_drag(const Drag *d)
+{
+    static int row;
+    int was = P.row, first = 0;
+    if (!rows_n) return 0;
+    if (d->tall) {
+        int all = place(rows_n), to = drag(&P.y, &P.yv, -d->by / ROW_PITCH, d->end, all ? all - 1 : 0);
+        for (int i = 0; i < rows_n; i++) if (rows[i].state == 1 && place(i) == to) P.row = i;
+    } else {
+        if (!U.held && !d->end) row = row_at(d->y);
+        if (row < 0 || row >= rows_n || rows[row].state != 1) return 1;
+        Row *r = &rows[row];
+        first = r->first;
+        r->first = drag(&r->x, &r->xv, -d->by / PITCH, d->end, r->n > SEEN ? r->n - SEEN : 0);
+        first = first != r->first;
+        if (r->focus < r->first) r->focus = r->first;
+        if (r->focus >= r->first + SEEN) r->focus = r->first + SEEN - 1;
+    }
+    if (P.row == was && !first) return 1;
+    focus_moved = SDL_GetTicks();
+    if (P.row != was) P.row_at = focus_moved;
+    keep_posters();
+    row_whole();
+    return 1;
+}
+
 int home_point(int x, int y)
 {
+    if (U.finger) {
+        int i = row_at(y);
+        if (i < 0) return 0;
+        y -= (int)(((float)place(i) - P.y) * ROW_PITCH);
+        if (y < CARD_Y || y > CARD_Y + CARD_H) return 0;
+        P.row = i;
+    }
     if (y < CARD_Y || y > CARD_Y + CARD_H) return 0;
     Row *r = &rows[P.row];
     float at = (x - CARD_X) / (float)PITCH + r->first;
@@ -554,7 +597,7 @@ static void draw_rows(void)
         float alpha = d < 0 ? fmaxf(0, 1 + d * 2.2f) : 1;
         if (alpha <= 0 || PANEL_Y + y - 60 > H) continue;
         int said = put(U.semi, 30, T(r->title), LEFT, PANEL_Y - 28 + y, 0, 0, alpha * (0.62f + 0.38f * fmaxf(0, 1 - fabsf(d))));
-        if (i == P.row && r->state == 1 && (r->list.what == KP_FOLDERS ? r->items[r->focus].id != -1 : r->list.what == KP_HISTORY && cinema->tell_forget))
+        if (!U.finger && i == P.row && r->state == 1 && (r->list.what == KP_FOLDERS ? r->items[r->focus].id != -1 : r->list.what == KP_HISTORY && cinema->tell_forget))
             put(U.medium, 24, r->list.what == KP_FOLDERS ? T("Красная кнопка удалит папку") : T("Красная кнопка уберёт из истории"), LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
@@ -582,7 +625,7 @@ void home_update(float dt, int focus)
         Row *r = &rows[i];
         spring(&r->x, &r->xv, (float)r->first, 0.45f, 1, dt);
         for (int k = 0; k < r->n; k++) {
-            int on = i == P.row && k == r->focus && focus;
+            int on = i == P.row && k == r->focus && focus && !U.finger;
             spring(&r->cards[k].s, &r->cards[k].sv, (float)on, on ? 0.4f : 0.35f, on ? 0.68f : 1, dt);
             if (r->cards[k].poster) fade(&r->cards[k].in, 1, 0.25f, dt);
         }

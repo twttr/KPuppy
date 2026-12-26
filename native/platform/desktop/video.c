@@ -6,6 +6,7 @@
 static VideoInfo v;
 static Uint32 since;
 static int from, plays, breaks, fails, slow;
+const int video_alone = 0;
 void video_see_through(SDL_Window *win) { (void)win; }
 void video_start(void) { }
 void video_play(const char *url, int ms, int voice)
