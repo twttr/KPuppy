@@ -1372,8 +1372,7 @@ int main(void)
                 break;
             case SDL_KEYDOWN:
                 if (remote_key(e.key.keysym.sym) == SDLK_RETURN) {
-                    say("OK: down, repeat %d", e.key.repeat);
-                    int held = (S.ok_at || S.ok_done) && SDL_GetTicks() - S.ok_seen < 1000; /* (the TV may not mark repeats as such) */
+                    int held = (S.ok_at || S.ok_done) && SDL_GetTicks() - S.ok_seen < 1000; /* (LG's SDL doesn't mark repeats as such) */
                     S.ok_seen = SDL_GetTicks();
                     if (held) break;
                     S.ok_done = 0;
@@ -1386,20 +1385,17 @@ int main(void)
                 break;
             case SDL_KEYUP:
                 if (remote_key(e.key.keysym.sym) != SDLK_RETURN) break;
-                say("OK: up");
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = S.ok_done = 0;
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                say("pointer: down");
                 if (S.screen == LOGIN || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
                     if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
                 break;
             case SDL_MOUSEBUTTONUP:
-                say("pointer: up");
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = 0;
                 break;
