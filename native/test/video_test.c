@@ -24,7 +24,7 @@ int main(void)
     video_play("http://x/a.m3u8", 60000, -1);
     till(VIDEO_PLAYING);
     for (int i = 0; i < 100 && !video_info().shown; i++) usleep(10000);
-    assert(video_info().shown && video_info().duration == 634000);
+    assert(video_info().shown && video_info().duration == 634000 && video_info().voices == 1 && !video_info().error[0]);
     video_pause(1);
     till(VIDEO_PAUSED);
     video_stop();

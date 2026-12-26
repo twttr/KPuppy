@@ -161,6 +161,7 @@ static const struct { const char *is[3]; } all[] = {
     { { "выключены", "off", "aus" } },
     { { "Источник: %s", "Source: %s", "Quelle: %s" } },
     { { "Видео не успевает загружаться, качество теперь %s", "The video loads too slowly, the quality is now %s", "Das Video lädt zu langsam, die Qualität ist jetzt %s" } },
+    { { "Видео обрывается, качество теперь %s", "The video keeps breaking off, the quality is now %s", "Das Video bricht immer wieder ab, die Qualität ist jetzt %s" } },
     { { "%s не отдаёт видео. Пробую %s", "%s doesn't send the video. Trying %s", "%s liefert kein Video. Neuer Versuch mit %s" } },
     { { "Качество: %.*s", "Quality: %.*s", "Qualität: %.*s" } },
     { { "Следующая серия", "Next episode", "Nächste Folge" } },
