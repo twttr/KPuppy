@@ -71,8 +71,8 @@ POINTED = """200 click 1260,80;1200 click 500,566;1400 click 500,206;1800 shot /
 WEBP = "300 Right;2500 shot /dev/null;2600 quit"  # wide pictures as most of KinoPub's are
 # the other cinema: from KinoPub to its sign-in, back, there again and in; rows KinoPub doesn't have, a collection, and back
 OTHER = """200 click 1450,80;1200 shot /dev/null;1300 Return;3000 Up;%s3400 Return;5000 shot /dev/null;12000 Down;12100 Down;12500 shot /dev/null;
-12600 click 838,80;15600 shot /dev/null;15700 Down;15800 Down;15900 Down;15950 Down;16500 shot /dev/null;16600 Return;18600 shot /dev/null;18700 Escape;19000 Up;19050 Up;19100 Up;19150 Up;19170 Up;%s19500 Return;21500 shot /dev/null;21600 quit""" % (
-    "".join("%d Right;" % t for t in range(3050, 3400, 50)), "".join("%d Right;" % t for t in range(19200, 19500, 50)))
+12600 click 838,80;19600 shot /dev/null;19700 Down;19800 Down;19900 Down;19950 Down;20500 shot /dev/null;20600 Return;24600 shot /dev/null;24700 Escape;25000 Up;25050 Up;25100 Up;25150 Up;25170 Up;%s25500 Return;27500 shot /dev/null;27600 quit""" % (
+    "".join("%d Right;" % t for t in range(3050, 3400, 50)), "".join("%d Right;" % t for t in range(25200, 25500, 50)))
 # there: a genre's films, one country's and only 4K; the search; the settings
 SEARCHED = """200 click 501,80;3000 Down;3050 Down;3100 Right;3150 Return;5000 shot /dev/null;5100 Down;5200 Down;6500 Up;6550 Up;6600 Up;6650 Right;6700 Return;6750 Down;6800 Return;8500 Right;8550 Right;8600 Return;8650 Down;8700 Return;
 10500 shot /dev/null;10600 Right;10650 Return;10900 shot /dev/null;11000 Escape;11100 Escape;11500 click 164,80;12500 click 300,250;12700 click 468,318;14500 shot /dev/null;14600 click 1000,80;15600 Down;15650 Down;15900 shot /dev/null;16000 quit"""

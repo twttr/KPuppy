@@ -588,6 +588,9 @@ static void add(Job *j, int tag, int a, int b)
     SDL_UnlockMutex(lock);
 }
 
+/* (SDL's locks may be taken again by who has them) */
+void net_hold(int on) { on ? SDL_LockMutex(lock) : SDL_UnlockMutex(lock); }
+
 void job_api(const char *path, const char *post, int tag, int a, int b)
 {
     Job *j = calloc(1, sizeof *j);

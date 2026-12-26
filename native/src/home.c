@@ -283,6 +283,7 @@ void home_open(int which, const char *name)
     int from = 0;
     if (which == HOME_ROWS && !settings.watching) while (from < 2) rows[from++].state = 2; /* as though they were empty */
     /* the last asked goes first (net.c), so from the bottom up */
+    net_hold(1);
     for (int i = rows_n - 1; i >= from; i--) {
         Row *r = &rows[i];
         size_t len;
@@ -305,6 +306,7 @@ void home_open(int which, const char *name)
         }
         cinema->ask_list(&r->list, 0, TAG_ROW, i, P.gen);
     }
+    net_hold(0);
     P.row = 0;
     P.y = P.yv = 0;
 }
