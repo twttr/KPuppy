@@ -35,7 +35,7 @@ jobs:
             "version": "$VERSION",
             "type": "native",
             "title": "KPuppy",
-            "appDescription": "A native KinoPub client for LG webOS TVs.",
+            "appDescription": "A native client for online cinemas on LG webOS TVs.",
             "iconUri": "https://raw.githubusercontent.com/twttr/KPuppy/develop/native/webos/icon.png",
             "sourceUrl": "https://github.com/twttr/KPuppy",
             "rootRequired": false,

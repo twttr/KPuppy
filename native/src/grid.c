@@ -75,7 +75,7 @@ static void drop_items(void)
     P.gen++;
 }
 
-/* The k-th choice of years, as shown; from and to: as KinoPub takes it. */
+/* The k-th choice of years, as shown; from and to: as the cinema takes it. */
 static void years(int k, char *shown, size_t cap, int *from, int *to)
 {
     int now = this_year(), decade = 2010 - 10 * (k - 1 - SINGLE_YEARS);
@@ -222,7 +222,7 @@ static void take_change(const Result *r)
     }
 }
 
-/* The channels watched last go first, the others stay in KinoPub's order. */
+/* The channels watched last go first, the others stay in the cinema's order. */
 static void recent_first(Item *items, int n)
 {
     for (int k = (int)(sizeof settings.channel / sizeof *settings.channel) - 1; k >= 0; k--)
