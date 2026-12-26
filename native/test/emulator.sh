@@ -66,6 +66,7 @@ logged 'level: light'
 logged 'level: sound'
 shot 6-seek 4
 keys HOME # the film waits
+logged 'in the background'
 sleep 2
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity
 logged 'back in front'
