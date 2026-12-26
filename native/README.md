@@ -29,8 +29,8 @@ later need is written and tried on a computer only.
 | Yellow | log and drawing speed | on an episode: watched or not; on a season: the same for all of it, pressed twice; elsewhere the log | log |
 | 0 | log | log | log |
 
-The same log is in `/tmp/kpuppy.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.app/`). The app also
-takes key presses and pictures of its screen from a file there, `/tmp/kpuppy.do` (`src/script.h`):
+The same log is in `/tmp/com.kpuppy.app.log`, inside the app's sandbox (`/var/palm/jail/com.kpuppy.app/`). The app also
+takes key presses and pictures of its screen from a file there, `/tmp/com.kpuppy.app.do` (`src/script.h`):
 
     0 Right;500 Return;5000 measure;20000 shot /tmp/screen.ppm
 

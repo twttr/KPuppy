@@ -1,4 +1,4 @@
-/* The app's log: /tmp/kpuppy.log, and the last lines for the screen (on the remote: the yellow button, or 0). */
+/* The app's log: /tmp/<the app's id>.log (every app has the same /tmp), and the last lines for the screen (on the remote: the yellow button, or 0). */
 #ifndef KP_LOG_H
 #define KP_LOG_H
 #define LOG_LINES 24

@@ -570,7 +570,7 @@ static void ask(void)
     cJSON *head = cJSON_AddObjectToObject(cJSON_AddObjectToObject(option, "transmission"), "httpHeader");
     cJSON_AddStringToObject(head, "referer", "");
     cJSON_AddStringToObject(head, "cookies", "");
-    cJSON_AddStringToObject(head, "userAgent", "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 WebAppManager");
+    cJSON_AddStringToObject(head, "userAgent", "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager");
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(option, "bufferControl"), "userBufferCtrl", 0);
     if (V.typed) cJSON_AddStringToObject(p, "mediaTransportType", strstr(V.url, ".m3u8") ? "HLS" : "URI");
     char *text = cJSON_PrintUnformatted(o);
@@ -612,7 +612,7 @@ static void start(Order *o)
     info.state = VIDEO_LOADING;
     pthread_mutex_unlock(&lock);
     const char *app = getenv("APPID");
-    snprintf(V.app, sizeof V.app, "%s", app && *app ? app : "com.kpuppy.app");
+    snprintf(V.app, sizeof V.app, "%s", app && *app ? app : KPUPPY_ID);
     if (!open_bus()) fail(T("Нет связи с медиасервером телевизора"));
     else if (X.id[0]) ask();
     else if (!plane_library()) fail(T("Этот телевизор не даёт приложению показать видео"));

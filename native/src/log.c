@@ -25,7 +25,7 @@ void say(const char *fmt, ...)
     clock_gettime(CLOCK_MONOTONIC, &t);
     if (fd == -2) {
         t0 = t;
-        fd = open("/tmp/kpuppy.log", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+        fd = open("/tmp/" KPUPPY_ID ".log", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
     }
     double s = (double)(t.tv_sec - t0.tv_sec) + (double)(t.tv_nsec - t0.tv_nsec) / 1e9;
     int n = snprintf(out, sizeof out, "%.2f %s\n", s, text);
