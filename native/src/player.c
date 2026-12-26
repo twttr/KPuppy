@@ -39,6 +39,7 @@ static struct {
     Title t; /* its episodes */
     Choice c;
     int voice, subs, address; /* subs -1: off */
+    int inside; /* the cinema told of no voices, and these were found in the stream by the TV */
     int seek_to, mark_at, length;
     Uint32 seek_at, key_at, next_at, tried_at, again_at; /* tried_at: when the first address was; again_at: when a channel is */
     int marks; /* on their way to KinoPub */
@@ -168,7 +169,7 @@ static int mark(void)
 {
     VideoInfo v = video_info();
     int s = v.position / 1000;
-    if (!P.id || s < 5 || abs(s - P.mark_at) < 3) return 0;
+    if (!P.id || !cinema->tell_time || s < 5 || abs(s - P.mark_at) < 3) return 0;
     P.mark_at = s;
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
     cinema->tell_time(P.id, P.p.season, P.p.video, s, TAG_MARK, 0, 0);
@@ -179,6 +180,7 @@ static int mark(void)
 static void play_address(int i)
 {
     char url[2100];
+    if (P.inside) P.inside = P.p.voices = P.voice = 0; /* another file may have others */
     int by_address = kp_voice_address(P.p.from_where[i].url, P.p.apart ? 0 : P.voice, url, sizeof url) || P.p.apart;
     P.address = i;
     if (P.p.season) say("play: season %d, episode %d", P.p.season, P.p.video);
@@ -230,7 +232,7 @@ static void start(void)
     P.on = 1;
     P.seek_to = P.list = -1;
     P.seek_at = P.next_at = P.again_at = 0;
-    P.zone = P.pill = P.length = 0;
+    P.zone = P.pill = P.length = P.inside = 0;
     P.back_at = 0;
     P.failed = P.steady = P.position = 0;
     P.offer = -1;
@@ -621,7 +623,8 @@ static void choose(void)
     if (list == VOICE) {
         P.voice = P.row;
         key_name(&P.p.voice[P.voice], P.c.voice, sizeof P.c.voice);
-        if (P.p.apart) ask_otherwise();
+        if (P.inside) video_voice(P.voice);
+        else if (P.p.apart) ask_otherwise();
         else play_again(P.address);
     } else if (list == SOURCE) {
         strcpy(P.c.source, P.p.source[P.row]);
@@ -783,13 +786,29 @@ int player_point(int x, int y)
 
 /* ---- time ---- */
 
+static void take_voices(const VideoInfo *v)
+{
+    P.inside = 1;
+    P.p.voices = v->voices;
+    for (int i = 0; i < v->voices; i++) {
+        Track *t = &P.p.voice[i];
+        *t = (Track){ 0 };
+        snprintf(t->lang, sizeof t->lang, "%s", v->voice[i].lang);
+        snprintf(t->name, sizeof t->name, T("Дорожка %d"), i + 1);
+        snprintf(t->more, sizeof t->more, "%s%s", kp_language(t->lang), v->voice[i].channels == 6 ? ", 5.1" : v->voice[i].channels == 8 ? ", 7.1" : "");
+    }
+    P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
+    say("play: %d voices in the stream, the %d. of them", P.p.voices, P.voice + 1);
+    if (P.voice) video_voice(P.voice);
+}
+
 void player_tick(Uint32 now, const VideoInfo *v)
 {
     if (P.asked) {
         if (!P.ahead || P.searching) return;
         Result r = { .tag = TAG_PLAY, .a = P.asked, .status = 200, .body = P.ahead };
         P.ahead = NULL;
-        say("play: KinoPub was asked ahead");
+        say("play: the cinema was asked ahead");
         player_take(&r);
         free(r.body);
         return;
@@ -828,6 +847,7 @@ void player_tick(Uint32 now, const VideoInfo *v)
         P.seek_to = -1;
     }
     if (v->duration > 0) P.length = v->duration;
+    if (!P.p.voices && P.id && v->shown && v->voices > 1) take_voices(v);
     if (v->position / 1000 - P.mark_at > 60) mark();
     if (P.id && P.p.next_video && !P.ahead_asked && v->shown && P.length > 0 && v->position > (P.skip[CREDITS].to ? P.skip[CREDITS].from : P.length - 60000) - 15000) {
         P.ahead_asked = P.id;
@@ -970,7 +990,15 @@ static void draw_list(float x, float a)
 static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
-    int most = P.p.sources > 1 ? PILL_MOST - 110 : PILL_MOST; /* there are more of them */
+    int most = PILL_MOST, all = 0;
+    for (int k = 0; k < PILLS; k++) {
+        char s[180];
+        if (!has_pill(k)) continue;
+        pill_text(k, s, sizeof s);
+        int w = text_w(U.semi, 27, s);
+        all += (w < most ? w : most) + 78;
+    }
+    if (all > W - 2 * LEFT) most -= 110;
     for (int k = 0; k < PILLS; k++) {
         char s[180];
         if (!has_pill(k)) continue;

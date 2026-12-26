@@ -83,8 +83,10 @@ static int has_zone(const Page *p, int z)
 static int has_button(const Page *p, int b)
 {
     switch (b) {
-    case FOLLOW: return p->t.it.serial;
-    case SEEN: return p->t.n == 1 && !p->t.ep[0].season;
+    case FOLDERS: return cinema->ask_folders_of != NULL;
+    case FOLLOW: return cinema->tell_follow && p->t.it.serial;
+    case SEEN: return cinema->tell_seen && p->t.n == 1 && !p->t.ep[0].season;
+    case GOOD: case BAD: return cinema->tell_vote != NULL;
     case TRAILER: return p->t.trailer[0] != 0;
     case PEOPLE: return p->people > 1;
     default: return 1;
@@ -132,8 +134,8 @@ static Page *open_page(const Item *it, int menu)
     say(menu ? "menu of title %d" : "page of title %d", it->id);
     /* the last asked goes first (net.c) */
     if (!menu) ask_like(p, 0);
-    cinema->ask_folders_of(it->id, TAG_IN_FOLDERS, 0, p->serial);
-    if (it->serial) cinema->ask_list(&(List){ KP_FOLLOWED }, 0, TAG_FOLLOWED, 0, p->serial);
+    if (cinema->ask_folders_of) cinema->ask_folders_of(it->id, TAG_IN_FOLDERS, 0, p->serial);
+    if (cinema->tell_follow && it->serial) cinema->ask_list(&(List){ KP_FOLLOWED }, 0, TAG_FOLLOWED, 0, p->serial);
     ask_page(p);
     return p;
 }
@@ -456,10 +458,10 @@ static int menu_lines(const Page *p, int *line)
     int n = 0, k = kp_next(&p->t), film = p->t.n == 1 && !p->t.ep[0].season;
     if (!p->t.it.detailed) return 0;
     if (k >= 0) line[n++] = MENU_PLAY;
-    line[n++] = MENU_FOLDERS;
-    if (p->t.it.serial) line[n++] = MENU_FOLLOW;
-    if (film || (k >= 0 && !p->t.ep[k].seen)) line[n++] = MENU_SEEN;
-    if (film && (p->t.ep[0].seen || p->t.ep[0].time)) line[n++] = MENU_REMOVE;
+    if (cinema->ask_folders_of) line[n++] = MENU_FOLDERS;
+    if (cinema->tell_follow && p->t.it.serial) line[n++] = MENU_FOLLOW;
+    if (cinema->tell_seen && (film || (k >= 0 && !p->t.ep[k].seen))) line[n++] = MENU_SEEN;
+    if (cinema->tell_forget && film && (p->t.ep[0].seen || p->t.ep[0].time)) line[n++] = MENU_REMOVE;
     return n;
 }
 
@@ -508,7 +510,7 @@ static void press(Page *p)
 
 int title_yellow(void)
 {
-    if (!top || top->list || (top->zone != EPISODES && top->zone != SEASONS)) return 0;
+    if (!top || top->list || !cinema->tell_seen || (top->zone != EPISODES && top->zone != SEASONS)) return 0;
     if (top->zone == SEASONS) toggle_season(top);
     else toggle_seen(top, season_begin(top) + top->episode.focus);
     return 1;
@@ -848,8 +850,8 @@ void title_draw(void)
     }
     if (small > 0) {
         put(U.bold, 50, t->it.title, LEFT, 92, 1300, 0, small);
-        if (p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
-        if (p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
+        if (cinema->tell_seen && p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
+        if (cinema->tell_seen && p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
     }
     float next = NEXT_Y + y;
     if (episodic(p)) {

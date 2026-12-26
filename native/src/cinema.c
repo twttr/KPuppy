@@ -11,6 +11,45 @@
 const Cinema *cinema = &kinopub;
 DeviceCode kp_code;
 
+const Cinema *other_cinema(void) { return cinema == &kinopub ? &vokino : &kinopub; }
+
+void code_given(Result *r, const DeviceCode *c)
+{
+    if ((r->body = malloc(sizeof *c))) memcpy(r->body, c, sizeof *c);
+}
+
+enum { KEYS = 1 << 16 };
+static struct { int id; char *key; } keys[KEYS];
+
+/* Where that number is, or would be. */
+static int key_place(int id)
+{
+    int i = id % KEYS;
+    while (keys[i].key && keys[i].id != id) i = (i + 1) % KEYS;
+    return i;
+}
+
+int kp_id(const char *key)
+{
+    static int n;
+    unsigned h = 2166136261u;
+    for (const char *c = key; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+    int id = (int)(h & 0x7ffffffe) + 1, i;
+    while (keys[i = key_place(id)].key && strcmp(keys[i].key, key)) id = id % 0x7ffffffe + 1; /* two have one number: the next */
+    if (!keys[i].key) {
+        if (!*key || n > KEYS * 3 / 4 || !(keys[i].key = strdup(key))) return 0;
+        keys[i].id = id;
+        n++;
+    }
+    return id;
+}
+
+const char *kp_key(int id)
+{
+    const char *key = id > 0 ? keys[key_place(id)].key : NULL;
+    return key ? key : "";
+}
+
 int keep_file(const char *path, const char *text)
 {
     char tmp[620];
@@ -51,7 +90,9 @@ static void fill(Item *it, const cJSON *o)
 {
     const cJSON *posters = at(o, "posters");
     const char *t = str(o, "title"), *cut = strstr(t, " / ");
-    if (num(o, "id")) it->id = (int)num(o, "id");
+    const char *id = str(o, "id"); /* (a short one is a number in quotes) */
+    if (*id) it->id = strlen(id) < 10 ? atoi(id) : kp_id(id);
+    else if (num(o, "id")) it->id = (int)num(o, "id");
     if (*t) {
         copy(it->title, sizeof it->title, t, cut ? (size_t)(cut - t) : strlen(t));
         copy(it->original, sizeof it->original, cut ? cut + 3 : "", cut ? strlen(cut + 3) : 0);
@@ -149,7 +190,7 @@ Option *kp_options(const char *json, const char *type, int *n)
     if (all) {
         cJSON_ArrayForEach(v, list) {
             const char *t = str(v, "title");
-            if (!num(v, "id") || !*t || (type && strcmp(str(v, "type"), type))) continue;
+            if (!num(v, "id") || !*t || (type && *str(v, "type") && strcmp(str(v, "type"), type))) continue;
             all[*n].id = (int)num(v, "id");
             snprintf(all[(*n)++].title, sizeof all->title, "%s", t);
         }
@@ -266,7 +307,9 @@ const char *kp_language(const char *code)
     static const char *const names[][2] = { { "rus", "русский" }, { "ukr", "украинский" }, { "eng", "английский" }, { "fre", "французский" }, { "fra", "французский" },
         { "ger", "немецкий" }, { "deu", "немецкий" }, { "spa", "испанский" }, { "ita", "итальянский" }, { "jpn", "японский" }, { "kor", "корейский" }, { "chi", "китайский" },
         { "zho", "китайский" }, { "pol", "польский" }, { "por", "португальский" }, { "tur", "турецкий" }, { "kaz", "казахский" }, { "swe", "шведский" }, { "dan", "датский" },
-        { "nor", "норвежский" }, { "fin", "финский" }, { "dut", "нидерландский" }, { "nld", "нидерландский" }, { "cze", "чешский" }, { "heb", "иврит" }, { "ara", "арабский" }, { "hin", "хинди" } };
+        { "nor", "норвежский" }, { "fin", "финский" }, { "dut", "нидерландский" }, { "nld", "нидерландский" }, { "cze", "чешский" }, { "heb", "иврит" }, { "ara", "арабский" }, { "hin", "хинди" },
+        /* the TV's own codes */
+        { "ru", "русский" }, { "uk", "украинский" }, { "en", "английский" }, { "fr", "французский" }, { "de", "немецкий" }, { "es", "испанский" }, { "it", "итальянский" }, { "ja", "японский" }, { "ko", "корейский" }, { "zh", "китайский" }, { "pl", "польский" } };
     for (unsigned i = 0; i < sizeof names / sizeof *names; i++) if (!strncmp(code, names[i][0], 3)) return T(names[i][1]);
     return code;
 }

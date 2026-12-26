@@ -144,13 +144,15 @@ static void ask_code(Result *r)
     char url[260];
     snprintf(url, sizeof url, "%s/oauth2/device", base);
     Reply a = http(url, "grant_type=device_code&" CLIENT, NULL);
+    DeviceCode c = { 0 };
     cJSON *o = a.body ? cJSON_Parse(a.body) : NULL;
-    snprintf(kp_code.code, sizeof kp_code.code, "%s", str(o, "code"));
-    snprintf(kp_code.user_code, sizeof kp_code.user_code, "%s", str(o, "user_code"));
-    snprintf(kp_code.address, sizeof kp_code.address, "%s", str(o, "verification_uri"));
-    kp_code.interval = (int)num(o, "interval");
-    if (kp_code.interval < 3) kp_code.interval = 5;
-    r->status = kp_code.user_code[0] ? 200 : a.status == 200 ? 500 : a.status;
+    snprintf(c.code, sizeof c.code, "%s", str(o, "code"));
+    snprintf(c.user_code, sizeof c.user_code, "%s", str(o, "user_code"));
+    snprintf(c.address, sizeof c.address, "%s", str(o, "verification_uri"));
+    c.interval = (int)num(o, "interval");
+    if (c.interval < 3) c.interval = 5;
+    r->status = c.user_code[0] ? 200 : a.status == 200 ? 500 : a.status;
+    code_given(r, &c);
     say("sign-in code: status %d", a.status);
     cJSON_Delete(o);
     free(a.body);
@@ -200,6 +202,7 @@ static const char *list_address(const List *l, int page)
                                          [KP_FOLLOWED] = "watching/serials?subscribed=1", [KP_HISTORY] = "history", [KP_FOLDERS] = "bookmarks", [KP_FOLDER] = "bookmarks" };
     static char path[400];
     int n, from = l->from, to = l->to;
+    if (l->type && (!strncmp(l->type, "mult", 4) || !strcmp(l->type, "anime"))) return NULL; /* they're films and series here */
 #define ADD(...) (n += snprintf(path + n, sizeof path - (size_t)n, __VA_ARGS__))
 #define PARAM(...) (ADD("%c", strchr(path, '?') ? '&' : '?'), ADD(__VA_ARGS__))
     if (l->what <= KP_LATELY) n = snprintf(path, sizeof path, "/v1/items?type=%s&sort=%s", l->type, order[l->what]);

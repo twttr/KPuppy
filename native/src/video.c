@@ -93,7 +93,7 @@ static void own_window(void)
 
 /* ---- what goes on ---- */
 
-typedef enum { DO_PLAY, DO_PAUSE, DO_RESUME, DO_SEEK, DO_STOP, DO_QUIT } Kind;
+typedef enum { DO_PLAY, DO_PAUSE, DO_RESUME, DO_SEEK, DO_VOICE, DO_STOP, DO_QUIT } Kind;
 typedef struct Order {
     Kind kind;
     char *url;
@@ -429,6 +429,13 @@ static void refused(const char *why)
     }
 }
 
+static void take_voice(int k)
+{
+    char more[60];
+    snprintf(more, sizeof more, ",\"type\":\"audio\",\"index\":%d", k);
+    command("selectTrack", more);
+}
+
 static int on_event(LSHandle *sh, LSMessage *m, void *of)
 {
     (void)sh;
@@ -467,11 +474,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
                 seek_to(V.from);
                 V.from = 0;
             }
-            if (V.voice >= 0) {
-                char more[60];
-                snprintf(more, sizeof more, ",\"type\":\"audio\",\"index\":%d", V.voice);
-                command("selectTrack", more);
-            }
+            if (V.voice >= 0) take_voice(V.voice);
         } else if (!strcmp(k, "videoInfo")) {
             V.heard = 1;
             cJSON_Delete(V.picture);
@@ -481,6 +484,14 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
             V.heard = 1;
             pthread_mutex_lock(&lock);
             info.duration = (int)deep_num(v, "duration", 0);
+            info.voices = 0;
+            const cJSON *t;
+            cJSON_ArrayForEach(t, deep(v, "audioTrackInfo")) {
+                if (info.voices == sizeof info.voice / sizeof *info.voice) break;
+                const cJSON *lang = cJSON_GetObjectItemCaseSensitive(t, "language");
+                snprintf(info.voice[info.voices].lang, sizeof info.voice->lang, "%s", cJSON_IsString(lang) && lang->valuestring[0] != '(' ? lang->valuestring : "");
+                info.voice[info.voices++].channels = (int)deep_num(t, "channels", 0);
+            }
             pthread_mutex_unlock(&lock);
         } else if (!strcmp(k, "playing") || !strcmp(k, "paused")) {
             int playing = k[1] == 'l';
@@ -626,6 +637,7 @@ static int carry_out(Order *o)
     case DO_PLAY: start(o); break;
     case DO_PAUSE: V.want_paused = 1; command("pause", ""); break;
     case DO_RESUME: V.want_paused = 0; command("play", ""); break;
+    case DO_VOICE: take_voice(o->voice); break;
     case DO_SEEK:
         seek_to(o->ms);
         break;
@@ -700,6 +712,7 @@ void video_play(const char *url, int from_ms, int voice)
 }
 void video_pause(int paused) { order(paused ? DO_PAUSE : DO_RESUME, NULL, 0, -1); }
 void video_seek(int ms) { order(DO_SEEK, NULL, ms < 0 ? 0 : ms, -1); }
+void video_voice(int k) { order(DO_VOICE, NULL, 0, k); }
 void video_stop(void) { order(DO_STOP, NULL, 0, -1); }
 
 void video_quit(void)

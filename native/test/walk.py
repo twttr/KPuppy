@@ -69,6 +69,17 @@ POINTED = """200 click 1260,80;1200 click 500,566;1400 click 500,206;1800 shot /
 4600 click 200,680;5600 shot /dev/null;5700 Escape;6200 click 964,80;7200 click 200,300;8200 shot /dev/null;8300 Escape;8400 Escape;9000 click 500,80;10000 Down;10200 Down;
 10900 click 452,800;12000 shot /dev/null;12100 click 300,80;12500 shot /dev/null;12600 click 500,240;13600 click 452,300;14600 shot /dev/null;14700 quit"""
 WEBP = "300 Right;2500 shot /dev/null;2600 quit"  # wide pictures as most of KinoPub's are
+# the other cinema: from KinoPub to its sign-in, back, there again and in; rows KinoPub doesn't have, a collection, and back
+OTHER = """200 click 1450,80;1200 shot /dev/null;1300 Return;3000 Up;%s3400 Return;5000 shot /dev/null;12000 Down;12100 Down;12500 shot /dev/null;
+12600 click 838,80;15600 shot /dev/null;15700 Down;15800 Down;15900 Down;15950 Down;16500 shot /dev/null;16600 Return;18600 shot /dev/null;18700 Escape;19000 Up;19050 Up;19100 Up;19150 Up;19170 Up;%s19500 Return;21500 shot /dev/null;21600 quit""" % (
+    "".join("%d Right;" % t for t in range(3050, 3400, 50)), "".join("%d Right;" % t for t in range(19200, 19500, 50)))
+# there: a genre's films, one country's and only 4K; the search; the settings
+SEARCHED = """200 click 501,80;3000 Down;3050 Down;3100 Right;3150 Return;5000 shot /dev/null;5100 Down;5200 Down;6500 Up;6550 Up;6600 Up;6650 Right;6700 Return;6750 Down;6800 Return;8500 Right;8550 Right;8600 Return;8650 Down;8700 Return;
+10500 shot /dev/null;10600 Right;10650 Return;10900 shot /dev/null;11000 Escape;11100 Escape;11500 click 164,80;12500 click 300,250;12700 click 468,318;14500 shot /dev/null;14600 click 1000,80;15600 Down;15650 Down;15900 shot /dev/null;16000 quit"""
+# there: a film's page, its people, the film, another voice of the stream's, another source, a voice that's a video of its own, a lower quality; then a series
+THERE = """300 Down;600 Right;700 Return;4500 shot /dev/null;4600 Right;4700 Return;4900 shot /dev/null;5000 Down;5050 Down;5100 Return;7000 shot /dev/null;7100 Up;7200 Up;7250 Left;7300 Return;11000 shot /dev/null;
+11100 V;11200 Down;11300 shot /dev/null;11400 Return;12000 Down;12100 Right;12200 Right;12250 shot /dev/null;12300 Return;12400 Down;12500 Return;17500 V;17600 Down;17700 shot /dev/null;17800 Return;22500 shot /dev/null;22600 Escape;22700 Escape;22800 Escape;23500 quit"""
+SERIES = """300 Down;400 Right;500 Right;600 Right;700 Right;800 Return;5000 shot /dev/null;5100 Down;5200 Down;5300 Right;5400 Return;9500 shot /dev/null;9600 PageUp;14000 Escape;17000 shot /dev/null;17500 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
 WANTED = ["/v1/device/notify: 200", "page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8?loc=2, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8?loc=2, voice -1", "subtitles: status 200, 3000 lines",
@@ -94,15 +105,19 @@ def walk(number, keys, wanted, more):
         settings = more.pop("KPUPPY_SETTINGS", None)
         if settings:
             open(d + "/settings.json", "w").write(settings)
+        there = more.pop("VOKINO", None)  # "in": signed in there already
+        if there == "in":
+            open(d + "/vokino.json", "w").write('{"token":"t0k+en=","email":"kinoman","device":"7"}')
         first = more.pop("FIRST", None)
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
         server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.asked" % (shots, number), **more))
+        second = there and subprocess.Popen([sys.executable, here + "/fake_vokino.py", d, str(port + 100)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.vokino" % (shots, number)))
         try:
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
             count = iter(range(100))
             script = re.sub("/dev/null", lambda _: "%s/%02d-%02d.ppm" % (shots, number, next(count)), script)
-            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
+            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_VOKINO="127.0.0.1:%d" % (port + 100), KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
             if first:  # a run before this one, whose rows and pictures are there at once; then KinoPub may be gone
                 subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT="6000 quit"), timeout=120, stdout=subprocess.DEVNULL)
                 if first == "gone":
@@ -116,6 +131,8 @@ def walk(number, keys, wanted, more):
                 run.stdout += "WebP is %s\n" % ("there" if g > 2 * r and g > 2 * b else "not there: %d %d %d" % (r, g, b))
         finally:
             server.kill()
+            if second:
+                second.kill()
     missing = [w for w in wanted if w not in run.stdout]
     if run.returncode or missing:
         return "%s\nwalk %d: exit status %d, not in the log: %s" % (run.stdout, number, run.returncode, missing)
@@ -137,13 +154,17 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (PERSON, ["page of title 7", "the end;"], {}),
         (BREAKS, ["play: broke off at ", "once more in 300 ms", "once more in 2000 ms", "the end;"], {"KPUPPY_BREAK": "1"}),
         (SERVERS, ["another server: the same one, asked anew: status 403", "another server: Россия: status 403", "another server: Германия: status 200", "master-v1a1.m3u8?loc=3, voice", "the end;"], {"KPUPPY_FAIL": "loc=2"}),
-        (EXTRAS, ["intro to 1900, credits from 1903 s", "voice 6 of 10", "from 0 ms", "season 2, episode 2", "play: KinoPub was asked ahead", "the end;"], {"KPUPPY_SETTINGS": '{"voice":"eng"}'}),
+        (EXTRAS, ["intro to 1900, credits from 1903 s", "voice 6 of 10", "from 0 ms", "season 2, episode 2", "play: the cinema was asked ahead", "the end;"], {"KPUPPY_SETTINGS": '{"voice":"eng"}'}),
         (HOLD, ["menu of title 4", "menu of title 5", "/v1/history/clear-for-item: 200", "/v1/watching/togglewatchlist: 200", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "page of title 5", "the subscription ends in 2 days", "the end;"], {"KPUPPY_ENDS": str(int(time.time()) + 3 * 86400 - 600)}),
         (HOME, ["rows: as they were the last time", "the end;"], {"FIRST": "there"}),
         (HOME, ["rows: as they were the last time", "no connection", "the end;"], {"FIRST": "gone"}),
         (POINTER, ["page of title 5", "/v1/bookmarks/add: 200", "play: season 2, episode 1", "voice 5 of 10", "menu of title 8", "the end;"], {}),
         (POINTED, ["/v1/device/77/settings: 200", "/v1/items/search: 200", "play: channel", "&genre=1&country=1", "page of title 50", "the end;"], {}),
-        (WEBP, ["WebP is there", "the end;"], {"WEBP": "1"}))
+        (WEBP, ["WebP is there", "the end;"], {"WEBP": "1"}),
+        (OTHER, ["cinema: VoKino", "VoKino's sign-in: done", "cinema: Кинопаб", "/v2/compilations/content/", "the end;"], {"VOKINO": "out"}),
+        (SEARCHED, ["&genre=%D0%B1", "&country=%D0%A1%D0%A8%D0%90&uhd=true", "/v2/search: 200", "/v2/check_auth: 200", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
+        (THERE, ["1080p-dub.mkv", "3 voices in the stream", "video: voice 1 of the stream", "1080p-dub.m3u8", "1080p-cube.m3u8", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
+        (SERIES, ["play: season 1, episode 2", "play: season 1, episode 3", "_1_3-dub.mkv", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
