@@ -4,12 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=build/emulator IMAGE="system-images;android-34;google_apis;x86_64"
-mkdir -p $OUT
+mkdir -p $OUT/avd
+export ANDROID_AVD_HOME="$PWD/$OUT/avd" # else the two tools may look for it in different places
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
 echo no | avdmanager create avd --force -n kpuppy -k "$IMAGE" -d pixel_tablet
 emulator -avd kpuppy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >$OUT/emulator.log 2>&1 &
-trap 'adb logcat -d >$OUT/logcat.txt || true; adb emu kill || true; kill %2 2>/dev/null || true' EXIT
+trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; rm -rf $OUT/avd' EXIT
 mkdir -p $OUT/cinema/posters
 cp test/wide.webp $OUT/cinema/wide.jpg
 for i in $(seq 24); do
