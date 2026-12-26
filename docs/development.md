@@ -49,6 +49,9 @@ left side is for the screen's light and at the right side for the sound (`platfo
 
 CI builds the APK too (the artifact `kpuppy-android`), for Android 7 and later: TVs, tablets and phones. Its log: `adb logcat -s KPuppy`.
 
+CI signs the release APK with the key in the secrets `ANDROID_KEYSTORE` (a PKCS12 file in base64, alias `kpuppy`) and `ANDROID_KEYSTORE_PASSWORD`.
+Android takes an update only with the same key, so keep a copy: GitHub doesn't give a secret back. Without `KPUPPY_KEYSTORE` a build on a computer has the debug key.
+
 ## Cinemas
 
 A cinema is a table of functions, `struct Cinema` in `cinema.h`, and `cinema` points at the one that's open. What a cinema can't do is

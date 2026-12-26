@@ -22,9 +22,17 @@ android {
             }
         }
     }
+    def key = System.getenv('KPUPPY_KEYSTORE')
+    if (key) signingConfigs {
+        own {
+            storeFile new File(key)
+            storePassword System.getenv('KPUPPY_KEYSTORE_PASSWORD')
+            keyAlias 'kpuppy'
+            keyPassword System.getenv('KPUPPY_KEYSTORE_PASSWORD')
+        }
+    }
     buildTypes {
-        // shortcut: signed with the debug key, a key of our own when it goes out to others
-        release { signingConfig signingConfigs.debug }
+        release { signingConfig key ? signingConfigs.own : signingConfigs.debug }
     }
     buildFeatures { buildConfig true }
     externalNativeBuild { cmake { path '../CMakeLists.txt' } }
