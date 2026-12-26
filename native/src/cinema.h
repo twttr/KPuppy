@@ -51,6 +51,9 @@ typedef struct {
     int video, season;    /* as marktime wants them; season 0: a film */
     int from;             /* seconds */
     char imdb[16];        /* "tt0944947", or "" */
+    char source[16][40];  /* where the cinema can take the video from, when it has a choice */
+    int sources, source_now;
+    int apart, voice_now; /* apart: each voice is a video of its own, asked for with ask_files(); voice_now: whose these addresses are */
 } Play;
 
 /* The parts of an episode that may be passed over, ms; to 0: there's none. */
@@ -103,7 +106,8 @@ struct Cinema {
     void (*ask_person)(const char *name, int directs, int tag, int a, int b); /* the titles they directed or played in */
     void (*ask_similar)(int id, int tag, int a, int b);
     void (*ask_about)(int id, int tag, int a, int b);
-    void (*ask_files)(int id, int tag, int a, int b);      /* all about a title, for kp_play() */
+    /* All about a title, for kp_play(). From that source and with that voice (up to a "|" in it), where it has them; "": as it likes. */
+    void (*ask_files)(int id, const char *source, const char *voice, int tag, int a, int b);
     void (*ask_folders_of)(int id, int tag, int a, int b); /* those the title is in */
     void (*ask_user)(int tag, int a, int b);
     void (*ask_device)(int tag, int a, int b);

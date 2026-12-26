@@ -325,6 +325,26 @@ int kp_voice_address(const char *url, int k, char *out, size_t cap)
     return n > 0;
 }
 
+/* What only some cinemas have: sources, and voices that are videos of their own. */
+static void ways(Play *p, const cJSON *item)
+{
+    const cJSON *v;
+    cJSON_ArrayForEach(v, at(item, "sources")) {
+        if (p->sources == sizeof p->source / sizeof *p->source || !cJSON_IsString(v)) break;
+        if (!strcmp(v->valuestring, str(item, "source"))) p->source_now = p->sources;
+        copy(p->source[p->sources++], sizeof *p->source, v->valuestring, strlen(v->valuestring));
+    }
+    cJSON_ArrayForEach(v, at(item, "voices")) {
+        if (!p->apart) p->voices = 0;
+        if (p->voices == sizeof p->voice / sizeof *p->voice) break;
+        p->apart = 1;
+        if (!strcmp(str(v, "title"), str(item, "voice"))) p->voice_now = p->voices;
+        Track *t = &p->voice[p->voices++];
+        *t = (Track){ 0 };
+        copy(t->name, sizeof t->name, str(v, "title"), strlen(str(v, "title")));
+    }
+}
+
 int kp_play(const char *json, int season, int video, Play *p)
 {
     memset(p, 0, sizeof *p);
@@ -349,6 +369,7 @@ int kp_play(const char *json, int season, int video, Play *p)
         if (!v) v = cJSON_GetArrayItem(at(item, "videos"), k);
         addresses(p, v);
         tracks(p, v);
+        ways(p, item);
         if (num(item, "imdb") > 0) snprintf(p->imdb, sizeof p->imdb, "tt%07d", (int)num(item, "imdb"));
         cJSON_Delete(o);
         p->video = e->number;

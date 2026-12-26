@@ -246,7 +246,7 @@ static void ask(int tag, int a, int b, const char *post, const char *format, ...
 }
 
 static void ask_similar(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/items/similar?id=%d", id); }
-static void ask_files(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/items/%d", id); }
+static void ask_files(int id, const char *source, const char *voice, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/items/%d", id); }
 static void ask_folders_of(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/bookmarks/get-item-folders?item=%d", id); }
 static void tell_follow(int id, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/watching/togglewatchlist?id=%d", id); }
 static void tell_vote(int id, int good, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/items/vote?id=%d&like=%d", id, good); }

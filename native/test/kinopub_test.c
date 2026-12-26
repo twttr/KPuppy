@@ -69,6 +69,10 @@ int main(void)
     assert(p.voices == 3 && !strcmp(p.voice[0].name, "LostFilm") && !strcmp(p.voice[0].more, "Многоголосый, русский, 5.1") && !strcmp(p.voice[1].name, "Оригинал"));
     assert(p.subs == 3 && p.sub[0].shift == 1500 && !strcmp(p.sub[0].more, "только надписи") && strcmp(p.sub[1].more, p.sub[2].more));
     assert(p.next_season == 2 && p.next_video == 1 && !p.before_video);
+    /* another cinema's: its sources, and voices that are asked for one by one */
+    assert(kp_play("{\"item\":{\"id\":8,\"sources\":[\"Vokino\",\"Zetflix\"],\"source\":\"Zetflix\",\"voices\":[{\"title\":\"Дубляж\"},{\"title\":\"LostFilm\"}],\"voice\":\"LostFilm\","
+                   "\"videos\":[{\"files\":[{\"quality\":\"720p\",\"url\":{\"hls\":\"http://a/1.m3u8\"}}]}]}}", 0, 0, &p));
+    assert(p.sources == 2 && p.source_now == 1 && p.apart && p.voices == 2 && p.voice_now == 1 && !strcmp(p.voice[0].name, "Дубляж"));
     char url[100];
     assert(kp_voice_address("http://a/master-v1a1.m3u8?t=1", 11, url, sizeof url) && !strcmp(url, "http://a/master-v1a12.m3u8?t=1"));
     assert(!kp_voice_address("http://a/4.m3u8", 2, url, sizeof url) && !strcmp(url, "http://a/4.m3u8"));
