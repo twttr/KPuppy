@@ -22,7 +22,7 @@ The Magic Remote's pointer works too.
 - A film or an episode goes on from where it was left, on any of your devices.
 - The voice, subtitles and quality you choose are kept for each title.
 - When the stream breaks off, KPuppy tries again for about a minute and a half and goes on from the same place. After that, OK tries once more.
-- When the server refuses the video, the other servers of your KinoPub account are tried one after another. The one that works stays chosen in the settings; if none does, yours is put back.
+- When KinoPub's server refuses the video, the other servers of your account there are tried one after another. The one that works stays chosen in the settings; if none does, yours is put back.
 - "Skip intro", "Skip recap" and, in the credits, "Next episode" appear where introdb.app knows the times. Many series have them, not all.
 - Subtitles → the last line of the list: their size, position, background and delay. The delay is kept for the title, the look for all of them.
 - Episodes: the whole series in one list, left and right go from season to season.
@@ -32,8 +32,8 @@ The Magic Remote's pointer works too.
 
 ## Browsing
 
-- What you saw the last time is there at once, and changes as KinoPub answers. It's kept on the TV, 32 MB at most, and deleted when you sign out.
-- The menu of a title (OK held): play, bookmarks, the watchlist, watched. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history on KinoPub, so it asks for a second OK.
+- What you saw the last time is there at once, and changes as the cinema answers. It's kept on the TV, 32 MB at most, and deleted when you sign out.
+- The menu of a title (OK held): play, bookmarks, the watchlist, watched. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history at the cinema, so it asks for a second OK.
 - In the last 7 days of your KinoPub subscription the app says when it ends, once a day.
 
 ## VoKino
@@ -60,8 +60,8 @@ cinema you left it in.
 | Stream | fixed: one quality from the first second; adaptive: follows the speed of the network, but starts low |
 | Audio language, subtitle language | what films start with, until you choose something else for a title |
 | Skip intros and credits | the buttons for it in the player. When it's on, introdb.app is sent the series' IMDb number, the season and the episode, and nothing about you or your account |
-| Server | where KinoPub sends video from |
-| 4K, HDR, HEVC | whether KinoPub offers these to this TV |
+| Server | KinoPub only: where it sends video from |
+| 4K, HDR, HEVC | KinoPub only: whether it offers these to this TV |
 | Language | English, Russian or German; the TV's own at first |
 
 A film stuttering, or the server refuses it (403)? Try another server first (after a 403 KPuppy does so itself). Then a lower quality, or check your VPN.

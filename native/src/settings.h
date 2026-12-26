@@ -1,4 +1,4 @@
-/* The settings' screen: what KinoPub keeps for this TV, what the app keeps itself, and the account. */
+/* The settings' screen: what the cinema keeps for this TV, what the app keeps itself, and the account. */
 #ifndef KP_SETTINGS_H
 #define KP_SETTINGS_H
 #include "net.h"
@@ -10,7 +10,7 @@ typedef struct {
     int adaptive;    /* streams that follow the network's speed */
     int watching;    /* what's being watched is on the home screen */
     int skips;       /* introdb.app is asked where an episode's intro and credits are */
-    char voice[8], subs[8]; /* the languages for titles nothing was chosen for; "": KinoPub's first voice, no subtitles */
+    char voice[8], subs[8]; /* the languages for titles nothing was chosen for; "": the first voice, no subtitles */
     int subs_size, subs_place, subs_back; /* how subtitles look, see player.c */
     int reminded;    /* the day (since 1970) it last said that the subscription ends */
     int channel[12]; /* the ones watched last, the latest first; 0: no more */
@@ -20,7 +20,7 @@ extern Settings settings;
 void settings_init(const char *data_dir);
 void settings_save(void);
 void settings_channel(int id); /* it's being watched */
-void settings_open(void); /* asks KinoPub anew */
+void settings_open(void); /* asks the cinema anew */
 void settings_remind(void); /* says so when the subscription is about to end, once a day */
 void settings_take(Result *r);
 int settings_key(SDL_Keycode k); /* arrows, Return, Escape; 0: it was up or back, and there's nowhere to go here */

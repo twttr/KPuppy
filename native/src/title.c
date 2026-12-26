@@ -462,7 +462,7 @@ static void remove_from_history(Page *p)
     cinema->tell_forget(p->t.it.id, TAG_REMOVED, 0, p->serial);
 }
 
-/* The menu's lines, once KinoPub has told of the title. */
+/* The menu's lines, once the cinema has told of the title. */
 static int menu_lines(const Page *p, int *line)
 {
     int n = 0, k = kp_next(&p->t), film = p->t.n == 1 && !p->t.ep[0].season;

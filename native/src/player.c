@@ -36,7 +36,7 @@ static const int sizes[] = { 40, 48, 58, 70 }, places[] = { 0, 50, 100, 800 }; /
 static struct {
     char title[160], file[600];
     char source[40]; /* the one the video is asked from: the one chosen, till it gives none */
-    int id, asked, season, video; /* the title; asked: its id while KinoPub is waited for */
+    int id, asked, season, video; /* the title; asked: its id while the cinema is waited for */
     int on, live; /* live: a TV channel, which has no length and no seeking */
     Play p;
     Title t; /* its episodes */
@@ -45,7 +45,7 @@ static struct {
     int inside; /* the cinema told of no voices, and these were found in the stream by the TV */
     int seek_to, mark_at, length;
     Uint32 seek_at, key_at, next_at, tried_at, again_at; /* tried_at: when the first address was; again_at: when a channel is */
-    int marks; /* on their way to KinoPub */
+    int marks; /* on their way to the cinema */
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
     /* after a break */
     int breaks, again, place, failed; /* how many in a row; again: what's asked for goes on from place, in s; failed: given up */
@@ -60,7 +60,7 @@ static struct {
     unsigned gone;                    /* the sources that gave no video, a bit for each */
     int position, steady, searched, search; /* searched: another server was looked for; search: its number */
     int searching, skips_asked;
-    char *ahead; /* the title as KinoPub has it now, asked for in the credits, so that the next episode doesn't wait for it */
+    char *ahead; /* the title as the cinema has it now, asked for in the credits, so that the next episode doesn't wait for it */
     int ahead_asked; /* the title's id; 0: not yet */
     Uint32 ahead_at;
     Skip skip[SKIPS];

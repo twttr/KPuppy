@@ -1,4 +1,4 @@
-/* What the last run had: KinoPub's answers and pictures, in files, so that the screen is there before the network answers. */
+/* What the last run had: the cinema's answers and pictures, in files, so that the screen is there before the network answers. */
 #ifndef KP_DISK_H
 #define KP_DISK_H
 #include <stddef.h>

@@ -1,7 +1,7 @@
 # KPuppy.
 #   make preview   build/host/kpuppy, for a computer (a film is made up)
 #   make preview CHECK=1   the same, stopping at the first error with memory
-#   make test      what reads KinoPub's answers, and a film on webOS 5's way, on a computer
+#   make test      what reads the cinemas' answers, and a film on webOS 5's way, on a computer
 #   make webos     build/webos/kpuppy: 32-bit ARM, for the TV
 #   make ipk       build/com.kpuppy.app_<version>_all.ipk
 # The TV's build needs WEBOS_SDK, the toolchain of openlgtv/buildroot-nc4, and KPUPPY_CLIENT_SECRET (CI has it as

@@ -26,7 +26,7 @@ typedef struct {
     Card *cards;
     int n, state, focus, first; /* state: 0 asked, 1 there, 2 empty or failed */
     int times;               /* how often its titles were changed under it */
-    int old;                 /* what it had the last time, till KinoPub answers */
+    int old;                 /* what it had the last time, till the cinema answers */
     float x, xv;
 } Row;
 
@@ -158,13 +158,13 @@ static void folders(Row *r, const char *json)
     free(all);
 }
 
-/* What a row asks KinoPub for. */
+/* What a row asks the cinema for. */
 static int has_titles(const Row *r)
 {
     return r->list.what && r->list.what != KP_GENRES && r->list.what != KP_COLLECTIONS && r->list.what != KP_FOLDERS;
 }
 
-/* What KinoPub answered to a row's question. */
+/* What the cinema answered to a row's question. */
 static void fill_row(Row *r, const char *json)
 {
     if (r->list.what == KP_GENRES) genres(r, json);

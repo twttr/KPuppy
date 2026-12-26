@@ -1,6 +1,6 @@
 # Development
 
-KPuppy is a native app in C (`native/`), drawn by the TV's GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
+KPuppy is a client for online cinemas, a native app in C (`native/`), drawn by the TV's GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
 history up to the tag `v0.0.9`.
 
 | Folder | What's there |
@@ -13,7 +13,7 @@ history up to the tag `v0.0.9`.
 ## Building
 
     cd native
-    make test                                                     # reading KinoPub's answers
+    make test                                                     # reading the cinemas' answers
     make walk                                                     # the whole app under ASan and UBSan, through its screens
     python3 test/walk.py 23 24                                    # only these of its walks
     KPUPPY_SHOTS=<folder> python3 test/walk.py                    # the same, keeping its screens and requests; test/same.py compares two such folders

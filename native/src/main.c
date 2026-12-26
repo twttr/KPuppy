@@ -269,7 +269,7 @@ static Screen under(void) { return title_item() ? TITLE : grid_is_open() ? GRID 
 void player_screen(int on, int told)
 {
     S.screen = on ? PLAYER : under();
-    if (!on && !told) title_refresh(); /* (else once KinoPub has it) */
+    if (!on && !told) title_refresh(); /* (else once the cinema has it) */
     S.dirty = 1;
 }
 
