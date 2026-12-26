@@ -12,7 +12,7 @@
 #include "platform.h"
 
 static jclass activity; /* a worker's thread couldn't find the app's class by its name */
-static jmethodID picture;
+static jmethodID picture, level;
 
 const char *const platform_name = "Android";
 const char *const platform_data = NULL;
@@ -24,6 +24,7 @@ void platform_start(char *base, size_t cap)
     jclass c = (*env)->GetObjectClass(env, it);
     activity = (*env)->NewGlobalRef(env, c);
     picture = (*env)->GetStaticMethodID(env, c, "picture", "([BII)Landroid/graphics/Bitmap;");
+    level = (*env)->GetStaticMethodID(env, c, "level", "(ZF)F");
     (*env)->DeleteLocalRef(env, c);
     (*env)->DeleteLocalRef(env, it);
     SDL_EnableScreenSaver(); /* (the film keeps the screen on by itself) */
@@ -44,6 +45,7 @@ void platform_locale(char *out, size_t cap)
     SDL_free(first);
 }
 
+float platform_level(int loud, float to) { JNIEnv *env = SDL_AndroidGetJNIEnv(); return (*env)->CallStaticFloatMethod(env, activity, level, (jboolean)(loud != 0), to); }
 int platform_touch(void) { return !SDL_IsAndroidTV(); }
 void platform_log(const char *line) { __android_log_write(ANDROID_LOG_INFO, "KPuppy", line); } /* adb logcat -s KPuppy */
 const char *platform_typed(const char *text) { return text; }

@@ -41,8 +41,10 @@ shot 3-swipe
 touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
 touch 200 800
 shot 4-title 12
-touch 200 688 # play; by finger, as Android keeps the first key after one for itself
+touch 300 960 # its first episode, from the start; by finger, as Android keeps the first key after one for itself
 shot 5-player 12
+adb shell input swipe $((300 * w / 1920)) $((500 * w / 1920)) $((300 * w / 1920)) $((900 * w / 1920)) 400 # darker
+adb shell input swipe $((1600 * w / 1920)) $((900 * w / 1920)) $((1600 * w / 1920)) $((600 * w / 1920)) 400 # louder
 touch 900 300
 sleep 1
 touch 1240 988 # the film's bar
@@ -59,5 +61,7 @@ adb logcat -d -s KPuppy:* >$OUT/kpuppy.log
 adb shell pidof com.kpuppy.app
 grep -q 'video: playing, shown' $OUT/kpuppy.log
 grep -q "play: a finger's jump" $OUT/kpuppy.log
+grep -q 'level: light' $OUT/kpuppy.log
+grep -q 'level: sound' $OUT/kpuppy.log
 grep -q 'back in front' $OUT/kpuppy.log
 sed -n '/back in front/,$p' $OUT/kpuppy.log | grep -q 'video: playing, shown'

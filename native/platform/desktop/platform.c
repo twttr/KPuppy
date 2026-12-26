@@ -17,6 +17,11 @@ void platform_start(char *base, size_t cap)
 
 void platform_version(char *out, size_t cap) { snprintf(out, cap, "Linux"); }
 void platform_locale(char *out, size_t cap) { snprintf(out, cap, "%s", ""); } /* (so the tests see the same words everywhere) */
+float platform_level(int loud, float to)
+{
+    static float level[2] = { 0.5f, 0.5f };
+    return to < 0 ? level[loud] : (level[loud] = to);
+}
 int platform_touch(void) { return getenv("KPUPPY_TOUCH") ? 1 : -1; }
 void platform_log(const char *line) { (void)line; }
 const char *platform_typed(const char *text) { return text; }

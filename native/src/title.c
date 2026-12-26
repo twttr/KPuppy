@@ -49,7 +49,7 @@ typedef struct Page {
     int folders_n;
     struct { char name[120]; int directs; } person[34]; /* the first has no name: back to what's similar */
     int people;
-    enum { NO_LIST, FOLDER_LIST, PEOPLE_LIST, MENU_LIST, PLOT } list, drawn; /* over the page; drawn: goes on while it fades out */
+    enum { NO_LIST, FOLDER_LIST, PEOPLE_LIST, MENU_LIST, EPISODE_LIST, PLOT } list, drawn; /* over the page; drawn: goes on while it fades out */
     int line, line_first;
     float list_in;
     Uint32 sure_at;        /* the yellow key on a season is to be pressed once more */
@@ -73,7 +73,12 @@ static void hit(float x, float y, float w, float h, int zone, int k)
 
 static int episodic(const Page *p) { return p->t.n > 1 || (p->t.n && p->t.ep[0].season); }
 /* Where the page stops once the focus is below the buttons. */
-static float rest_y(const Page *p) { return episodic(p) ? 560 : 230; }
+static float rest_y(const Page *p)
+{
+    if (!U.finger) return episodic(p) ? 560 : 230;
+    float foot = NEXT_Y + (episodic(p) ? p->likes.n ? 440 : 360 : 0) + (p->likes.n ? 44 + CARD_H + 60 : 0); /* as far as there's something to see */
+    return fmaxf(0, foot - H);
+}
 static int season_begin(const Page *p) { return p->season_at[p->season.focus]; }
 
 static int has_zone(const Page *p, int z)
@@ -519,6 +524,40 @@ static void press(Page *p)
     }
 }
 
+enum { EPISODE_PLAY, EPISODE_SEEN, EPISODE_SEASON };
+/* What can be done with the episode in focus; k: the line's. Returns how many there are. */
+static int episode_lines(const Page *p, int k, int *what)
+{
+    int line[3], n = 0;
+    line[n++] = EPISODE_PLAY;
+    if (cinema->tell_seen) line[n++] = EPISODE_SEEN;
+    if (cinema->tell_season && p->t.ep[0].season) line[n++] = EPISODE_SEASON;
+    if (what && k < n) *what = line[k];
+    return n;
+}
+
+static void episode_press(Page *p)
+{
+    int what = EPISODE_PLAY;
+    episode_lines(p, p->line, &what);
+    p->list = NO_LIST;
+    if (what == EPISODE_PLAY) press(p);
+    else if (what == EPISODE_SEEN) toggle_seen(p, season_begin(p) + p->episode.focus);
+    else {
+        p->sure = p->seasons[p->season.focus] + 1; /* (it was chosen by its words) */
+        p->sure_at = SDL_GetTicks();
+        toggle_season(p);
+    }
+}
+
+int title_hold(void)
+{
+    if (!top || top->list || top->zone != EPISODES) return 0;
+    open_list(top, EPISODE_LIST);
+    say("menu of episode %d", top->t.ep[season_begin(top) + top->episode.focus].number);
+    return 1;
+}
+
 int title_yellow(void)
 {
     if (!top || top->list || !(top->zone == SEASONS ? cinema->tell_season != NULL : top->zone == EPISODES && cinema->tell_seen)) return 0;
@@ -530,7 +569,7 @@ int title_yellow(void)
 static int lines(const Page *p)
 {
     int line[MENU_LINES];
-    return p->drawn == FOLDER_LIST ? p->folders_n : p->drawn == PEOPLE_LIST ? p->people : p->drawn == MENU_LIST ? menu_lines(p, line) : 0;
+    return p->drawn == FOLDER_LIST ? p->folders_n : p->drawn == PEOPLE_LIST ? p->people : p->drawn == MENU_LIST ? menu_lines(p, line) : p->drawn == EPISODE_LIST ? episode_lines(p, 0, NULL) : 0;
 }
 
 /* The page shows only the beginning of what it's about. */
@@ -542,6 +581,7 @@ static void list_key(Page *p, SDL_Keycode k)
     else if (k == SDLK_ESCAPE && p->menu) close_page();
     else if (k == SDLK_ESCAPE || p->list == PLOT) p->list = NO_LIST;
     else if (k == SDLK_RETURN && p->list == MENU_LIST) menu_press(p);
+    else if (k == SDLK_RETURN && p->list == EPISODE_LIST) episode_press(p);
     else if (k == SDLK_RETURN && p->list == FOLDER_LIST) toggle_folder(p);
     else if (k == SDLK_RETURN) {
         p->list = NO_LIST;
@@ -615,8 +655,9 @@ int title_drag(const Drag *d)
         if (d->tall && !d->end) roll(&p->line_first, &p->line, lines(p), LINES_SEEN, -d->by / LINE_H);
         return 1;
     }
+    if (d->tall && rest_y(p) <= 0) return 1;
     if (d->tall) {
-        p->low = drag(&p->y, &p->yv, -d->by / rest_y(p), d->end, episodic(p) || p->likes.n);
+        p->low = drag(&p->y, &p->yv, -d->by / rest_y(p), d->end, 1);
         return 1;
     }
     if (!U.held && !d->end) strip = strip_at(p, d->y, &pitch, &seen);
@@ -846,20 +887,31 @@ static void draw_list(const Page *p, float a)
     int n = lines(p), shown = n < LINES_SEEN ? n : LINES_SEEN, menu[MENU_LINES];
     if (p->drawn == MENU_LIST) menu_lines(p, menu);
     if (p->drawn == MENU_LIST && !n) shown = 3; /* about as many as there will be */
-    float w = p->drawn == MENU_LIST ? 860 : 720, h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
+    const Episode *e = p->drawn == EPISODE_LIST ? &p->t.ep[season_begin(p) + p->episode.focus] : NULL;
+    char name[220];
+    if (e) snprintf(name, sizeof name, e->title[0] ? "%d. %s" : T("Серия %d"), e->number, e->title);
+    float w = p->drawn == MENU_LIST || e ? 860 : 720, h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
     r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
-    put(U.bold, 38, p->drawn == MENU_LIST ? p->t.it.title : p->drawn == FOLDER_LIST ? T("Закладки") : T("Другие фильмы и сериалы"), x + 48, y + 62, (int)w - 96, 0, a);
+    put(U.bold, 38, e ? name : p->drawn == MENU_LIST ? p->t.it.title : p->drawn == FOLDER_LIST ? T("Закладки") : T("Другие фильмы и сериалы"), x + 48, y + 62, (int)w - 96, 0, a);
     if ((p->drawn == MENU_LIST && !n) || (p->menu && p->busy)) draw_spinner(x + w / 2, n ? y + h - 40 : y + h / 2 + 40, n ? 12 : 26, a);
     for (int k = p->line_first; k < n && k < p->line_first + shown; k++) {
         float fy = y + 112 + (k - p->line_first) * LINE_H;
-        int on = k == p->line;
+        int on = k == p->line && !U.finger;
         char s[160];
         if (on) r_shape(x + 24, fy, w - 48, LINE_H - 6, 24, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
         hit(x + 24, fy, w - 48, LINE_H - 6, ZONES, k);
         if (p->drawn == MENU_LIST) {
             menu_text(p, menu[k], s, sizeof s);
+            put_grey(U.semi, 28, s, x + 50, fy + 33, (int)w - 100, 0, a, on ? 20 : 255);
+            continue;
+        }
+        if (e) {
+            int what = EPISODE_PLAY;
+            episode_lines(p, k, &what);
+            if (what == EPISODE_SEASON) snprintf(s, sizeof s, T("Изменить отметку у всего сезона %d"), p->seasons[p->season.focus]);
+            else snprintf(s, sizeof s, "%s", what == EPISODE_SEEN ? e->seen ? T("Снять отметку о просмотре") : T("Отметить просмотренной") : e->time > 0 && !e->seen ? T("Продолжить") : T("Смотреть"));
             put_grey(U.semi, 28, s, x + 50, fy + 33, (int)w - 100, 0, a, on ? 20 : 255);
             continue;
         }
@@ -890,7 +942,7 @@ void title_draw(void)
     hits_n = 0;
     if (!p) return;
     const Title *t = &p->t;
-    float a = p->in, y = -p->y * rest_y(p), down = title_down(), hero = a * fmaxf(0, 1 - down * 2), small = a * fmaxf(0, down * 2 - 1);
+    float a = p->in, y = -p->y * rest_y(p), down = U.finger ? 0 : title_down(), hero = a * fmaxf(0, 1 - down * 2), small = a * fmaxf(0, down * 2 - 1);
     char s[500];
     if (hero > 0) {
         draw_about(&t->it, 500 + y, hero);

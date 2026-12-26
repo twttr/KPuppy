@@ -1,12 +1,16 @@
 package com.kpuppy.app;
 
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
+import android.media.AudioManager;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.view.WindowManager;
 import android.widget.RelativeLayout;
 
 import org.libsdl.app.SDLActivity;
@@ -61,6 +65,27 @@ public class KPuppyActivity extends SDLActivity {
                 setMeasuredDimension(Math.min(w, h * 16 / 9), Math.min(h, w * 3 / 4));
             }
         };
+    }
+
+    /** Of the screen's light or the sound, 0 to 1; to: below 0 only asks. Called from native code. The light is this window's own, the system's stays. */
+    static float level(boolean loud, float to) {
+        Activity a = (Activity) getContext();
+        if (loud) {
+            AudioManager sound = (AudioManager) a.getSystemService(AUDIO_SERVICE);
+            int most = sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if (to >= 0) sound.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(to * most), 0);
+            return to >= 0 ? to : (float) sound.getStreamVolume(AudioManager.STREAM_MUSIC) / most;
+        }
+        if (to >= 0) {
+            a.runOnUiThread(() -> {
+                WindowManager.LayoutParams how = a.getWindow().getAttributes();
+                how.screenBrightness = Math.max(0.01f, to);
+                a.getWindow().setAttributes(how);
+            });
+            return to;
+        }
+        float own = a.getWindow().getAttributes().screenBrightness;
+        return own >= 0 ? own : Math.min(1, Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255f);
     }
 
     /** Called from native code (platform/android/platform.c), on its workers. */

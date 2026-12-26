@@ -45,6 +45,7 @@ void platform_locale(char *out, size_t cap)
     cJSON_Delete(o);
 }
 
+float platform_level(int loud, float to) { return -1; }
 int platform_touch(void) { return -1; }
 void platform_log(const char *line) { (void)line; }
 

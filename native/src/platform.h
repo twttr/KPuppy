@@ -19,6 +19,8 @@ extern const char *const platform_data;
 void platform_log(const char *line);
 /* How it's used when the settings leave that open: 1 in the hand, by fingers; 0 as a TV; -1: always as a TV, fingers don't come. */
 int platform_touch(void);
+/* How bright the screen is (0) or how loud the sound (1), 0 to 1; to: set to that, below 0 only asked. -1: that's not for the app to do here. */
+float platform_level(int loud, float to);
 /* The letters in what an SDL_TEXTINPUT brought. */
 const char *platform_typed(const char *text);
 /* A JPEG or a WebP in RGBA, malloc'd, on any thread. It may come smaller while it still covers fit_w x fit_h. NULL: it can't be read here. */

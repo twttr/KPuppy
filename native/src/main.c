@@ -862,7 +862,7 @@ static int finger(const SDL_TouchFingerEvent *f)
     }
     int up = f->type == SDL_FINGERUP;
     if (up) down = 0;
-    S.pressed = !up && !dragged && S.screen != PLAYER;
+    S.pressed = !up && !dragged && !S.ok_done && S.screen != PLAYER; /* (a finger never lies still: held once, it isn't again) */
     if (f->type == SDL_FINGERDOWN) S.pressed_x = d.x, S.pressed_y = d.y, S.pressed_at = SDL_GetTicks();
     if (S.screen == PLAYER && !title_menu()) {
         player_finger(f->type, (int)to_x, (int)to_y);
@@ -901,13 +901,13 @@ static int finger(const SDL_TouchFingerEvent *f)
     return 1;
 }
 
-/* A finger that rests on a title opens its menu, as OK held does; on an episode it's the yellow key. */
+/* A finger that rests on a title opens its menu, as OK held does; an episode has one of its own. */
 static void finger_rests(void)
 {
     S.pressed = 0;
     if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || !point(S.pressed_x, S.pressed_y)) return;
     if (to_hold()) hold(), S.ok_done = 1;
-    else if (S.screen == TITLE && title_yellow()) S.ok_done = 1;
+    else if (S.screen == TITLE && title_hold()) S.ok_done = 1;
 }
 
 int main(int argc, char *argv[])

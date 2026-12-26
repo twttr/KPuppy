@@ -4,6 +4,7 @@
 #include "cJSON.h"
 #include "grid.h"
 #include "log.h"
+#include "platform.h"
 #include "settings.h"
 #include "subs.h"
 #include "title.h"
@@ -73,6 +74,10 @@ static struct {
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
     int pill;
     float list_in;
+    Uint32 tap_at, jump_at, level_at; /* a tap that may be the first of two; the last of those that jumped; when a level was changed */
+    int tap_side, jumped;     /* by how much in all, s */
+    int loud;                 /* which level: 0 the screen's light, 1 the sound */
+    float level;
     Cue *cue;
     int cues, subs_serial;
     char said[600];
@@ -732,14 +737,8 @@ static void step_pill(int dx)
     if (k >= 0 && k < PILLS) P.pill = k;
 }
 
-/* A held key goes by minutes after the first ten steps. */
-static void seek(const VideoInfo *v, int way)
+static void jump(const VideoInfo *v, int by)
 {
-    static Uint32 last;
-    static int held;
-    held = P.key_at - last < 300 ? held + 1 : 0;
-    last = P.key_at;
-    int by = way * (held < 10 ? 15000 : 60000);
     if (P.live || v->duration <= 0) return;
     int most = v->duration > 5000 ? v->duration - 5000 : 0;
     P.offer = -1;
@@ -747,6 +746,16 @@ static void seek(const VideoInfo *v, int way)
     if (P.seek_to > most) P.seek_to = most;
     if (P.seek_to < 0) P.seek_to = 0;
     P.seek_at = P.key_at;
+}
+
+/* A held key goes by minutes after the first ten steps. */
+static void seek(const VideoInfo *v, int way)
+{
+    static Uint32 last;
+    static int held;
+    held = P.key_at - last < 300 ? held + 1 : 0;
+    last = P.key_at;
+    jump(v, way * (held < 10 ? 15000 : 60000));
 }
 
 int player_media_key(SDL_Keycode k)
@@ -862,18 +871,50 @@ void player_key(SDL_Keycode k)
     }
 }
 
+/* A tap at a side of the film: two of them jump by 10 s, each one more by as much again. One alone waits a little till it's that. */
+static void tap_side(const VideoInfo *v, int side)
+{
+    enum { TWO = 300, MORE = 700 };
+    Uint32 now = SDL_GetTicks();
+    int more = P.tap_side == side && P.jump_at && now - P.jump_at < MORE;
+    if (!more && !(P.tap_at && P.tap_side == side)) {
+        P.tap_side = side;
+        P.tap_at = now;
+        P.jump_at = 0;
+        return;
+    }
+    P.jumped = more ? P.jumped + 10 : 10;
+    P.tap_at = 0;
+    P.jump_at = P.key_at = now;
+    jump(v, side * 10000);
+    say("play: %d s by taps", side * P.jumped);
+}
+
+/* A finger up or down the film: the light at the left, the sound at the right. */
+static void turn(int loud, float by, int end)
+{
+    if (!P.level_at || P.loud != loud || SDL_GetTicks() - P.level_at > 600) P.level = platform_level(loud, -1);
+    if (P.level < 0) return;
+    P.loud = loud;
+    P.level = fmaxf(0, fminf(1, P.level + by));
+    P.level_at = SDL_GetTicks();
+    platform_level(loud, P.level);
+    if (end) say("level: %s %.2f", loud ? "sound" : "light", P.level);
+}
+
 static int in_the_way(const VideoInfo *v) { return P.next_at || P.asked || P.back_at || P.failed || v->state == VIDEO_FAILED; }
 
 /* A tap shows what's over the film and hides it, the button in the middle pauses, and the bar goes where the finger is. */
 void player_finger(Uint32 type, int x, int y)
 {
-    static int from_x, from_y, last_y, was, moved, seeking;
+    static int from_x, from_y, last_y, was, moved, seeking, turning;
     VideoInfo v = video_info();
     Uint32 now = SDL_GetTicks();
+    Uint32 key_was = P.key_at;
     int busy = in_the_way(&v), up = type == SDL_FINGERUP;
     if (type == SDL_FINGERDOWN) {
         from_x = x, from_y = last_y = y;
-        moved = 0;
+        moved = turning = 0;
         was = P.bar > 0.5f;
         seeking = was && !busy && !P.live && P.length > 0 && P.list < 0 && y > 820 + DOWN && y < 950 + DOWN;
     }
@@ -890,6 +931,9 @@ void player_finger(Uint32 type, int x, int y)
         last_y = y;
         return;
     }
+    if (moved && !turning) turning = busy || P.list >= 0 || abs(y - from_y) < abs(x - from_x) || from_y < 60 || from_y > H - 60 ? -1 : 1; /* (the edges are the system's) */
+    if (turning > 0) turn(from_x > W / 2, (float)(last_y - y) / 800, up);
+    last_y = y;
     if (!up || moved) return;
     if (x < BACK_W && y < BACK_H && (was || busy)) {
         player_key(SDLK_ESCAPE);
@@ -900,14 +944,15 @@ void player_finger(Uint32 type, int x, int y)
         else P.list = -1;
     } else if (offered() && x > W - LEFT - 620 && y > 690 + DOWN && y < 1010 + DOWN) {
         player_key(SDLK_RETURN);
-    } else if (!was) {
-        P.key_at = now;
-    } else if (player_point(x, y) && P.zone) {
+    } else if (was && player_point(x, y) && P.zone) {
         player_key(SDLK_RETURN);
-    } else if (abs(x - W / 2) < PAUSE_R + 30 && abs(y - H / 2) < PAUSE_R + 30) {
+    } else if (was && abs(x - W / 2) < PAUSE_R + 30 && abs(y - H / 2) < PAUSE_R + 30) {
         pause_or_go(&v);
+    } else if (!P.live && P.length > 0 && abs(x - W / 2) > W / 6) {
+        P.key_at = key_was;
+        tap_side(&v, x < W / 2 ? -1 : 1);
     } else {
-        P.key_at = now - 60000;
+        P.key_at = was ? now - 60000 : now;
     }
 }
 
@@ -955,6 +1000,11 @@ static void take_voices(const VideoInfo *v)
 
 void player_tick(Uint32 now, const VideoInfo *v)
 {
+    if (P.tap_at && now - P.tap_at > 300) { /* there was no second */
+        P.tap_at = 0;
+        P.key_at = P.bar > 0.5f ? now - 60000 : now;
+        moving = 1;
+    }
     if (P.asked) {
         if (!P.ahead || P.searching) return;
         Result r = { .tag = TAG_PLAY, .a = P.asked, .status = 200, .body = P.ahead };
@@ -1168,6 +1218,32 @@ static void draw_buttons(const VideoInfo *v, float a)
     else for (int i = -1; i < 2; i += 2) r_shape(x + i * 17 - 8, y - 30, 16, 60, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
 }
 
+/* How bright or how loud it is now, and how far the taps have jumped. */
+static void draw_gestures(void)
+{
+    static Tex *icon[2];
+    Uint32 now = SDL_GetTicks();
+    float gone = (float)(now - P.level_at), x = W / 2.0f - 210, a = fminf(1, (1100 - gone) / 250);
+    if (P.level_at && a > 0) {
+        Tex **t = &icon[P.loud];
+        if (!*t) *t = gfx_icon(P.loud ? ICON_SOUND : ICON_BRIGHTNESS, 40);
+        r_shape(x, 60, 420, 76, 38, 30, 30, 34, (Uint8)(225 * a), 0, 1, 1);
+        if (*t) r_image(*t, x + 28, 78, 40, 40, 255, 255, 255, (Uint8)(255 * a), 0);
+        r_shape(x + 92, 93, 290, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
+        if (P.level > 0) r_shape(x + 92, 93, fmaxf(10, 290 * P.level), 10, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
+        moving = 1;
+    }
+    a = fminf(1, (900 - (float)(now - P.jump_at)) / 250);
+    if (P.jump_at && a > 0) {
+        char s[40];
+        x = W / 2.0f + (float)P.tap_side * W / 3;
+        snprintf(s, sizeof s, T("%+d с"), P.tap_side * P.jumped);
+        r_shape(x - 100, H / 2.0f - 48, 200, 96, 48, 20, 20, 24, (Uint8)(190 * a), 0, 1, 1);
+        put(U.bold, 42, s, x, H / 2.0f, 0, 1, a);
+        moving = 1;
+    }
+}
+
 static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
@@ -1245,6 +1321,7 @@ void player_draw(const VideoInfo *v)
         r_shape(x, y, w, 72, 36, 255, 255, 255, 245, 0, 1, 1);
         put_grey(U.semi, 30, what, x + w / 2, y + 36, 0, 1, 1, 20);
     }
+    draw_gestures();
     if (a <= 0) return;
     if (U.finger && !P.asked) draw_buttons(v, a);
     put(U.medium, 28, P.p.label, LEFT, 754 + DOWN, 1500, 0, a * 0.8f);

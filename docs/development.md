@@ -36,7 +36,8 @@ folders, the log, reading pictures) and `video.h` (the film). For another system
 
 There's one set of screens with two ways to use them. `U.touch` is the view for fingers (the setting "View", or what the device is), `U.finger` says that
 the last to be used in it was a finger: then nothing is lit as in focus, what's in sight moves with the finger (`drag()` in `ui.c`, which hands over to the
-same springs), and the buttons for going back and for a pause are drawn. A key brings the focus back. `H` is 1080, or more on a screen higher than 16:9.
+same springs), and the buttons for going back and for a pause are drawn. A key brings the focus back. In the player a finger up or down the
+left side is for the screen's light and at the right side for the sound (`platform_level()`), two taps at a side jump by 10 s. `H` is 1080, or more on a screen higher than 16:9.
 
     KPUPPY_TOUCH=1 KPUPPY_H=1200 build/host/kpuppy                # a tablet's view on a computer; script.h has "tap" and "drag"
 
