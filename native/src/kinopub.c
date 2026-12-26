@@ -19,6 +19,7 @@ static SDL_mutex *lock; /* the tokens, and renewing them once */
 static SDL_mutex *one;  /* search for a server at a time */
 static char access_token[512], refresh_token[512], leaving[512]; /* leaving: of the sign-in just given up */
 static long long expires;
+
 /* ---- tokens ---- */
 
 static void save(void)
