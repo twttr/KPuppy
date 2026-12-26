@@ -364,7 +364,7 @@ void title_take(Result *r)
         say("vote %d: %.200s", r->a, r->body ? r->body : "");
         if (failed) message(T("Не получилось проголосовать"), 4000);
         else if (kp_vote(r->body, &p->t.it)) p->vote = r->a;
-        else message(T("Кинопаб не засчитал голос. Похоже, ты уже голосовал раньше."), 5000);
+        else message(T("Ты уже голосовал, а поменять голос Кинопаб не даёт"), 5000);
         break;
     case TAG_FOLDER:
         p->busy = 0;
