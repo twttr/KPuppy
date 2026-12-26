@@ -59,7 +59,7 @@ cinema you left it in.
 | Quality | what films start in |
 | Stream | fixed: one quality from the first second; adaptive: follows the speed of the network, but starts low |
 | Audio language, subtitle language | what films start with, until you choose something else for a title |
-| Skip intros and credits | the buttons for it in the player. When it's on, introdb.app is sent the series' IMDb number, the season and the episode, and nothing about you or your account |
+| Skip intros and credits | the buttons for it in the player. When it's on, introdb.app is sent the series' IMDb number, the season and the episode, and nothing about you or your account. VoKino doesn't tell that number, so for its series Cinemeta, Stremio's open catalogue, is asked for it by the series' name |
 | Server | KinoPub only: where it sends video from |
 | 4K, HDR, HEVC | KinoPub only: whether it offers these to this TV |
 | Language | English, Russian or German; the TV's own at first |

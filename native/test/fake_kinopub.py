@@ -124,6 +124,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"\n/index-v1.m3u8?t=1\n" if name != "index-v1.m3u8" else "#EXTM3U\r\n#EXTINF:9,\r\nseg-1.ts\r\n").encode())
         if p == "/seg-1.ts":
             return self.answer(200 if server_now() == 3 else 403, {})  # only one server has the films
+        if p.startswith("/catalog/series/top/search="):  # Cinemeta's: near names, and the same one of another year
+            name = p.split("=")[1][:-5].replace("%20", " ")
+            year = 1950 + int(name.split()[-1]) % 76
+            return self.answer(200, {"metas": [{"id": "tt1", "name": name + "s", "releaseInfo": "%d" % year}, {"id": "tt2", "name": name, "releaseInfo": "%d–" % (year + 1)},
+                                               {"id": "tt0944947", "name": name, "releaseInfo": "%d–%d" % (year, year + 5)}]})
         if p == "/segments":
             if "imdb_id=tt0944947&season=1&episode=3" not in url.query:
                 return self.answer(200, {"intro": None, "recap": None, "outro": None})

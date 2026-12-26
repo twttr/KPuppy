@@ -8,7 +8,7 @@ enum { TAG_HOME = 20 }; /* its answers' tags begin here, and end before player.h
 
 enum { NO_ROWS, HOME_ROWS, MOVIE_ROWS, SERIAL_ROWS, MORE_ROWS, MY_ROWS };
 void home_open(int which, const char *name); /* asks for them, anew if they're open; NO_ROWS: only lets go of those there. name: the part's */
-int home_known(void);            /* 1: enough of them to be shown, so nothing will move under the focus; 0: not yet; -1: the cinema gave nothing */
+int home_known(void);            /* 1: enough of them to be shown, so nothing will move under the focus; 0: not yet; -1: the cinema didn't answer; -2: it has nothing there */
 void home_forget(void);          /* what's still asked for no longer matters */
 int home_asked(const Result *r); /* an API answer it still waits for */
 void home_take(Result *r, int touched); /* touched: a key or the pointer has been there since they were opened */

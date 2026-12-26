@@ -86,6 +86,7 @@ static struct {
     const char *name;         /* what they're a part of, as it's called */
     int gen;                  /* an answer to what was asked before is dropped */
     int known;                /* enough of them to be shown */
+    int failed;               /* a row's answer didn't come */
     int row;
     float y, yv;              /* the scroll, in rows */
     int stale;                /* what the account has watched or keeps has changed: its rows are to be asked for anew */
@@ -276,7 +277,7 @@ void home_open(int which, const char *name)
     }
     P.name = name;
     P.sure = NULL;
-    P.stale = P.known = P.asked = 0;
+    P.stale = P.known = P.asked = P.failed = 0;
     rows_n = sets[which].n;
     if (!rows_n) return;
     rows = sets[which].rows;
@@ -334,7 +335,7 @@ int home_known(void)
         say("rows: %s", waited ? "as they were the last time" : "as the cinema has them");
         keep_posters();
     }
-    return P.known ? 1 : known == rows_n && !waited ? -1 : 0;
+    return P.known ? 1 : known == rows_n && !waited ? (P.failed ? -1 : -2) : 0;
 }
 
 void rows_stale(void) { P.stale = 1; }
@@ -376,6 +377,7 @@ void home_take(Result *r, int touched)
             break;
         }
         if (r->status == 200) fill_row(w, r->body);
+        else P.failed = 1;
         w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
         w->state = w->n ? 1 : 2;
         if (!w->n) say("row %d: nothing (status %d)", r->a, r->status);

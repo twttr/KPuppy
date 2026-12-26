@@ -454,6 +454,33 @@ void kp_skips(const char *json, Skip skip[SKIPS])
     cJSON_Delete(o);
 }
 
+static const char *own_name(const Item *it) { return it->original[0] ? it->original : it->title; }
+
+void kp_imdb_address(const Item *it, char *path, size_t cap)
+{
+    char name[500];
+    encode(name, sizeof name, own_name(it));
+    snprintf(path, cap, "/catalog/series/top/search=%s.json", name);
+}
+
+void kp_imdb(const char *json, const Item *it, char out[16])
+{
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *m;
+    const char *name = own_name(it);
+    int foreign = 0; /* Cinemeta has the English names */
+    for (const char *c = name; *c; c++) foreign |= (unsigned char)*c >= 0x80;
+    out[0] = 0;
+    cJSON_ArrayForEach(m, at(o, "metas")) {
+        const char *id = str(m, "id");
+        if (strncmp(id, "tt", 2) || strlen(id) > 15 || id[2 + strspn(id + 2, "0123456789")] || !it->year || atoi(str(m, "releaseInfo")) != it->year) continue;
+        if (!foreign && strcasecmp(str(m, "name"), name)) continue;
+        strcpy(out, id);
+        break;
+    }
+    cJSON_Delete(o);
+}
+
 Folder *kp_folders(const char *json, const char *key, int *n)
 {
     *n = 0;

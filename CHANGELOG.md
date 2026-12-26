@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+
+- A second cinema: VoKino, for those who have an account there. The last button of the menu goes from one cinema to the other, and you stay signed in to both
+- VoKino's films and series come from several sources, which you choose in the player. History, bookmarks, watched marks and the place in a film are those of your VoKino account
+- At VoKino, when a film stands still too often or keeps breaking off, it goes on in a lower quality
+- Skipping intros and credits works at VoKino too. Cinemeta, Stremio's open catalogue, is sent the series' name for it; the same switch in the settings turns it off
+- Films in Dolby Vision had wrong colours, green and purple; now they're shown as they should be
+- A file is no longer refused because one of its audio tracks can't be played on the TV
+
 ## 1.2.0
 
 - The home screen and every other part of the menu show what they had the last time at once, posters included, and take in what's new from KinoPub meanwhile

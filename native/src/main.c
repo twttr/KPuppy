@@ -87,7 +87,7 @@ static void first_screen(void)
     if (S.screen != LOADING) return;
     int known = home_known();
     if (known > 0) S.screen = HOME;
-    else if (known) message(named("%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
+    else if (known) message(known == -2 ? T("Здесь пока пусто") : named("%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
 }
 
 static void to_other_cinema(void);
