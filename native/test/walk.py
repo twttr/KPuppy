@@ -180,7 +180,8 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (UNFIT, ["play: 2160p http HDR, 3 of 3", "play: 1080p http , 1 of 3", "status 200, 1000 bytes", "the end;"], {"VOKINO": "in", "KPUPPY_FAIL": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (SLOW, ["play: 2160p http HDR", "once more in 300 ms", "once more in 2000 ms", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_BREAK": "2", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (SLOW, ["play: 2160p http HDR", "stood still for too long at 6 s", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_SLOW": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}))
-which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
-with concurrent.futures.ThreadPoolExecutor(3) as pool:
-    wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
-sys.exit("\n".join(wrong) or None)
+if __name__ == "__main__":
+    which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]
+    sys.exit("\n".join(wrong) or None)
