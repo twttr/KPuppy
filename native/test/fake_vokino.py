@@ -112,6 +112,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.sign_in()
         if p.startswith("/image/"):
             return self.answer(open(os.path.join(root, "wide.jpg" if p.endswith("wide.jpg") else "posters/p.jpg"), "rb").read(), "image/jpeg")
+        if p.endswith(".mkv"):  # a film: a piece of it, when that's what is asked for
+            return self.answer(b"0" * 1000, status=206) if self.headers.get("Range") == "bytes=0-999" else self.answer(b"0" * 5000)
         if not p.startswith("/v2/"):
             return self.answer(b"", status=403)
         asked += 1

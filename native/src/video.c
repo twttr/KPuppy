@@ -668,7 +668,10 @@ static void *run(void *arg)
         if (B.ctx) while (B.Iteration(B.ctx, 0)) { }
         if (state != VIDEO_OFF && state != VIDEO_FAILED) {
             plane_step();
-            if (V.url && !V.loaded && SDL_GetTicks() - V.asked > (!V.heard ? 10000u : V.tries < 2 ? 20000u : 40000u)) refused(T("Медиасервер молчит"));
+            if (V.url && !V.loaded && SDL_GetTicks() - V.asked > (V.heard ? (V.tries < 2 ? 20000u : 40000u) : strstr(V.url, ".m3u8") ? 10000u : 25000u)) {
+                if (!strstr(V.url, ".m3u8")) V.tries = 2; /* a file's head may be large, and take it 18 s; the other transport wouldn't be faster */
+                refused(T("Медиасервер молчит"));
+            }
         }
         usleep(state == VIDEO_OFF ? 50000 : 10000);
     }

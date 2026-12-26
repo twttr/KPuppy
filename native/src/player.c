@@ -48,6 +48,7 @@ static struct {
     int breaks, again, place, failed; /* how many in a row; again: what's asked for goes on from place, in s; failed: given up */
     Uint32 back_at, moved_at;         /* when to go on; when the film's position last changed */
     int by_choice;                    /* again, as another source or voice was chosen */
+    int first_address;                /* tried of those there are */
     unsigned gone;                    /* the sources that gave no video, a bit for each */
     int position, steady, searched, search; /* searched: another server was looked for; search: its number */
     int searching, skips_asked;
@@ -207,6 +208,7 @@ static void play_again(int address)
     P.seek_at = 0;
     P.tried_at = SDL_GetTicks();
     look_anew();
+    P.first_address = address;
     play_address(address);
 }
 
@@ -248,7 +250,8 @@ static void start(void)
         on |= !strcmp(qualities[q], settings.quality);
         if (on) i = of_quality(qualities[q]);
     }
-    play_address(i < 0 ? 0 : i);
+    P.first_address = i < 0 ? 0 : i;
+    play_address(P.first_address);
 }
 
 static void drop_ahead(void)
@@ -310,7 +313,7 @@ static void resume(void)
     }
     P.p.from = P.live ? 0 : P.place;
     P.tried_at = P.moved_at = SDL_GetTicks();
-    P.steady = 0;
+    P.steady = P.first_address = 0;
     look_anew();
     play_address(0);
 }
@@ -335,6 +338,10 @@ static int next_source(void)
 {
     char s[200];
     P.gone |= 1u << P.p.source_now;
+    if (!strcmp(P.c.source, P.p.source[P.p.source_now])) { /* the next time not from there */
+        P.c.source[0] = 0;
+        remember();
+    }
     for (int i = 0; i < P.p.sources; i++) {
         if (P.gone >> i & 1) continue;
         snprintf(s, sizeof s, T("%s не отдаёт видео. Пробую %s"), P.p.source[P.p.source_now], P.p.source[i]);
@@ -867,11 +874,13 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (v->state == VIDEO_FAILED && !v->shown) {
         if (!P.looked) job_call(stream_look, P.p.from_where[P.address].url, TAG_LOOK, P.look_serial);
         P.looked = 1;
-        if (P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR) play_address(P.address + 1);
+        /* 4K is the last of them, and what's lower comes after it. A source's files may each take long to fail */
+        int next = P.p.n ? (P.address + 1) % P.p.n : 0, more = P.p.n && next != P.first_address && now - P.tried_at < TRY_FOR * (P.p.sources > 1 ? 4 : 1);
+        if (more) play_address(next);
         if (P.live && now - P.tried_at < CHANNEL_FOR) {
             if (!P.again_at) P.again_at = now + 2000;
             else if ((Sint32)(now - P.again_at) >= 0) P.again_at = 0, play_address(0);
-        } else if (P.look_status >= 0 && !(P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR)) { /* no address is left, and it's known why */
+        } else if (P.look_status >= 0 && !more) { /* no address is left, and it's known why */
             int refused = P.look_status == 403, silent = !P.look_status || P.look_status >= 500, gone = P.look_status == 404 || P.look_status == 410;
             if (cinema->find_server && P.id && !P.searched && (refused || (silent && !P.breaks))) search();
             else if (!P.breaks && next_source()) return;

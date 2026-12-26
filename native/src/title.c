@@ -343,8 +343,8 @@ void title_take(Result *r)
     case TAG_SEEN:
         p->busy = 0;
         if (failed) message(T("Не получилось отметить"), 4000);
-        if (r->a < 0) ask_page(p); /* a season: KinoPub knows best what's been watched now */
-        else if (failed && r->a < p->t.n) p->t.ep[r->a].seen ^= 1;
+        if (failed && r->a >= 0 && r->a < p->t.n) p->t.ep[r->a].seen ^= 1;
+        else ask_page(p); /* the cinema knows best what's been watched now, and where it was left */
         break;
     case TAG_FOLLOW:
         p->busy = 0;

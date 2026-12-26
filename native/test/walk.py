@@ -86,6 +86,8 @@ PLAYED = ["master-v1a1.m3u8?loc=2, voice -1, from 1834000 ms", "voice 2 of 10", 
           "720p/master-v1a2.m3u8?loc=2, voice -1", "video 4, season 1", "subtitles: status 404", "the end;"]
 
 
+# there: the TV can't play its 4K file, and goes on in a lower quality from the same source
+UNFIT = """300 Return;3500 Return;8000 shot /dev/null;8100 quit"""
 # there, the account: a film into the bookmarks and marked as watched, another left in the middle, an episode marked; My list, and the history without the first
 ACCOUNT = """300 Return;3500 Right;3600 Return;4500 Right;4600 Return;5500 shot /dev/null;5600 Escape;6000 Right;6100 Return;9000 Return;17000 Escape;17100 Escape;18500 shot /dev/null;
 19000 click 955,80;22000 shot /dev/null;22100 V;22300 V;28500 shot /dev/null;28600 Down;29000 shot /dev/null;29100 quit"""
@@ -172,7 +174,8 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (SEARCHED, ["&genre=%D0%B1", "&country=%D0%A1%D0%A8%D0%90&uhd=true", "/v2/search: 200", "/v2/check_auth: 200", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
         (THERE, ["1080p-dub.mkv", "3 voices in the stream", "video: voice 1 of the stream", "1080p-dub.m3u8", "1080p-cube.m3u8", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
         (SERIES, ["play: season 1, episode 2", "play: season 1, episode 3", "_1_3-dub.mkv", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
-        (ACCOUNT, ["/v2/bookmarks/add: 200", "/v2/timeline/watch: 200", "mark: ", "/v2/timeline/unwatch: 200", "/v2/timeline/list: 200", "/v2/bookmarks/bookmark_list: 200", "row 0: anew, 1", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}))
+        (ACCOUNT, ["/v2/bookmarks/add: 200", "/v2/timeline/watch: 200", "mark: ", "/v2/timeline/unwatch: 200", "/v2/timeline/list: 200", "/v2/bookmarks/bookmark_list: 200", "row 0: anew, 1", "the end;"], {"VOKINO": "in", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),
+        (UNFIT, ["play: 2160p http HDR, 3 of 3", "play: 1080p http , 1 of 3", "status 206, 1000 bytes", "the end;"], {"VOKINO": "in", "KPUPPY_FAIL": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

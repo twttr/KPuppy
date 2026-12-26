@@ -448,7 +448,7 @@ static void people(cJSON *to, const cJSON *casts)
 
 /* Where it takes videos from, the best first: what a TV of webOS 4.5 was seen to play and seek in. Not here: those it couldn't play,
  * and Coconut, which is KinoPub itself. */
-static const struct { const char *name; int films; } good[] = { { "vokino", 0 }, { "zetflix", 0 }, { "alloha", 0 }, { "mango", 1 }, { "vkmovie", 1 }, { "filmix", 0 }, { "rutube", 1 }, { "videobase", 0 } };
+static const struct { const char *name; int films; } good[] = { { "vokino", 0 }, { "zetflix", 0 }, { "mango", 1 }, { "vkmovie", 1 }, { "filmix", 0 }, { "rutube", 1 }, { "videobase", 0 }, { "alloha", 0 } }; /* (Alloha has films in AV1, which that TV can't show) */
 enum { GOOD = sizeof good / sizeof *good };
 
 /* The path of an address of theirs, without the token. */
@@ -513,7 +513,11 @@ static void add_file(cJSON *files, const cJSON *c)
     cJSON_AddStringToObject(f, "quality", known[k]);
     cJSON_AddStringToObject(f, "codec", strstr(q, "HDR") ? "HDR" : "");
     cJSON_AddStringToObject(cJSON_AddObjectToObject(f, "url"), strstr(url, ".m3u8") ? "hls" : "http", url);
-    cJSON_AddItemToArray(files, f);
+    /* the 60 frames a second are made of the film's 24: after the plain ones */
+    int to = cJSON_GetArraySize(files), smooth = strstr(q, "60FPS") || strstr(str(c, "title"), "60FPS");
+    if (smooth) cJSON_AddTrueToObject(f, "smooth");
+    while (!smooth && to && cJSON_HasObjectItem(cJSON_GetArrayItem(files, to - 1), "smooth")) to--;
+    cJSON_InsertItemInArray(files, to, f);
 }
 
 /* The videos of a source's answer; without their addresses unless they're to be played. 0: it has none. */
