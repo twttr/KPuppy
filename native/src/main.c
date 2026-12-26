@@ -17,16 +17,13 @@
 #include "cinema.h"
 #include "log.h"
 #include "net.h"
+#include "platform.h"
 #include "player.h"
 #include "settings.h"
 #include "title.h"
 #include "ui.h"
 #include "video.h"
 #include "words.h"
-#ifdef __ANDROID__
-#include <sys/system_properties.h>
-#include "android.h"
-#endif
 
 enum { TAG_PICTURE = 1, TAG_CODE, TAG_POLL, TAG_NOTIFY }; /* (home.h, player.h and title.h have their own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
@@ -125,25 +122,12 @@ static void open_part(int part)
 
 static void ask_code(void);
 
-/* What this TV is called among the account's devices: "LG webOS TV", "webOS 05.30.25", "KPuppy 1.0.0". */
+/* What this device is called among the account's: "LG webOS TV", "webOS 05.30.25", "KPuppy 1.0.0". */
 static void tell_name(void)
 {
-#ifdef __ANDROID__
-    char hardware[PROP_VALUE_MAX + 10], version[PROP_VALUE_MAX] = "";
-    __system_property_get("ro.build.version.release", version);
-    snprintf(hardware, sizeof hardware, "Android %s", version);
-#else
-    char text[4096], hardware[40], *v;
-    FILE *f = fopen("/var/run/nyx/os_info.json", "r");
-    text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
-    if (f) fclose(f);
-    cJSON *o = cJSON_Parse(text);
-    v = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "webos_manufacturing_version"));
-    if (!v || strspn(v, "0123456789.") != strlen(v)) v = "";
-    snprintf(hardware, sizeof hardware, "webOS%s%.20s", *v ? " " : "", v);
-    cJSON_Delete(o);
-#endif
-    if (cinema->tell_name) cinema->tell_name(hardware, TAG_NOTIFY, 0, 0);
+    char version[60];
+    platform_version(version, sizeof version);
+    if (cinema->tell_name) cinema->tell_name(version, TAG_NOTIFY, 0, 0);
 }
 
 void sign_out(void)
@@ -630,17 +614,6 @@ static SDL_Keycode remote_key(SDL_Keycode k)
     }
 }
 
-/* The letters of an SDL_TEXTINPUT. LG's SDL has one more number before them (the input's serial, which read as
- * text gave a byte of 1), as it has in a key's event, which is why remote_key() finds a scancode. */
-static char *typed(SDL_Event *e)
-{
-#if defined __arm__ && !defined __ANDROID__
-    return e->text.text + 4;
-#else
-    return e->text.text;
-#endif
-}
-
 /* While the TV's keyboard is up: 1, if the key is about the text. A letter comes as SDL_TEXTINPUT too. */
 static int typing_key(SDL_Keycode k)
 {
@@ -820,9 +793,7 @@ static const char *data_dir(const char *base)
     snprintf(list[1], sizeof list[1], "%s", pref ? pref : "");
     if (home) snprintf(list[2], sizeof list[2], "%s/." KPUPPY_ID, home);
     snprintf(list[3], sizeof list[3], "%sdata", base);
-    /* on a TV none of those can be written; this one can, and outlives a restart. Every app can write beside it, so the
-     * folder has to be this app's own */
-    strcpy(list[4], "/media/developer/" KPUPPY_ID);
+    if (platform_data) strcpy(list[4], platform_data);
     SDL_free(pref);
     for (int i = 0; i < 5; i++) {
         struct stat st;
@@ -914,15 +885,7 @@ int main(int argc, char *argv[])
     SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha);
     say("%s, alpha %d bits", r_gl_info(0), alpha);
     char base[400], ca[460];
-#ifdef __ANDROID__
-    android_start();
-    SDL_EnableScreenSaver(); /* (the film keeps the screen on by itself) */
-    snprintf(base, sizeof base, "%s/", SDL_AndroidGetInternalStoragePath()); /* (KPuppyActivity put the assets there) */
-#else
-    char *found = SDL_GetBasePath();
-    snprintf(base, sizeof base, "%s", found ? found : "./");
-    SDL_free(found);
-#endif
+    platform_start(base, sizeof base);
     U.medium = font(base, "Medium");
     U.semi = font(base, "SemiBold");
     U.bold = font(base, "Bold");
@@ -956,8 +919,9 @@ int main(int argc, char *argv[])
             case SDL_QUIT: running = 0; break;
             case SDL_TEXTINPUT:
                 if (S.screen != GRID || !grid_typing()) break; /* a computer's SDL sends it with every key */
-                say("the TV's keyboard: %d bytes", (int)strlen(typed(&e)));
-                if (*typed(&e)) grid_type(typed(&e)); /* (an empty one comes too, for its own bookkeeping) */
+                const char *letters = platform_typed(e.text.text);
+                say("the TV's keyboard: %d bytes", (int)strlen(letters));
+                if (*letters) grid_type(letters); /* (an empty one comes too, for its own bookkeeping) */
                 S.dirty = 1;
                 break;
             case SDL_KEYDOWN:

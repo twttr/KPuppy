@@ -3,8 +3,8 @@
 #include "disk.h"
 #include "cinema.h"
 #include "log.h"
+#include "platform.h"
 
-#include <dlfcn.h>
 #include <ctype.h>
 #include <math.h>
 #include <netdb.h>
@@ -22,10 +22,6 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 
-#ifdef __ANDROID__
-#include "android.h"
-#endif
-
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
@@ -35,7 +31,6 @@
 #define WORKERS 4
 #define TIMEOUT_S 15
 #define MAX_BODY (16u << 20)
-#define MAX_PIXELS (12L << 20)
 
 static SSL_CTX *ctx;
 
@@ -295,137 +290,15 @@ static unsigned char *shrink(const unsigned char *px, int w, int h, int nw, int 
     return out;
 }
 
-/* libwebp's WebPDecoderConfig, the same in all versions of libwebp.so.7: the TV has the library, not its header. */
-typedef struct {
-    int input[10]; /* width, height... */
-    struct {
-        int colorspace, width, height, external;
-        union { struct { unsigned char *px; int stride; size_t size; } rgba; struct { void *px[4]; int stride[4]; size_t size[4]; } yuva; } as;
-        unsigned pad[4];
-        void *own;
-    } out;
-    struct { int bypass_filtering, no_fancy_upsampling, use_cropping, crop[4], use_scaling, width, height, use_threads, room[8]; } how;
-    size_t more[16]; /* room to spare */
-} WebpSettings;
-
-/* WebP, by the TV's own library (webOS 4.5 has it): more than half of KinoPub's wide pictures are in it, 3840 x 2160 most of them. It averages
-   them down to the size wanted while it reads, on two cores, so the 33 MB of the whole are never written. */
-static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h, int fit_w, int fit_h)
-{
-    typedef int (*Info)(const unsigned char *, size_t, int *, int *);
-    typedef int (*Init)(WebpSettings *, int);
-    typedef int (*Decode)(const unsigned char *, size_t, WebpSettings *);
-#ifdef __ANDROID__
-    return android_picture(file, len, w, h, fit_w, fit_h);
-#endif
-    void *lib = dlopen("libwebp.so.7", RTLD_NOW);
-    Info info = NULL;
-    Init init = NULL;
-    Decode decode_it = NULL;
-    if (lib) {
-        *(void **)&info = dlsym(lib, "WebPGetInfo");
-        *(void **)&init = dlsym(lib, "WebPInitDecoderConfigInternal");
-        *(void **)&decode_it = dlsym(lib, "WebPDecode");
-    }
-    WebpSettings set;
-    if (!info || !init || !decode_it || !info(file, len, w, h) || (long)*w * *h > MAX_PIXELS || !init(&set, 0x0200)) return NULL;
-    float s = fmaxf((float)fit_w / *w, (float)fit_h / *h);
-    if (s < 1) {
-        *w = (int)ceilf(*w * s);
-        *h = (int)ceilf(*h * s);
-        set.how.use_scaling = 1;
-        set.how.width = *w;
-        set.how.height = *h;
-    }
-    set.how.use_threads = 1;
-    set.out.colorspace = 1; /* RGBA */
-    set.out.external = 1;
-    set.out.as.rgba.stride = *w * 4;
-    set.out.as.rgba.size = (size_t)*w * *h * 4;
-    unsigned char *rgba = set.out.as.rgba.px = malloc(set.out.as.rgba.size);
-    if (rgba && decode_it(file, len, &set)) { /* 0: well */
-        free(rgba);
-        rgba = NULL;
-    }
-    return rgba;
-}
-
-/* JPEG, by the libjpeg-turbo that comes with the app: several times faster than stb_image, and it reads a picture at 1/2, 1/4 or 1/8 size
-   at once. KinoPub has wide ones of 3840 x 2160 and 5 MB. NULL: stb_image does it. */
-static unsigned char *jpeg(const unsigned char *file, size_t len, int *w, int *h, int fit_w, int fit_h)
-{
-    typedef void *(*Init)(void);
-    typedef int (*Header)(void *, unsigned char *, unsigned long, int *, int *, int *);
-    typedef int (*Read)(void *, unsigned char *, unsigned long, unsigned char *, int, int, int, int, int);
-    typedef int (*Destroy)(void *);
-#ifdef __ANDROID__
-    return android_picture(file, len, w, h, fit_w, fit_h);
-#endif
-    void *lib = dlopen("libturbojpeg.so.0", RTLD_NOW);
-    Init init = NULL;
-    Header header = NULL;
-    Read read_it = NULL;
-    Destroy destroy = NULL;
-    if (lib) {
-        *(void **)&init = dlsym(lib, "tjInitDecompress");
-        *(void **)&header = dlsym(lib, "tjDecompressHeader2");
-        *(void **)&read_it = dlsym(lib, "tjDecompress2");
-        *(void **)&destroy = dlsym(lib, "tjDestroy");
-    }
-    void *tj = init && header && read_it && destroy ? init() : NULL;
-    static SDL_atomic_t told;
-    if (!SDL_AtomicSet(&told, 1)) say("pictures: JPEG by %s", tj ? "libjpeg-turbo" : "stb_image");
-    if (!tj) return NULL;
-    int fw, fh, sub, d = 8;
-    unsigned char *in = (unsigned char *)file, *rgba = NULL;
-    if (!header(tj, in, len, &fw, &fh, &sub) && fw > 0 && fh > 0 && (long)fw * fh <= MAX_PIXELS) {
-        while (d > 1 && ((fw + d - 1) / d < fit_w || (fh + d - 1) / d < fit_h)) d /= 2;
-        *w = (fw + d - 1) / d;
-        *h = (fh + d - 1) / d;
-        rgba = malloc((size_t)*w * *h * 4);
-        if (rgba && read_it(tj, in, len, rgba, *w, *w * 4, *h, 7 /* RGBA */, 0)) {
-            free(rgba);
-            rgba = NULL;
-        }
-    }
-    destroy(tj);
-    return rgba;
-}
-
 /* The picture as it's shown, as a JPEG in place of its file: KinoPub's wide ones take half a second to read each time, this one a few hundredths. */
 static void lighter(const Result *r, Reply *a)
 {
-    typedef void *(*Init)(void);
-    typedef int (*Write)(void *, const unsigned char *, int, int, int, int, unsigned char **, unsigned long *, int, int, int);
-    typedef int (*Destroy)(void *);
-    typedef void (*Free)(unsigned char *);
-    void *lib = dlopen("libturbojpeg.so.0", RTLD_NOW);
-    Init init = NULL;
-    Write write_it = NULL;
-    Destroy destroy = NULL;
-    Free let_go = NULL;
-    if (lib) {
-        *(void **)&init = dlsym(lib, "tjInitCompress");
-        *(void **)&write_it = dlsym(lib, "tjCompress2");
-        *(void **)&destroy = dlsym(lib, "tjDestroy");
-        *(void **)&let_go = dlsym(lib, "tjFree");
-    }
-    void *tj = init && write_it && destroy && let_go ? init() : NULL;
-    if (!tj) return;
-    unsigned char *out = NULL;
-    unsigned long n = 0;
-    if (!write_it(tj, r->rgba, r->w, r->w * 4, r->h, 7 /* RGBA */, &out, &n, 0 /* 4:4:4 */, 95, 0) && n) {
-        char *body = malloc(n + 1);
-        if (body) {
-            memcpy(body, out, n);
-            body[n] = 0;
-            free(a->body);
-            a->body = body;
-            a->len = n;
-        }
-    }
-    if (out) let_go(out);
-    destroy(tj);
+    size_t n;
+    char *body = platform_jpeg(r->rgba, r->w, r->h, &n);
+    if (!body) return;
+    free(a->body);
+    a->body = body;
+    a->len = n;
 }
 
 static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
@@ -433,11 +306,10 @@ static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
     Uint32 began = SDL_GetTicks();
     int n;
     const unsigned char *file = (const unsigned char *)a->body;
-    if (a->len > 12 && !memcmp(file + 8, "WEBP", 4)) {
-        r->rgba = webp(file, a->len, &r->w, &r->h, fit_w, fit_h);
-    } else if (a->len > 2 && file[0] == 0xff && file[1] == 0xd8 && (r->rgba = jpeg(file, a->len, &r->w, &r->h, fit_w, fit_h))) {
+    int its = a->len > 12 && (!memcmp(file + 8, "WEBP", 4) || (file[0] == 0xff && file[1] == 0xd8));
+    if (its && (r->rgba = platform_picture(file, a->len, &r->w, &r->h, fit_w, fit_h))) {
         /* done */
-    } else if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) {
+    } else if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MOST_PIXELS) {
         say("picture: %zu bytes, %d x %d, begins %.4s: %s", a->len, r->w, r->h, a->len > 12 ? a->body + 8 : "", stbi_failure_reason() ? stbi_failure_reason() : "too large");
         return;
     } else {

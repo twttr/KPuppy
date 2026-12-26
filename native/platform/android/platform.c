@@ -1,17 +1,23 @@
-/* See android.h. */
+/* Android, by way of its Java. See platform.h. */
 #include <SDL.h>
 #include <android/bitmap.h>
+#include <android/log.h>
 #include <jni.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/system_properties.h>
 
-#include "android.h"
 #include "log.h"
+#include "platform.h"
 
 static jclass activity; /* a worker's thread couldn't find the app's class by its name */
 static jmethodID picture;
 
-void android_start(void)
+const char *const platform_name = "Android";
+const char *const platform_data = NULL;
+
+void platform_start(char *base, size_t cap)
 {
     JNIEnv *env = SDL_AndroidGetJNIEnv();
     jobject it = SDL_AndroidGetActivity();
@@ -20,9 +26,32 @@ void android_start(void)
     picture = (*env)->GetStaticMethodID(env, c, "picture", "([BII)Landroid/graphics/Bitmap;");
     (*env)->DeleteLocalRef(env, c);
     (*env)->DeleteLocalRef(env, it);
+    SDL_EnableScreenSaver(); /* (the film keeps the screen on by itself) */
+    snprintf(base, cap, "%s/", SDL_AndroidGetInternalStoragePath()); /* (KPuppyActivity put the assets there) */
 }
 
-unsigned char *android_picture(const unsigned char *file, size_t len, int *w, int *h, int fit_w, int fit_h)
+void platform_version(char *out, size_t cap)
+{
+    char version[PROP_VALUE_MAX] = "";
+    __system_property_get("ro.build.version.release", version);
+    snprintf(out, cap, "Android %s", version);
+}
+
+void platform_locale(char *out, size_t cap)
+{
+    SDL_Locale *first = SDL_GetPreferredLocales();
+    snprintf(out, cap, "%s", first && first->language ? first->language : "");
+    SDL_free(first);
+}
+
+void platform_log(const char *line) { __android_log_write(ANDROID_LOG_INFO, "KPuppy", line); } /* adb logcat -s KPuppy */
+const char *platform_typed(const char *text) { return text; }
+
+/* shortcut: the wide pictures stay on the disk as they came, a Bitmap.compress() here if reading them again is slow */
+char *platform_jpeg(const unsigned char *rgba, int w, int h, size_t *len) { return NULL; }
+
+/* (read at 1/2, 1/4... of its size) */
+unsigned char *platform_picture(const unsigned char *file, size_t len, int *w, int *h, int fit_w, int fit_h)
 {
     JNIEnv *env = SDL_AndroidGetJNIEnv();
     unsigned char *rgba = NULL;

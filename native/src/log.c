@@ -1,4 +1,5 @@
 #include "log.h"
+#include "platform.h"
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -6,9 +7,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
 
 static char lines[LOG_LINES][200];
 static int count;
@@ -35,9 +33,7 @@ void say(const char *fmt, ...)
     if (n > (int)sizeof out - 1) n = sizeof out - 1;
     if (fd >= 0 && write(fd, out, (size_t)n) < 0) { /* the disk is full: the screen still has it */ }
     fputs(out, stderr);
-#ifdef __ANDROID__
-    __android_log_write(ANDROID_LOG_INFO, "KPuppy", text); /* adb logcat -s KPuppy */
-#endif
+    platform_log(text);
     snprintf(lines[count++ % LOG_LINES], sizeof lines[0], "%.1f %.180s", s, text);
     pthread_mutex_unlock(&lock);
 }

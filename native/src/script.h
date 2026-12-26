@@ -102,7 +102,7 @@ static int script(Uint32 now)
         }
         else if (!strcmp(what, "type")) {
             SDL_Event e = { .type = SDL_TEXTINPUT };
-            snprintf(typed(&e), sizeof e.text.text, "%s", arg);
+            snprintf((char *)platform_typed(e.text.text), sizeof e.text.text - 4, "%s", arg);
             SDL_PushEvent(&e);
         } else if (!key(SDL_GetKeyFromName(what), 0)) return 0;
     }

@@ -22,7 +22,7 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
-/** A film under SDL's surface, for video_android.c, which calls play(), pause()... on its own thread. The player lives on the main one. */
+/** A film under SDL's surface, for platform/android/video.c, which calls play(), pause()... on its own thread. The player lives on the main one. */
 final class Film {
     /** VideoState in video.h. */
     private static final int LOADING = 1, PLAYING = 2, PAUSED = 3, ENDED = 4, FAILED = 5;
@@ -31,7 +31,7 @@ final class Film {
     private static FrameLayout under;
     private static SurfaceView picture;
     private static ExoPlayer player;
-    private static int number, voice; // the film's, as video_android.c counts them; the track to take once they're known, or -1
+    private static int number, voice; // the film's, as platform/android/video.c counts them; the track to take once they're known, or -1
     private static boolean shown;
     private static final Runnable tick = Film::tell;
 

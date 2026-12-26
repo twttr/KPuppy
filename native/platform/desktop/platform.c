@@ -1,0 +1,20 @@
+/* A computer with Linux, for a look at the app and for its tests. See platform.h. */
+#include <SDL.h>
+#include <stdio.h>
+
+#include "platform.h"
+
+const char *const platform_name = "Computer";
+const char *const platform_data = NULL;
+
+void platform_start(char *base, size_t cap)
+{
+    char *found = SDL_GetBasePath();
+    snprintf(base, cap, "%s", found ? found : "./");
+    SDL_free(found);
+}
+
+void platform_version(char *out, size_t cap) { snprintf(out, cap, "Linux"); }
+void platform_locale(char *out, size_t cap) { snprintf(out, cap, "%s", ""); } /* (so the tests see the same words everywhere) */
+void platform_log(const char *line) { (void)line; }
+const char *platform_typed(const char *text) { return text; }

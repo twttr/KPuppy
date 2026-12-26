@@ -3,6 +3,7 @@
 #include "cJSON.h"
 #include "cinema.h"
 #include "log.h"
+#include "platform.h"
 #include "title.h"
 #include "ui.h"
 #include "words.h"
@@ -93,27 +94,13 @@ void settings_channel(int id)
     settings_save();
 }
 
-/* That of the TV's menu, till another is chosen. */
+/* That of the system's menu, till another is chosen. */
 static int menu_language(void)
 {
-#ifdef __ANDROID__
-    SDL_Locale *first = SDL_GetPreferredLocales();
-    int its = words_of_locale(first && first->language ? first->language : "");
-    SDL_free(first);
-    return its;
-#endif
-    char text[1000] = "";
-    FILE *f = fopen("/var/luna/preferences/localeInfo", "r");
-    if (f) {
-        text[fread(text, 1, sizeof text - 1, f)] = 0;
-        fclose(f);
-    }
-    cJSON *o = cJSON_Parse(text);
-    const cJSON *ui = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(o, "localeInfo"), "locales"), "UI");
-    int language = words_of_locale(cJSON_IsString(ui) ? ui->valuestring : "");
-    say("the TV's menu: %s", cJSON_IsString(ui) ? ui->valuestring : "language unknown");
-    cJSON_Delete(o);
-    return language;
+    char its[40];
+    platform_locale(its, sizeof its);
+    say("the system's menu: %s", *its ? its : "language unknown");
+    return words_of_locale(its);
 }
 
 static int saved_number(const cJSON *o, const char *key, int most, int other)
