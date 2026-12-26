@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
 
@@ -65,6 +66,14 @@ public class KPuppyActivity extends SDLActivity {
                 setMeasuredDimension(Math.min(w, h * 16 / 9), Math.min(h, w * 3 / 4));
             }
         };
+    }
+
+    /** SDL knows of the media keys only the one that does both, as "play", and an Android remote often has no other: that's F12 here (player.c). */
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int code = e.getKeyCode();
+        code = code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ? KeyEvent.KEYCODE_F12 : code == KeyEvent.KEYCODE_MEDIA_PLAY ? KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+             : code == KeyEvent.KEYCODE_MEDIA_PAUSE ? KeyEvent.KEYCODE_BREAK : 0;
+        return super.dispatchKeyEvent(code == 0 ? e : new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), code, e.getRepeatCount(), 0, e.getDeviceId(), 0, e.getFlags(), e.getSource()));
     }
 
     /** Of the screen's light or the sound, 0 to 1; to: below 0 only asks. Called from native code. The light is this window's own, the system's stays. */

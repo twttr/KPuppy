@@ -46,7 +46,7 @@ PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2300
 3000 Up;3050 Up;3060 Up;3100 Return;3150 Down;3200 Return;3700 Return;5000 Escape;5100 Up;5150 Up;5160 Up;5200 Return;5250 Down;5300 Down;5350 Down;5400 Down;5450 Down;5460 Down;
 5500 Return;6000 Return;6100 Return;7000 Up;7050 Up;7100 y;7300 y;8500 shot /dev/null;9000 y;9200 Down;9300 y;9500 Escape;10500 quit"""
 # the remote's other keys: pause, play, forward, the next episode and the one before; a film left by closing the app; channels up and down, the one watched last first
-MEDIA = """1000 Right;1400 Return;2600 Return;5000 Pause;5300 AudioPlay;5500 AudioNext;5600 shot /dev/null;6500 PageUp;8500 PageDown;10500 AudioNext;12500 quit"""
+MEDIA = """1000 Right;1400 Return;2600 Return;5000 Pause;5200 AudioPlay;5300 F12;5400 F12;5500 AudioNext;5600 shot /dev/null;6500 PageUp;8500 PageDown;10500 AudioNext;12500 quit"""
 CHANNELS = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1400 Return;2200 Up;3000 Down;3400 PageDown;3800 PageDown;4600 AudioStop;5000 shot /dev/null;5200 quit"""
 PERSON = "200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Нолан;2500 Return;2700 Right;2750 Right;2800 Right;2850 Right;2900 shot /dev/null;3000 Return;4000 quit"
 # the stream breaks off, then stands still: the film goes on each time

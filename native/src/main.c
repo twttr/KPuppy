@@ -917,6 +917,7 @@ int main(int argc, char *argv[])
     SDL_SetHint("SDL_WEBOS_CURSOR_SLEEP_TIME", "5000");
     SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
     SDL_SetHint("SDL_TOUCH_MOUSE_EVENTS", "0"); /* finger() has them */
+    SDL_SetHint("SDL_MOUSE_TOUCH_EVENTS", "0"); /* else Android's mouse is a finger as well */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         say("SDL: %s", SDL_GetError());
         return 1;
@@ -996,10 +997,10 @@ int main(int argc, char *argv[])
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = S.ok_done = 0;
                 break;
-            case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
+            case SDL_MOUSEMOTION: point(e.motion.x * W / w, e.motion.y * W / w); break;
             case SDL_MOUSEBUTTONDOWN:
-                if (S.screen == LOGIN) sign_in_to(tab_at(e.button.x, e.button.y));
-                else if ((S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
+                if (S.screen == LOGIN) sign_in_to(tab_at(e.button.x * W / w, e.button.y * W / w));
+                else if ((S.screen == LOADING && S.message[0]) || point(e.button.x * W / w, e.button.y * W / w)) {
                     if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }

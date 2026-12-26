@@ -87,7 +87,7 @@ char *disk_get(const char *key, size_t *len, int days)
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return NULL;
     time_t now = time(NULL);
-    if (!fstat(fd, &st) && st.st_size > 0 && st.st_size <= ONE && now - st.st_mtime < days * 86400L && (body = malloc((size_t)st.st_size + 1))) {
+    if (!fstat(fd, &st) && st.st_size > 0 && st.st_size <= ONE && now - st.st_mtime < (long long)days * 86400 && (body = malloc((size_t)st.st_size + 1))) {
         size_t n = 0;
         for (ssize_t k; n < (size_t)st.st_size && (k = read(fd, body + n, (size_t)st.st_size - n)) > 0;) n += (size_t)k;
         body[n] = 0;

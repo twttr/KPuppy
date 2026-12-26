@@ -73,6 +73,8 @@ shot 7-again 4
 touch 960 600
 logged 'video: playing, shown' 'back in front'
 shot 8-goes-on 3
+keys MEDIA_PLAY_PAUSE
+logged 'video: paused' 'back in front'
 keys BACK BACK
 shot 9-back
 adb shell pidof com.kpuppy.app
