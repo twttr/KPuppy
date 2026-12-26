@@ -16,7 +16,7 @@
 #include <time.h>
 
 enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD };
-enum { VOICE, SUBS, QUALITY, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
+enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
@@ -27,11 +27,12 @@ enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
 static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
 
 /* What was chosen for a title, kept for its next episodes and evenings. */
-typedef struct { char voice[250], subs[250], quality[8]; int delay; } Choice; /* subs "-": none; "": as the settings say; delay: theirs, ms */
+typedef struct { char voice[250], subs[250], quality[8], source[40]; int delay; } Choice; /* subs "-": none; "": as the settings say; delay: theirs, ms */
 static const int sizes[] = { 40, 48, 58, 70 }, places[] = { 0, 50, 100, 800 }; /* px; above the foot */
 
 static struct {
     char title[160], file[600];
+    char source[40]; /* the one the video is asked from: the one chosen, till it gives none */
     int id, asked, season, video; /* the title; asked: its id while KinoPub is waited for */
     int on, live; /* live: a TV channel, which has no length and no seeking */
     Play p;
@@ -45,6 +46,8 @@ static struct {
     /* after a break */
     int breaks, again, place, failed; /* how many in a row; again: what's asked for goes on from place, in s; failed: given up */
     Uint32 back_at, moved_at;         /* when to go on; when the film's position last changed */
+    int by_choice;                    /* again, as another source or voice was chosen */
+    unsigned gone;                    /* the sources that gave no video, a bit for each */
     int position, steady, searched, search; /* searched: another server was looked for; search: its number */
     int searching, skips_asked;
     char *ahead; /* the title as KinoPub has it now, asked for in the credits, so that the next episode doesn't wait for it */
@@ -94,6 +97,7 @@ static void recall(void)
     if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "voice"))) snprintf(P.c.voice, sizeof P.c.voice, "%s", v->valuestring);
     if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "subs"))) snprintf(P.c.subs, sizeof P.c.subs, "%s", v->valuestring);
     if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "quality"))) snprintf(P.c.quality, sizeof P.c.quality, "%s", v->valuestring);
+    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "source"))) snprintf(P.c.source, sizeof P.c.source, "%s", v->valuestring);
     if (cJSON_IsNumber(v = cJSON_GetObjectItemCaseSensitive(c, "delay")) && fabs(v->valuedouble) <= 60000) P.c.delay = (int)v->valuedouble;
     cJSON_Delete(o);
 }
@@ -107,6 +111,7 @@ static void remember(void)
     cJSON_AddStringToObject(c, "voice", P.c.voice);
     cJSON_AddStringToObject(c, "subs", P.c.subs);
     cJSON_AddStringToObject(c, "quality", P.c.quality);
+    if (P.c.source[0]) cJSON_AddStringToObject(c, "source", P.c.source);
     cJSON_AddNumberToObject(c, "delay", P.c.delay);
     cJSON_DeleteItemFromObjectCaseSensitive(o, id);
     cJSON_AddItemToObject(o, id, c);
@@ -174,7 +179,7 @@ static int mark(void)
 static void play_address(int i)
 {
     char url[2100];
-    int by_address = kp_voice_address(P.p.from_where[i].url, P.voice, url, sizeof url);
+    int by_address = kp_voice_address(P.p.from_where[i].url, P.p.apart ? 0 : P.voice, url, sizeof url) || P.p.apart;
     P.address = i;
     if (P.p.season) say("play: season %d, episode %d", P.p.season, P.p.video);
     say("play: %s %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, P.p.from_where[i].codec, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
@@ -234,7 +239,7 @@ static void start(void)
     P.key_at = P.tried_at = P.moved_at = SDL_GetTicks();
     look_anew();
     P.bar = 1;
-    P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
+    P.voice = P.p.apart ? P.p.voice_now : chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
     take_subs(!strcmp(P.c.subs, "-") ? -1 : chosen(P.p.sub, P.p.subs, P.c.subs, in_language(P.p.sub, P.p.subs, settings.subs, -1)));
     int i = of_quality(P.c.quality);
     for (int q = 0, on = 0; i < 0 && q < 4; q++) { /* the one set for all, or the next lower */
@@ -256,14 +261,15 @@ static void ask_title(void)
     P.asked = P.id;
     if (P.ahead && SDL_GetTicks() - P.ahead_at < 600000) return; /* player_tick() has it */
     drop_ahead();
-    cinema->ask_files(P.id, TAG_PLAY, P.id, 0);
+    cinema->ask_files(P.id, P.source, P.c.voice, TAG_PLAY, P.id, 0);
 }
 
 static void ask(int season, int video)
 {
     P.season = season;
     P.video = video;
-    P.breaks = P.again = P.searched = P.skips_asked = 0;
+    P.breaks = P.again = P.by_choice = P.searched = P.skips_asked = 0;
+    P.gone = 0;
     P.back_at = 0;
     memset(P.skip, 0, sizeof P.skip);
     ask_title();
@@ -307,6 +313,37 @@ static void resume(void)
     play_address(0);
 }
 
+/* The same place of it from the source and with the voice that are chosen now. */
+static void ask_otherwise(void)
+{
+    VideoInfo v = video_info();
+    P.place = now_at(&v) / 1000;
+    mark();
+    video_stop();
+    drop_subs();
+    P.list = P.seek_to = -1;
+    P.zone = P.breaks = 0;
+    P.seek_at = 0;
+    resume();
+    P.by_choice = 1;
+}
+
+/* The source gave no video: the next one that hasn't been tried. 0: there's none. */
+static int next_source(void)
+{
+    char s[200];
+    P.gone |= 1u << P.p.source_now;
+    for (int i = 0; i < P.p.sources; i++) {
+        if (P.gone >> i & 1) continue;
+        snprintf(s, sizeof s, T("%s не отдаёт видео. Пробую %s"), P.p.source[P.p.source_now], P.p.source[i]);
+        message(s, 6000);
+        strcpy(P.source, P.p.source[i]);
+        ask_otherwise();
+        return 1;
+    }
+    return 0;
+}
+
 static void search(void)
 {
     char what[60];
@@ -329,6 +366,7 @@ void play_title(const Item *it, int season, int video)
     P.id = it->id;
     snprintf(P.title, sizeof P.title, "%s", it->title);
     recall();
+    strcpy(P.source, P.c.source);
     ask(season, video);
 }
 
@@ -406,7 +444,7 @@ void player_take(Result *r)
         if (!player_mine(r)) return;
         P.asked = 0;
         int searched = P.searching, again = P.again;
-        P.searching = P.again = 0;
+        P.searching = P.again = P.by_choice = 0;
         static Play p; /* (large) */
         if (!kp_play(r->body, P.season, P.video, &p)) {
             if (searched) {
@@ -480,6 +518,7 @@ static int has_pill(int k)
     case QUALITY:
         for (int i = 1, first = (int)strcspn(P.p.from_where[0].kind, " "); i < P.p.n; i++) if (strncmp(P.p.from_where[i].kind, P.p.from_where[0].kind, (size_t)first)) return 1;
         return 0;
+    case SOURCE: return P.p.sources > 1;
     case EPISODES: return P.t.n > 1;
     default: return P.p.next_video > 0;
     }
@@ -489,6 +528,7 @@ static int rows_n(int list)
 {
     if (list == VOICE) return P.p.voices;
     if (list == SUBS) return P.p.subs + 1 + (P.subs >= 0); /* the first turns them off, the last is how they look */
+    if (list == SOURCE) return P.p.sources;
     if (list == EPISODES) return P.t.n;
     if (list == STYLE) return STYLES;
     int n = 0;
@@ -506,6 +546,7 @@ static int current_row(int list)
 {
     if (list == VOICE) return P.voice;
     if (list == SUBS) return P.subs + 1;
+    if (list == SOURCE) return P.p.source_now;
     if (list == STYLE) return -1;
     for (int k = 0; list == EPISODES && k < P.t.n; k++) if (P.t.ep[k].season == P.p.season && P.t.ep[k].number == P.p.video) return k;
     for (int k = 0; k < rows_n(QUALITY); k++) if (is_quality(P.address, quality_row(k))) return k;
@@ -580,7 +621,13 @@ static void choose(void)
     if (list == VOICE) {
         P.voice = P.row;
         key_name(&P.p.voice[P.voice], P.c.voice, sizeof P.c.voice);
-        play_again(P.address);
+        if (P.p.apart) ask_otherwise();
+        else play_again(P.address);
+    } else if (list == SOURCE) {
+        strcpy(P.c.source, P.p.source[P.row]);
+        strcpy(P.source, P.c.source);
+        P.gone = 0;
+        ask_otherwise();
     } else if (list == SUBS) {
         take_subs(P.row - 1);
         strcpy(P.c.subs, "-");
@@ -784,7 +831,7 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (v->position / 1000 - P.mark_at > 60) mark();
     if (P.id && P.p.next_video && !P.ahead_asked && v->shown && P.length > 0 && v->position > (P.skip[CREDITS].to ? P.skip[CREDITS].from : P.length - 60000) - 15000) {
         P.ahead_asked = P.id;
-        cinema->ask_files(P.id, TAG_AHEAD, P.id, 0);
+        cinema->ask_files(P.id, P.source, P.c.voice, TAG_AHEAD, P.id, 0);
     }
     if (P.cues) {
         /* the TV tells the position now and then, the words change in between */
@@ -806,7 +853,8 @@ void player_tick(Uint32 now, const VideoInfo *v)
             else if ((Sint32)(now - P.again_at) >= 0) P.again_at = 0, play_address(0);
         } else if (P.look_status >= 0 && !(P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR)) { /* no address is left, and it's known why */
             int refused = P.look_status == 403, silent = !P.look_status || P.look_status >= 500, gone = P.look_status == 404 || P.look_status == 410;
-            if (P.id && !P.searched && (refused || (silent && !P.breaks))) search();
+            if (cinema->find_server && P.id && !P.searched && (refused || (silent && !P.breaks))) search();
+            else if (!P.breaks && next_source()) return;
             else if (!P.breaks || gone || P.live || !go_on(v)) P.failed = 1;
         }
     } else if (ended) {
@@ -866,6 +914,7 @@ static void pill_text(int k, char *s, size_t cap)
     const char *kind = P.p.from_where[P.address].kind;
     if (k == VOICE) snprintf(s, cap, T("Озвучка: %s"), P.p.voice[P.voice].name);
     else if (k == SUBS) snprintf(s, cap, T("Субтитры: %s"), P.subs < 0 ? T("выключены") : P.p.sub[P.subs].name);
+    else if (k == SOURCE) snprintf(s, cap, T("Источник: %s"), P.p.source[P.p.source_now]);
     else if (k == QUALITY) snprintf(s, cap, T("Качество: %.*s"), (int)strcspn(kind, " "), kind);
     else snprintf(s, cap, "%s", k == EPISODES ? T("Серии") : T("Следующая серия"));
 }
@@ -889,7 +938,7 @@ static void row_text(int list, int k, char *name, char *more, size_t cap)
         else snprintf(name, cap, T("Серия %d"), e->number);
         if (e->season) snprintf(more, cap, T("Сезон %d"), e->season);
     } else {
-        snprintf(name, cap, "%s", quality_row(k));
+        snprintf(name, cap, "%s", list == SOURCE ? P.p.source[k] : quality_row(k));
     }
 }
 
@@ -921,14 +970,15 @@ static void draw_list(float x, float a)
 static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
+    int most = P.p.sources > 1 ? PILL_MOST - 110 : PILL_MOST; /* there are more of them */
     for (int k = 0; k < PILLS; k++) {
         char s[180];
         if (!has_pill(k)) continue;
         pill_text(k, s, sizeof s);
         int on = P.zone && P.pill == k, w = text_w(U.semi, 27, s);
-        if (w > PILL_MOST) w = PILL_MOST;
+        if (w > most) w = most;
         r_shape(x, PILL_Y, w + 60, PILL_H, PILL_H / 2.0f, on ? 255 : 90, on ? 255 : 90, on ? 255 : 100, (Uint8)((on ? 245 : 120) * a), 0, 1, 1);
-        put_grey(U.semi, 27, s, x + 30 + w / 2.0f, PILL_Y + PILL_H / 2.0f, PILL_MOST, 1, a, on ? 20 : 255);
+        put_grey(U.semi, 27, s, x + 30 + w / 2.0f, PILL_Y + PILL_H / 2.0f, most, 1, a, on ? 20 : 255);
         if (P.bar > 0.5f) hit(x, PILL_Y, w + 60, PILL_H, -1, k);
         if (P.pill == k) list_x = x;
         x += w + 60 + 18;
@@ -956,7 +1006,7 @@ void player_draw(const VideoInfo *v)
         else snprintf(s, sizeof s, "%s", P.searching ? T("Сервер не отдаёт видео. Ищу другой") : T("Видео прервалось. Продолжу с того же места"));
         put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
         draw_spinner(W / 2.0f, 540, 34, 1);
-        put(U.medium, 30, s, W / 2.0f, 640, 1500, 1, 0.8f);
+        if (!P.by_choice) put(U.medium, 30, s, W / 2.0f, 640, 1500, 1, 0.8f);
         return;
     }
     if (P.live && !v->shown && SDL_GetTicks() - P.tried_at < CHANNEL_FOR) {

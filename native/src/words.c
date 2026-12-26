@@ -155,6 +155,8 @@ static const struct { const char *is[3]; } all[] = {
     { { "Озвучка: %s", "Audio: %s", "Ton: %s" } },
     { { "Субтитры: %s", "Subtitles: %s", "Untertitel: %s" } },
     { { "выключены", "off", "aus" } },
+    { { "Источник: %s", "Source: %s", "Quelle: %s" } },
+    { { "%s не отдаёт видео. Пробую %s", "%s doesn't send the video. Trying %s", "%s liefert kein Video. Neuer Versuch mit %s" } },
     { { "Качество: %.*s", "Quality: %.*s", "Qualität: %.*s" } },
     { { "Следующая серия", "Next episode", "Nächste Folge" } },
     { { "Выключить", "Off", "Aus" } },
