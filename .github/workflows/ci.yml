@@ -22,7 +22,7 @@ jobs:
 
       - name: Test
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq libturbojpeg libsdl2-2.0-0 xvfb xauth libgles2 libegl1 libgl1-mesa-dri
+          sudo apt-get update -q && sudo apt-get install -yq libturbojpeg libsdl2-2.0-0 libwebp7 xvfb xauth libgles2 libegl1 libgl1-mesa-dri
           make -C native test
           make -C native walk
 
