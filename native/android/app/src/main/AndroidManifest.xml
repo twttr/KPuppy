@@ -5,8 +5,9 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- no backup: the sign-ins are among the files -->
-    <application android:label="KPuppy" android:icon="@mipmap/icon" android:banner="@drawable/banner" android:allowBackup="false" android:theme="@style/Black">
+    <!-- no backup: the sign-ins are among the files; clear text: some of the cinemas' streams are plain http -->
+    <application android:label="KPuppy" android:icon="@mipmap/icon" android:banner="@drawable/banner" android:allowBackup="false" android:theme="@style/Black"
+        android:usesCleartextTraffic="true">
         <activity android:name=".KPuppyActivity" android:exported="true" android:launchMode="singleInstance" android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
             <intent-filter>

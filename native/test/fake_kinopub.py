@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A made-up KinoPub for the preview: fake_kinopub.py <folder> [port].
 
-The folder has posters/*.jpg and catalog.tsv (poster, year, "Русское / Original"). The first two polls of a sign-in are answered
+The folder has posters/*.jpg and catalog.tsv (poster, year, "Русское / Original"), and may have film/, an HLS stream that all titles play. The first two polls of a sign-in are answered
 "not yet". Odd titles have no wide frame, as some of KinoPub's don't. KPUPPY_ASKED=<file>: writes down what it's asked for."""
 import http.server, json, os, sys, urllib.parse
 root, port = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8099
@@ -119,6 +119,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         p = url.path
         if p.startswith("/posters/") or p in ("/wide.jpg", "/catalog.tsv"):
             return self.answer(200, open(os.path.join(root, p.lstrip("/")), "rb").read(), "image/jpeg")
+        if p.endswith((".m3u8", ".ts")) and os.path.isdir(root + "/film"):  # a real one, for a player that plays (emulator.sh)
+            return self.answer(200, open(os.path.join(root, "film", "index.m3u8" if p.endswith(".m3u8") else os.path.basename(p)), "rb").read())
         if p.endswith(".m3u8"):
             name = p.split("/")[-1]
             return self.answer(200, ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"\n/index-v1.m3u8?t=1\n" if name != "index-v1.m3u8" else "#EXTM3U\r\n#EXTINF:9,\r\nseg-1.ts\r\n").encode())

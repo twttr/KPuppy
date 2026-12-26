@@ -891,6 +891,7 @@ int main(int argc, char *argv[])
     char base[400], ca[460];
 #ifdef __ANDROID__
     android_start();
+    SDL_EnableScreenSaver(); /* (the film keeps the screen on by itself) */
     snprintf(base, sizeof base, "%s/", SDL_AndroidGetInternalStoragePath()); /* (KPuppyActivity put the assets there) */
 #else
     char *found = SDL_GetBasePath();

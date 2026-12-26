@@ -1,6 +1,6 @@
 #!/bin/bash
 # The debug APK on an Android emulator with a stand-in KinoPub: keys and fingers, pictures of the screen in build/emulator.
-# Needs ANDROID_HOME and KVM. Fails when the app dies or doesn't get as far as its rows.
+# Needs ANDROID_HOME, KVM and ffmpeg. Fails when the app dies or the film doesn't play.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=build/emulator IMAGE="system-images;android-34;google_apis;x86_64"
@@ -17,6 +17,9 @@ for i in $(seq 24); do
     python3 -c "import colorsys, sys; sys.path.insert(0, 'test'); from walk import png
 sys.stdout.buffer.write(png(300, 450, [int(255 * c) for c in colorsys.hsv_to_rgb($i / 24, 0.6, 0.6)]))" >"$OUT/cinema/posters/p$i.jpg"
 done >$OUT/cinema/catalog.tsv
+mkdir -p $OUT/cinema/film
+ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x536:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -c:a aac \
+    -f hls -hls_time 6 -hls_playlist_type vod $OUT/cinema/film/index.m3u8
 python3 test/fake_kinopub.py $OUT/cinema >$OUT/kinopub.log 2>&1 &
 timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 adb reverse tcp:8099 tcp:8099
@@ -35,13 +38,15 @@ shot 3-swipe
 adb shell input tap $((w / 2)) $((h * 3 / 4))
 shot 4-title 4
 keys DPAD_CENTER
-shot 5-player 5
+shot 5-player 8
+keys DPAD_RIGHT DPAD_CENTER
+shot 6-seek 4
 keys BACK BACK
-shot 6-back
+shot 7-back
 keys HOME
 sleep 2
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity
-shot 7-again 3
+shot 8-again 3
 adb logcat -d -s KPuppy:* >$OUT/kpuppy.log
 adb shell pidof com.kpuppy.app
-grep -q 'first frame' $OUT/kpuppy.log
+grep -q 'video: playing, shown' $OUT/kpuppy.log

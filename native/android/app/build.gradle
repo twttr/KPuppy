@@ -7,7 +7,7 @@ def number = app.version.tokenize('.')*.toInteger()
 
 android {
     namespace 'com.kpuppy.app'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId app.id
         minSdk 24
@@ -37,4 +37,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     lint { checkReleaseBuilds false } // most of it is SDL's code
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.10.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.10.1'
 }

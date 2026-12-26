@@ -3,6 +3,7 @@ package com.kpuppy.app;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.PixelFormat;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -34,6 +35,10 @@ public class KPuppyActivity extends SDLActivity {
         RelativeLayout.LayoutParams middle = new RelativeLayout.LayoutParams(-1, -1);
         middle.addRule(RelativeLayout.CENTER_IN_PARENT);
         mSurface.setLayoutParams(middle);
+        // the film under it, seen where nothing is drawn
+        mSurface.setZOrderMediaOverlay(true);
+        mSurface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
+        mLayout.addView(Film.view(this), 0, new RelativeLayout.LayoutParams(-1, -1));
     }
 
     /** The native code reads files, not what's inside the package. */
