@@ -15,7 +15,20 @@
 | Play, Pause, Stop, rewind, fast forward | | | the same |
 | CH up, CH down | | | the next and the previous episode or channel |
 
-The Magic Remote's pointer works too.
+The Magic Remote's pointer works too. On Android TV the arrows, the middle button, Back and the keys for playing do the same.
+
+## Fingers
+
+On a tablet or a phone the app has a view for fingers. "View" in the settings changes between it and the TV's.
+
+| Gesture | Browsing | Player |
+|---|---|---|
+| Tap | open | show or hide the buttons and the film's bar; on the bar: go there |
+| Two taps at the left or the right side | | 10 seconds back or forward, and 10 more with each further tap |
+| Up or down | move the page or the list | on the left side: the brightness, in this app only; on the right side: the volume |
+| Hold | a title's menu; on an episode: play, watched or not, the same for the whole season | |
+
+A tap on the field in Search opens the device's keyboard. A bookmark folder can't be deleted with fingers yet, nor a title taken out of one.
 
 ## Playing
 
@@ -32,8 +45,8 @@ The Magic Remote's pointer works too.
 
 ## Browsing
 
-- What you saw the last time is there at once, and changes as the cinema answers. It's kept on the TV, 32 MB at most, and deleted when you sign out.
-- The menu of a title (OK held): play, bookmarks, the watchlist, watched. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history at the cinema, so it asks for a second OK.
+- What you saw the last time is there at once, and changes as the cinema answers. It's kept on the device, 32 MB at most, and deleted when you sign out.
+- The menu of a title (OK or a finger held): play, bookmarks, the watchlist, watched. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history at the cinema, so it asks for a second OK.
 - In the last 7 days of your KinoPub subscription the app says when it ends, once a day.
 
 ## VoKino
@@ -45,7 +58,7 @@ cinema you left it in.
 - The player has one more button there, Source: the same film from another place, with other voices and qualities. Try another one when
   a film doesn't start or stops after a jump.
 - The quality 1080p60 is made smoother, to 60 frames a second, and is often a much smaller file: try it when 1080p stops to load. 4K needs about
-  25 Mbit/s at the TV.
+  25 Mbit/s at the device.
 - When a film from there stands still too often or breaks off twice, it goes on in a lower quality, and says so.
 - A voice that has no name in the file is called "Track 3".
 - The place in a film, the watched marks, the history and the bookmarks are those of your VoKino account. It has one list of bookmarks, no folders,
@@ -61,7 +74,8 @@ cinema you left it in.
 | Audio language, subtitle language | what films start with, until you choose something else for a title |
 | Skip intros and credits | the buttons for it in the player. When it's on, introdb.app is sent the series' IMDb number, the season and the episode, and nothing about you or your account. VoKino doesn't tell that number, so for its series Cinemeta, Stremio's open catalogue, is asked for it by the series' name |
 | Server | KinoPub only: where it sends video from |
-| 4K, HDR, HEVC | KinoPub only: whether it offers these to this TV |
-| Language | English, Russian or German; the TV's own at first |
+| 4K, HDR, HEVC | KinoPub only: whether it offers these to this device |
+| View | for a TV and its remote, or for fingers; Auto takes what the device is |
+| Language | English, Russian or German; the device's own at first |
 
 A film stuttering, or the server refuses it (403)? Try another server first (after a 403 KPuppy does so itself). Then a lower quality, or check your VPN.

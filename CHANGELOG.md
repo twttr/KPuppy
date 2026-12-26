@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- KPuppy runs on Android 7 and later: TVs, tablets and phones
+- KPuppy runs on Android 7 and later: TVs, tablets and phones. Each release has an `.apk` for them next to the TV's `.ipk`
 - A view for fingers, chosen by itself on a tablet or a phone; "View" in the settings changes it. Lists follow the finger, a tap opens, and a finger held on a title or an episode opens its menu
 - In the player, a finger up or down the left side changes the brightness and on the right side the volume; two taps at a side go 10 s back or forward, and each further tap adds as much
 - The sign-in shows both cinemas, KinoPub and VoKino, as tabs

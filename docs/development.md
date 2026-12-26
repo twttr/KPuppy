@@ -1,6 +1,6 @@
 # Development
 
-KPuppy is a client for online cinemas, a native app in C (`native/`), drawn by the TV's GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
+KPuppy is a client for online cinemas, a native app in C (`native/`), for LG's webOS and for Android, drawn by the GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
 history up to the tag `v0.0.9`.
 
 | Folder | What's there |
@@ -68,7 +68,7 @@ VoKino has no published API; `vokino.c` was written from what its site asks for.
 
 `KPUPPY_VOKINO=127.0.0.1:<port>` points the app at `fake_vokino.py`.
 
-## Video
+## Video on webOS
 
 Before webOS 5 the picture is on a single video plane under the app's window, so the window over a film is transparent.
 The TV's media server (`luna://com.webos.media`) runs the stream, and `libAcbAPI.so.1` turns the plane on. The order
@@ -100,6 +100,6 @@ takes key presses and pictures of its screen from a file there, `/tmp/com.kpuppy
 
 ## Releasing
 
-1. Set the version in `native/webos/appinfo.json` and write it up in `CHANGELOG.md`.
-2. Push the tag `v<version>`. The workflow builds the package, makes the release with the text from the changelog, and updates
+1. Set the version in `native/webos/appinfo.json` (the Android app takes it from there) and write it up in `CHANGELOG.md`.
+2. Push the tag `v<version>`. The workflow builds the packages for webOS and Android, makes the release with both and the text from the changelog, and updates
    [webos-apps](https://github.com/twttr/webos-apps), where Homebrew Channel finds it.
