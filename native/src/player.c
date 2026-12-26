@@ -15,7 +15,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS };
+enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD };
 enum { VOICE, SUBS, QUALITY, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
@@ -47,6 +47,9 @@ static struct {
     Uint32 back_at, moved_at;         /* when to go on; when the film's position last changed */
     int position, steady, searched, search; /* searched: another server was looked for; search: its number */
     int searching, skips_asked;
+    char *ahead; /* the title as KinoPub has it now, asked for in the credits, so that the next episode doesn't wait for it */
+    int ahead_asked; /* the title's id; 0: not yet */
+    Uint32 ahead_at;
     Skip skip[SKIPS];
     int offer; /* the part it's in, or -1 */
     Uint32 offer_at;
@@ -244,10 +247,19 @@ static void start(void)
     play_address(i < 0 ? 0 : i);
 }
 
+static void drop_ahead(void)
+{
+    free(P.ahead);
+    P.ahead = NULL;
+    P.ahead_asked = 0;
+}
+
 static void ask_title(void)
 {
     char path[64];
     P.asked = P.id;
+    if (P.ahead && SDL_GetTicks() - P.ahead_at < 600000) return; /* player_tick() has it */
+    drop_ahead();
     snprintf(path, sizeof path, "/v1/items/%d", P.id);
     job_api(path, NULL, TAG_PLAY, P.id, 0);
 }
@@ -283,6 +295,7 @@ static int go_on(const VideoInfo *v)
 /* KinoPub's addresses go out of date, and each time name another machine: they're asked for anew. */
 static void resume(void)
 {
+    drop_ahead();
     P.back_at = 0;
     P.failed = 0;
     if (P.id) {
@@ -303,6 +316,7 @@ static void search(void)
 {
     char what[60];
     P.searched = P.again = P.searching = 1;
+    drop_ahead();
     if (!P.breaks) P.place = P.p.from;
     P.asked = P.id;
     P.season = P.p.season;
@@ -315,6 +329,7 @@ static void search(void)
 void play_title(const Item *it, int season, int video)
 {
     if (P.asked) return;
+    drop_ahead();
     P.live = 0;
     P.id = it->id;
     snprintf(P.title, sizeof P.title, "%s", it->title);
@@ -325,6 +340,7 @@ void play_title(const Item *it, int season, int video)
 /* A stream that isn't of a title. */
 static void play_other(const char *title, const char *label, const char *kind, const char *url)
 {
+    drop_ahead();
     P.id = P.asked = P.breaks = P.again = 0;
     memset(P.skip, 0, sizeof P.skip);
     P.t.n = 0;
@@ -379,6 +395,7 @@ void player_leave(void)
     video_stop();
     drop_subs();
     player_forget();
+    drop_ahead();
     P.on = 0;
     P.next_at = P.back_at = 0;
     player_screen(0, told || !P.id);
@@ -418,6 +435,7 @@ void player_take(Result *r)
         }
         P.p = p;
         if (again) P.p.from = P.place;
+        drop_ahead();
         kp_title(r->body, &P.t);
         start();
         if (settings.skips && P.p.season && P.p.imdb[0] && !P.skips_asked) {
@@ -432,6 +450,12 @@ void player_take(Result *r)
         if (!P.on || r->a != P.id || r->b != P.p.season * 10000 + P.p.video) return;
         kp_skips(r->status == 200 ? r->body : NULL, P.skip);
         say("skips: status %d, recap to %d, intro to %d, credits from %d s", r->status, P.skip[RECAP].to / 1000, P.skip[INTRO].to / 1000, P.skip[CREDITS].from / 1000);
+        break;
+    case TAG_AHEAD:
+        if (r->status != 200 || !P.on || P.asked || r->a != P.id || r->a != P.ahead_asked || P.ahead) return;
+        P.ahead = r->body;
+        P.ahead_at = SDL_GetTicks();
+        r->body = NULL;
         break;
     case TAG_MARK:
         P.marks--;
@@ -719,7 +743,15 @@ int player_point(int x, int y)
 
 void player_tick(Uint32 now, const VideoInfo *v)
 {
-    if (P.asked) return;
+    if (P.asked) {
+        if (!P.ahead || P.searching) return;
+        Result r = { .tag = TAG_PLAY, .a = P.asked, .status = 200, .body = P.ahead };
+        P.ahead = NULL;
+        say("play: KinoPub was asked ahead");
+        player_take(&r);
+        free(r.body);
+        return;
+    }
     if (P.next_at) {
         if ((Sint32)(now - P.next_at) >= 0) play_next();
         return;
@@ -755,6 +787,12 @@ void player_tick(Uint32 now, const VideoInfo *v)
     }
     if (v->duration > 0) P.length = v->duration;
     if (v->position / 1000 - P.mark_at > 60) mark();
+    if (P.id && P.p.next_video && !P.ahead_asked && v->shown && P.length > 0 && v->position > (P.skip[CREDITS].to ? P.skip[CREDITS].from : P.length - 60000) - 15000) {
+        char path[64];
+        P.ahead_asked = P.id;
+        snprintf(path, sizeof path, "/v1/items/%d", P.id);
+        job_api(path, NULL, TAG_AHEAD, P.id, 0);
+    }
     if (P.cues) {
         /* the TV tells the position now and then, the words change in between */
         int ms = v->position, since = (int)(now - v->at);

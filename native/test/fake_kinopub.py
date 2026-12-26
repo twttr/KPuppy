@@ -8,7 +8,8 @@ root, port = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8099
 titles = [l.rstrip("\n").split("\t") for l in open(os.path.join(root, "catalog.tsv"), encoding="utf-8") if l[0] != "#"]
 plot = ("Экспедиция возвращается на Землю с грузом, о котором никто не решается говорить вслух. Пока власти ищут объяснение, "
         "в маленьком городке пропадают люди, а единственный свидетель уверен, что времени осталось до рассвета. "
-        "Молодой журналист берётся за расследование и понимает, что искать придётся среди своих.")
+        "Молодой журналист берётся за расследование и понимает, что искать придётся среди своих. "
+        "Чем ближе он к разгадке, тем меньше остаётся тех, кому можно верить, и тем чаще ему снится берег, на котором он никогда не был.")
 polls, told = 0, []
 seen, followed = {(5, 1, 1), (5, 1, 2)}, {10}  # (title, season, episode); titles
 folders = [{"id": 1, "title": "Посмотреть вечером", "count": 12}, {"id": 2, "title": "Для всей семьи", "count": 3}, {"id": 3, "title": "Документальное", "count": 0}]
@@ -146,7 +147,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p == "/v1/watching/marktime":
             return self.answer(200, {"status": 200})
         if p == "/v1/user":
-            return self.answer(200, {"user": {"username": "kinoman", "subscription": {"active": True, "end_time": 1803859200, "days": 60}}})
+            return self.answer(200, {"user": {"username": "kinoman", "subscription": {"active": True, "end_time": int(os.environ.get("KPUPPY_ENDS", 1803859200)), "days": 60}}})
         if p == "/v1/device/info":
             now = {}
             for t in told:

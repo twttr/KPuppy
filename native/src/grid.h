@@ -15,6 +15,7 @@ void grid_channel_stays(void);     /* the one that plays is among the ones watch
 void grid_next_channel(int way);  /* the one after or before that plays */
 void grid_name(void);            /* a new folder of bookmarks */
 void grid_close(void);
+const Item *grid_item(void);      /* the title in focus, or NULL */
 int grid_is_open(void);
 int grid_is_part(void);          /* it's the search or the channels, parts of the menu */
 int grid_asked(const Result *r); /* an API answer it still waits for */

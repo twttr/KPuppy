@@ -1,5 +1,6 @@
 /* A small HTTPS client over OpenSSL and the workers that use it. See net.h. */
 #include "net.h"
+#include "disk.h"
 #include "kinopub.h"
 #include "log.h"
 
@@ -278,22 +279,52 @@ static unsigned char *shrink(const unsigned char *px, int w, int h, int nw, int 
     return out;
 }
 
-/* WebP, by the TV's own library (webOS 4.5 has it): some of KinoPub's wide pictures are in it. */
-static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h)
+/* libwebp's WebPDecoderConfig, the same in all versions of libwebp.so.7: the TV has the library, not its header. */
+typedef struct {
+    int input[10]; /* width, height... */
+    struct {
+        int colorspace, width, height, external;
+        union { struct { unsigned char *px; int stride; size_t size; } rgba; struct { void *px[4]; int stride[4]; size_t size[4]; } yuva; } as;
+        unsigned pad[4];
+        void *own;
+    } out;
+    struct { int bypass_filtering, no_fancy_upsampling, use_cropping, crop[4], use_scaling, width, height, use_threads, room[8]; } how;
+    size_t more[16]; /* room to spare */
+} WebpSettings;
+
+/* WebP, by the TV's own library (webOS 4.5 has it): more than half of KinoPub's wide pictures are in it, 3840 x 2160 most of them. It averages
+   them down to the size wanted while it reads, on two cores, so the 33 MB of the whole are never written. */
+static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h, int fit_w, int fit_h)
 {
     typedef int (*Info)(const unsigned char *, size_t, int *, int *);
-    typedef unsigned char *(*Decode)(const unsigned char *, size_t, unsigned char *, size_t, int);
+    typedef int (*Init)(WebpSettings *, int);
+    typedef int (*Decode)(const unsigned char *, size_t, WebpSettings *);
     void *lib = dlopen("libwebp.so.7", RTLD_NOW);
     Info info = NULL;
-    Decode into = NULL;
+    Init init = NULL;
+    Decode decode_it = NULL;
     if (lib) {
         *(void **)&info = dlsym(lib, "WebPGetInfo");
-        *(void **)&into = dlsym(lib, "WebPDecodeRGBAInto");
+        *(void **)&init = dlsym(lib, "WebPInitDecoderConfigInternal");
+        *(void **)&decode_it = dlsym(lib, "WebPDecode");
     }
-    if (!info || !into || !info(file, len, w, h) || (long)*w * *h > MAX_PIXELS) return NULL;
-    size_t size = (size_t)*w * *h * 4;
-    unsigned char *rgba = malloc(size);
-    if (rgba && !into(file, len, rgba, size, *w * 4)) {
+    WebpSettings set;
+    if (!info || !init || !decode_it || !info(file, len, w, h) || (long)*w * *h > MAX_PIXELS || !init(&set, 0x0200)) return NULL;
+    float s = fmaxf((float)fit_w / *w, (float)fit_h / *h);
+    if (s < 1) {
+        *w = (int)ceilf(*w * s);
+        *h = (int)ceilf(*h * s);
+        set.how.use_scaling = 1;
+        set.how.width = *w;
+        set.how.height = *h;
+    }
+    set.how.use_threads = 1;
+    set.out.colorspace = 1; /* RGBA */
+    set.out.external = 1;
+    set.out.as.rgba.stride = *w * 4;
+    set.out.as.rgba.size = (size_t)*w * *h * 4;
+    unsigned char *rgba = set.out.as.rgba.px = malloc(set.out.as.rgba.size);
+    if (rgba && decode_it(file, len, &set)) { /* 0: well */
         free(rgba);
         rgba = NULL;
     }
@@ -339,13 +370,49 @@ static unsigned char *jpeg(const unsigned char *file, size_t len, int *w, int *h
     return rgba;
 }
 
+/* The picture as it's shown, as a JPEG in place of its file: KinoPub's wide ones take half a second to read each time, this one a few hundredths. */
+static void lighter(const Result *r, Reply *a)
+{
+    typedef void *(*Init)(void);
+    typedef int (*Write)(void *, const unsigned char *, int, int, int, int, unsigned char **, unsigned long *, int, int, int);
+    typedef int (*Destroy)(void *);
+    typedef void (*Free)(unsigned char *);
+    void *lib = dlopen("libturbojpeg.so.0", RTLD_NOW);
+    Init init = NULL;
+    Write write_it = NULL;
+    Destroy destroy = NULL;
+    Free let_go = NULL;
+    if (lib) {
+        *(void **)&init = dlsym(lib, "tjInitCompress");
+        *(void **)&write_it = dlsym(lib, "tjCompress2");
+        *(void **)&destroy = dlsym(lib, "tjDestroy");
+        *(void **)&let_go = dlsym(lib, "tjFree");
+    }
+    void *tj = init && write_it && destroy && let_go ? init() : NULL;
+    if (!tj) return;
+    unsigned char *out = NULL;
+    unsigned long n = 0;
+    if (!write_it(tj, r->rgba, r->w, r->w * 4, r->h, 7 /* RGBA */, &out, &n, 0 /* 4:4:4 */, 95, 0) && n) {
+        char *body = malloc(n + 1);
+        if (body) {
+            memcpy(body, out, n);
+            body[n] = 0;
+            free(a->body);
+            a->body = body;
+            a->len = n;
+        }
+    }
+    if (out) let_go(out);
+    destroy(tj);
+}
+
 static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
 {
     Uint32 began = SDL_GetTicks();
     int n;
     const unsigned char *file = (const unsigned char *)a->body;
     if (a->len > 12 && !memcmp(file + 8, "WEBP", 4)) {
-        r->rgba = webp(file, a->len, &r->w, &r->h);
+        r->rgba = webp(file, a->len, &r->w, &r->h, fit_w, fit_h);
     } else if (a->len > 2 && file[0] == 0xff && file[1] == 0xd8 && (r->rgba = jpeg(file, a->len, &r->w, &r->h, fit_w, fit_h))) {
         /* done */
     } else if (!stbi_info_from_memory(file, (int)a->len, &r->w, &r->h, &n) || (long)r->w * r->h > MAX_PIXELS) {
@@ -355,7 +422,7 @@ static void decode(Result *r, const Reply *a, int fit_w, int fit_h)
         r->rgba = stbi_load_from_memory(file, (int)a->len, &r->w, &r->h, &n, 4);
     }
     if (!r->rgba) return;
-    if (SDL_GetTicks() - began > 300) say("picture: %zu KB took %u ms to read", a->len / 1024, SDL_GetTicks() - began);
+    if (SDL_GetTicks() - began > 300) say("picture: %s of %zu KB took %u ms to read, %d x %d", file[0] == 0xff ? "JPEG" : "WebP or PNG", a->len / 1024, SDL_GetTicks() - began, r->w, r->h);
     float s = fmaxf((float)fit_w / r->w, (float)fit_h / r->h);
     if (s >= 1) return;
     int nw = (int)ceilf(r->w * s), nh = (int)ceilf(r->h * s);
@@ -456,17 +523,22 @@ static int worker(void *arg)
             j->fn(r);
         } else if (j->fit_w) {
             Reply a = kept_get(j->url);
-            int had = a.status == 200;
-            if (!had) a = http(j->url, NULL, NULL);
+            int had = a.status == 200, on_disk = 0;
+            if (!had && (a.body = disk_get(j->url, &a.len, FOR_GOOD))) a.status = 200, on_disk = 1;
+            if (!a.status) a = http(j->url, NULL, NULL);
             r->status = a.status;
             if (a.status == 200) {
                 /* one at a time: a large one takes tens of megabytes, and a core the frame could use. Posters don't wait for one */
                 SDL_mutex *turn = decoding[j->fit_w < 480];
                 SDL_LockMutex(turn);
+                Uint32 began = SDL_GetTicks();
                 decode(r, &a, j->fit_w, j->fit_h);
+                if (r->rgba && !had && !on_disk && SDL_GetTicks() - began > 100) lighter(r, &a);
                 if (r->rgba && net_decoded) net_decoded(r);
                 SDL_UnlockMutex(turn);
             }
+            if (r->rgba && !had && !on_disk) disk_put(j->url, a.body, a.len);
+            if (!r->rgba && on_disk) disk_drop(j->url);
             if (r->rgba && !had) kept_put(j->url, a.body, a.len);
             else free(a.body);
             if (!r->rgba) say("picture: status %d, not shown", a.status);

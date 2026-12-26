@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The whole app, built with CHECK=1, walked through its screens by a script on a stand-in KinoPub: an error with memory fails it.
 Needs xvfb-run and Mesa."""
-import concurrent.futures, os, re, struct, subprocess, sys, tempfile, zlib
+import concurrent.futures, os, re, struct, subprocess, sys, tempfile, time, zlib
 
 here = os.path.dirname(os.path.abspath(__file__))
 KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;3500 Return;3900 Escape;4000 Right;4100 Return;4400 Return;
@@ -57,8 +57,13 @@ SERVERS = "1000 Return;2300 Return;5000 shot /dev/null;13000 quit"
 EXTRAS = """1000 Right;1400 Return;2600 Return;4500 shot /dev/null;4600 Return;6200 Down;6300 S;6400 Down;6450 Down;6500 Return;7500 S;7550 Down;7600 Down;7650 Down;7700 Return;
 7800 Return;7900 Down;7950 Right;8000 Down;8050 Return;8100 Down;8150 Right;8200 Right;8250 Left;8400 shot /dev/null;8500 Escape;8600 Escape;10500 shot /dev/null;10600 Return;
 12500 Down;12600 Right;12700 Right;12800 Right;12900 Return;13000 Right;13100 Right;13200 Left;13250 Down;13400 shot /dev/null;13500 Return;15500 quit"""
+# OK held: a film watched, then out of the history; a series followed, its episode watched, in a folder; what it's about, whole
+HOLD = """500 hold;1500 shot /dev/null;1600 Down;1650 Down;1700 Return;2300 Down;2350 Return;2400 Return;3600 Right;3700 hold;4700 Down;4750 Down;4800 Return;5400 Down;
+5450 Return;6000 Up;6050 Up;6100 Return;7000 shot /dev/null;7100 Return;7600 Escape;7700 Escape;7900 Return;9000 Up;9400 shot /dev/null;9500 Down;9700 Down;9750 Down;
+9800 Down;9850 hold;10800 shot /dev/null;10900 Escape;11000 Escape;11500 quit"""
+HOME = "2500 quit"
 START = 4000  # ms for the first screen to come, on a slow machine
-WANTED = ["/v1/device/notify: 200", "row 1: anew, ", "page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
+WANTED = ["/v1/device/notify: 200", "page of title", "play: ", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "/v1/bookmarks/add: 500", "picture of the screen", "parts, ms", "the end;"]
 PLAYED = ["master-v1a1.m3u8?loc=2, voice -1, from 1834000 ms", "voice 2 of 10", "1080p/master-v1a2.m3u8?loc=2, voice -1", "subtitles: status 200, 3000 lines",
           "720p/master-v1a2.m3u8?loc=2, voice -1", "video 4, season 1", "subtitles: status 404", "the end;"]
 
@@ -80,12 +85,17 @@ def walk(number, keys, wanted, more):
         settings = more.pop("KPUPPY_SETTINGS", None)
         if settings:
             open(d + "/settings.json", "w").write(settings)
+        first = more.pop("FIRST", None)
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
-        server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)])
+        server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, **more))
         try:
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
             env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
+            if first:  # a run before this one, whose rows and pictures are there at once; then KinoPub may be gone
+                subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT="6000 quit"), timeout=120, stdout=subprocess.DEVNULL)
+                if first == "gone":
+                    server.kill()
             run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         finally:
@@ -111,7 +121,10 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (PERSON, ["page of title 7", "the end;"], {}),
         (BREAKS, ["play: broke off at ", "once more in 300 ms", "once more in 2000 ms", "the end;"], {"KPUPPY_BREAK": "1"}),
         (SERVERS, ["another server: the same one, asked anew: status 403", "another server: Россия: status 403", "another server: Германия: status 200", "master-v1a1.m3u8?loc=3, voice", "the end;"], {"KPUPPY_FAIL": "loc=2"}),
-        (EXTRAS, ["intro to 1900, credits from 1903 s", "voice 6 of 10", "from 0 ms", "season 2, episode 2", "the end;"], {"KPUPPY_SETTINGS": '{"voice":"eng"}'}))
+        (EXTRAS, ["intro to 1900, credits from 1903 s", "voice 6 of 10", "from 0 ms", "season 2, episode 2", "play: KinoPub was asked ahead", "the end;"], {"KPUPPY_SETTINGS": '{"voice":"eng"}'}),
+        (HOLD, ["menu of title 4", "menu of title 5", "/v1/history/clear-for-item: 200", "/v1/watching/togglewatchlist: 200", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "page of title 5", "the subscription ends in 2 days", "the end;"], {"KPUPPY_ENDS": str(int(time.time()) + 3 * 86400 - 600)}),
+        (HOME, ["rows: as they were the last time", "the end;"], {"FIRST": "there"}),
+        (HOME, ["rows: as they were the last time", "no connection", "the end;"], {"FIRST": "gone"}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

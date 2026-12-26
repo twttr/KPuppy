@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "cJSON.h"
+#include "disk.h"
 #include "gfx.h"
 #include "grid.h"
 #include "kinopub.h"
@@ -36,6 +37,7 @@ typedef struct {
     Card *cards;
     int n, state, focus, first; /* state: 0 asked, 1 there, 2 empty or failed */
     int times;               /* how often its titles were changed under it */
+    int old;                 /* what it had the last time, till KinoPub answers */
     float x, xv;
 } Row;
 
@@ -101,7 +103,10 @@ static struct {
     int part, menu, pill;     /* the part that's open; whether the menu has the focus, and on which of the parts */
     float pill_x[PARTS + 1];  /* where the menu's words lie */
     float y, yv;              /* the rows' scroll, in rows */
-    Uint32 moved, key_at;     /* the focus's last move; the last key */
+    Uint32 moved;             /* the focus's last move */
+    int touched;              /* a key or the pointer has been there since the part was opened */
+    Uint32 ok_at;             /* OK went down on a card, and hasn't come up; 0: it isn't down */
+    int ok_done;              /* it was held long enough, and what follows of it means nothing */
     int stale;                /* what the account has watched or keeps has changed: its rows are to be asked for anew */
     const Item *sure;         /* what the red key is to be pressed for once more */
     Uint32 sure_at;
@@ -189,6 +194,15 @@ static void folders(Row *r, const char *json)
     free(all);
 }
 
+/* What a row asks KinoPub for. */
+static const char *row_path(const Row *r)
+{
+    static char path[200];
+    int year = this_year();
+    snprintf(path, sizeof path, r->path, year - 1, year);
+    return path;
+}
+
 /* What KinoPub answered to a row's question. */
 static void fill_row(Row *r, const char *json)
 {
@@ -226,6 +240,8 @@ static void open_focused(void)
     S.screen = GRID;
 }
 
+static void first_screen(void);
+
 /* Opens a part of the menu, or asks for the same one anew. */
 static void open_part(int part)
 {
@@ -262,17 +278,30 @@ static void open_part(int part)
     }
     rows = parts[part].rows;
     rows_n = parts[part].n;
-    int from = 0, year = this_year();
+    int from = 0;
     if (part == HOME_PART && !settings.watching) while (from < 2) rows[from++].state = 2; /* as though they were empty */
     /* the last asked goes first (net.c), so from the bottom up */
     for (int i = rows_n - 1; i >= from; i--) {
-        char path[200];
-        if (rows[i].path) snprintf(path, sizeof path, rows[i].path, year - 1, year), job_api(path, NULL, TAG_ROW, i, S.gen);
-        else catalogues(&rows[i]);
+        Row *r = &rows[i];
+        size_t len;
+        if (!r->path) {
+            catalogues(r);
+            continue;
+        }
+        char *was = disk_get(row_path(r), &len, 30);
+        if (was) {
+            fill_row(r, was);
+            r->cards = calloc((size_t)(r->n ? r->n : 1), sizeof *r->cards);
+            r->state = r->n ? 1 : 2;
+            r->old = 1;
+            free(was);
+        }
+        job_api(row_path(r), NULL, TAG_ROW, i, S.gen);
     }
-    S.row = 0;
+    S.row = S.touched = 0;
     S.y = S.yv = 0;
     S.screen = LOADING;
+    first_screen();
 }
 
 void rows_stale(void) { S.stale = 1; }
@@ -342,6 +371,7 @@ void sign_out(void)
 
 static void ask_code(void)
 {
+    disk_clear(); /* it's of the account that was here */
     S.menu = 0;
     title_close();
     grid_close();
@@ -397,7 +427,7 @@ static void keep_posters(void)
 /* A row's newer titles in place of those shown: the focus stays on its title, and those that were there keep their pictures. */
 static void row_anew(Row *w, const char *json)
 {
-    int here = place(S.row), id = w->n ? w->items[w->focus].id : 0, focus = w->focus;
+    int here = place(S.row), id = w->n && S.touched ? w->items[w->focus].id : 0, focus = w->focus;
     for (int k = 0; k < w->n; k++) if (w->cards[k].asked && !w->cards[k].poster) job_drop(TAG_POSTER, card_at((int)(w - rows), k), S.gen);
     Row was = *w;
     w->items = NULL;
@@ -519,6 +549,28 @@ static void show_picture(Tex *t, int soft, int id)
     S.dirty = 1;
 }
 
+/* The rows' screen opens once those it starts with are known, so nothing moves under the focus. */
+static void first_screen(void)
+{
+    int known = 0, any = 0, waited = 0;
+    for (int i = 0; i < rows_n; i++) {
+        if (rows[i].state && known == i) known++;
+        waited |= rows[i].old;
+        any |= rows[i].state == 1;
+    }
+    if (S.screen == LOADING && known >= (rows_n < 3 ? rows_n : 3) && any) {
+        for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
+        if (rows[S.row].state == 1) {
+            S.screen = HOME;
+            S.moved = SDL_GetTicks() - 1000;
+            say("rows: %s", waited ? "as they were the last time" : "as KinoPub has them");
+        }
+    } else if (S.screen == LOADING && known == rows_n && !waited) {
+        message(T("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
+    }
+    if (S.screen == HOME) keep_posters();
+}
+
 /* Once the focus rests, its picture: the wide frame, else the poster, blurred. */
 static void want_picture(Uint32 now)
 {
@@ -541,8 +593,13 @@ static void want_picture(Uint32 now)
         if (S.pic_asked == -it->id) return;
         S.pic_asked = -it->id;
         char path[64];
+        size_t len;
         snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", it->id);
-        job_api(path, NULL, TAG_DETAILS, at, S.gen);
+        char *was = disk_get(path, &len, 7);
+        if (was) kp_details(was, (Item *)it);
+        else job_api(path, NULL, TAG_DETAILS, at, S.gen);
+        if (was) ((Item *)it)->detailed = 1, S.dirty = 1;
+        free(was);
     } else if ((S.pic_id != it->id || (S.pic_soft && it->wide[0])) && S.pic_asked != it->id) {
         const char *url = it->wide[0] ? it->wide : it->big[0] ? it->big : it->poster;
         S.pic_asked = it->id;
@@ -595,30 +652,25 @@ static void take(Result *r)
     case TAG_ROW: {
         if (r->b != S.gen) return;
         Row *w = &rows[r->a];
+        int same = r->status == 200 && !disk_put(row_path(w), r->body, strlen(r->body)), old = w->old;
+        w->old = 0;
         if (w->state) {
-            if (r->status == 200) row_anew(w, r->body);
+            int id = focused() ? focused()->id : 0;
+            if (r->status == 200 && !same) row_anew(w, r->body);
+            else if (old && r->status != 200) message(T("Кинопаб не отвечает"), 4000);
+            if (!S.touched) { /* as though it had been there from the first */
+                for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
+                S.y = (float)place(S.row);
+                if (!focused() || focused()->id != id) S.moved = SDL_GetTicks();
+            }
+            first_screen();
             break;
         }
         if (r->status == 200) fill_row(w, r->body);
         w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
         w->state = w->n ? 1 : 2;
         if (!w->n) say("row %d: nothing (status %d)", r->a, r->status);
-        /* the first screen opens once the rows it starts with are known, so nothing moves under the focus */
-        int known = 0, any = 0;
-        for (int i = 0; i < rows_n; i++) {
-            if (rows[i].state && known == i) known++;
-            any |= rows[i].state == 1;
-        }
-        if (S.screen == LOADING && known >= (rows_n < 3 ? rows_n : 3) && any) {
-            for (S.row = 0; rows[S.row].state != 1 && S.row < rows_n - 1;) S.row++;
-            if (rows[S.row].state == 1) {
-                S.screen = HOME;
-                S.moved = SDL_GetTicks() - 1000;
-            }
-        } else if (S.screen == LOADING && known == rows_n) {
-            message(T("Кинопаб не отвечает. Нажми OK, чтобы попробовать ещё раз."), 3600000);
-        }
-        if (S.screen == HOME) keep_posters();
+        first_screen();
         break;
     }
     case TAG_POSTER: {
@@ -633,7 +685,10 @@ static void take(Result *r)
     case TAG_DETAILS: {
         if (!card_of(r)) return;
         Item *it = &rows[r->a / 1000 % 100].items[r->a % 1000];
+        char path[64];
+        snprintf(path, sizeof path, "/v1/items/%d?nolinks=1", it->id);
         if (!kp_details(r->body, it)) it->detailed = 1; /* what there is will do */
+        else disk_put(path, r->body, strlen(r->body));
         break;
     }
     case TAG_PICTURE: {
@@ -900,7 +955,7 @@ static void update(float dt, const VideoInfo *v)
             if (r->cards[k].poster) fade(&r->cards[k].in, 1, 0.25f, dt);
         }
     }
-    if (S.screen == TITLE) title_update(dt);
+    if (S.screen == TITLE || title_menu()) title_update(dt);
     if (S.screen == SETTINGS) settings_update(dt);
     if (S.screen == GRID) grid_update(dt);
     int late = picture_late(now);
@@ -977,13 +1032,15 @@ static void render(float dt, const VideoInfo *v)
             else if (!S.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
     }
+    if (title_menu()) title_menu_draw();
     if (S.message[0]) {
         if ((Sint32)(S.message_until - SDL_GetTicks()) <= 0) {
             S.message[0] = 0;
         } else {
             float half = fminf(1500, (float)text_w(U.semi, 30, S.message)) / 2 + 40;
-            r_shape(W / 2.0f - half, 505, 2 * half, 74, 37, 20, 20, 24, 235, 0, 1, 1);
-            put(U.semi, 30, S.message, W / 2.0f, 542, 1500, 1, 1);
+            float y = title_menu() ? 960 : 505; /* (the menu is in the middle) */
+            r_shape(W / 2.0f - half, y, 2 * half, 74, 37, 20, 20, 24, 235, 0, 1, 1);
+            put(U.semi, 30, S.message, W / 2.0f, y + 37, 1500, 1, 1);
         }
     }
     if (S.diagnostics) draw_diagnostics();
@@ -1041,11 +1098,27 @@ static int typing_key(SDL_Keycode k)
     return erase || !(is_back(to) || to == SDLK_RETURN || to == SDLK_LEFT || to == SDLK_RIGHT || to == SDLK_UP || to == SDLK_DOWN);
 }
 
+/* The title in focus, when OK held on it opens its menu. */
+static const Item *to_hold(void)
+{
+    if (S.menu || S.diagnostics || player_asked() || title_menu()) return NULL;
+    const Item *it = S.screen == HOME ? focused() : S.screen == GRID ? grid_item() : S.screen == TITLE ? title_like() : NULL;
+    return it && it->id > 0 ? it : NULL;
+}
+
+static void hold(void)
+{
+    const Item *it = to_hold();
+    S.ok_at = 0;
+    S.dirty = S.touched = 1;
+    if (it) title_menu_open(it), S.message[0] = 0;
+}
+
 /* 0: the app ends. */
 static int key(SDL_Keycode sym, int scancode)
 {
     SDL_Keycode k = remote_key(sym);
-    S.dirty = 1;
+    S.dirty = S.touched = 1;
     if (S.screen == GRID && grid_typing() && typing_key(sym)) return 1;
     if (k == SDLK_0 || ((k == KEY_YELLOW || k == SDLK_y) && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
         S.diagnostics = !S.diagnostics;
@@ -1062,7 +1135,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (k == KEY_RED || k == SDLK_v) {
-        if (S.menu || S.diagnostics || player_asked()) return 1;
+        if (S.menu || S.diagnostics || player_asked() || title_menu()) return 1;
         if (S.screen == HOME) red();
         if (S.screen == GRID) grid_red();
         return 1;
@@ -1070,6 +1143,10 @@ static int key(SDL_Keycode sym, int scancode)
     int arrow = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
     if (!arrow && k != SDLK_RETURN && !is_back(k)) {
         say("key %d (scancode %d) does nothing", (int)sym, scancode);
+        return 1;
+    }
+    if (title_menu()) {
+        title_key(is_back(k) ? SDLK_ESCAPE : k);
         return 1;
     }
     if (S.screen == PLAYER) {
@@ -1135,6 +1212,11 @@ static int key(SDL_Keycode sym, int scancode)
 /* The pointer: the card under it takes the focus. */
 static int point(int x, int y)
 {
+    S.touched = 1;
+    if (title_menu()) {
+        S.dirty = 1;
+        return title_point(x, y);
+    }
     if (S.screen == PLAYER) {
         S.dirty = 1;
         return player_point(x, y);
@@ -1178,6 +1260,7 @@ static void hide(int hidden)
     say(hidden ? "in the background" : "back in front");
     S.hidden = hidden;
     S.dirty = 1;
+    S.ok_at = 0;
     if (hidden) player_forget(), player_leave(); /* there's one video plane for all apps */
 }
 
@@ -1257,6 +1340,7 @@ int main(void)
     snprintf(ca, sizeof ca, "%sassets/cacert.pem", base);
     const char *data = data_dir(base);
     kp_init(data);
+    disk_init(data);
     player_init(data);
     settings_init(data);
     net_decoded = darken;
@@ -1265,6 +1349,7 @@ int main(void)
     video_start();
     if (kp_signed_in()) {
         tell_name(); /* each time, as the version may be a new one */
+        settings_remind();
         open_part(HOME_PART);
     } else ask_code();
 
@@ -1285,11 +1370,31 @@ int main(void)
                 S.dirty = 1;
                 break;
             case SDL_KEYDOWN:
+                if (remote_key(e.key.keysym.sym) == SDLK_RETURN) {
+                    if (e.key.repeat && (S.ok_at || S.ok_done)) break;
+                    S.ok_done = 0;
+                    if (to_hold()) { /* its own work is done once it comes up */
+                        S.ok_at = SDL_GetTicks() | 1;
+                        break;
+                    }
+                }
                 if (!key(e.key.keysym.sym, (int)e.key.keysym.scancode)) running = 0;
+                break;
+            case SDL_KEYUP:
+                if (remote_key(e.key.keysym.sym) != SDLK_RETURN) break;
+                if (S.ok_at) key(SDLK_RETURN, 0);
+                S.ok_at = S.ok_done = 0;
                 break;
             case SDL_MOUSEMOTION: point(e.motion.x, e.motion.y); break;
             case SDL_MOUSEBUTTONDOWN:
-                if (S.screen == LOGIN || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) key(SDLK_RETURN, 0);
+                if (S.screen == LOGIN || (S.screen == LOADING && S.message[0]) || point(e.button.x, e.button.y)) {
+                    if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
+                    else key(SDLK_RETURN, 0);
+                }
+                break;
+            case SDL_MOUSEBUTTONUP:
+                if (S.ok_at) key(SDLK_RETURN, 0);
+                S.ok_at = 0;
                 break;
             case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == SETTINGS || S.screen == GRID || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
@@ -1301,6 +1406,7 @@ int main(void)
             }
         }
         Uint32 now = SDL_GetTicks();
+        if (S.ok_at && (Sint32)(now - S.ok_at) > 500) hold(), S.ok_done = 1;
         /* while something moves, one answer a frame: a picture takes milliseconds to hand to the GPU */
         for (Result *r; (r = net_poll());) {
             take(r);

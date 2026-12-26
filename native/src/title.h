@@ -6,6 +6,10 @@
 enum { TAG_TITLE = 100 }; /* its answers' tags begin here */
 
 void title_open(const Item *it);
+void title_menu_open(const Item *it); /* what can be done with it, over the screen that's there */
+int title_menu(void);          /* it's open: keys and the pointer are its own */
+void title_menu_draw(void);
+const Item *title_like(void);  /* the similar title in focus, or NULL */
 void title_close(void);        /* all the pages */
 const Item *title_item(void);  /* the page on top, or NULL */
 void title_refresh(void);      /* what's watched may have changed */

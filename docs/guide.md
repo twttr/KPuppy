@@ -5,8 +5,8 @@
 | Button | Browsing | Title page | Player |
 |---|---|---|---|
 | Arrows | move | move | left and right seek by 15 seconds, faster when held; down goes to the buttons; in live TV, up and down change the channel |
-| OK | open | press the button, play the episode | pause, or press the button; skips the intro while that button is shown |
-| Up from the first row | the menu | | |
+| OK | open; held on a title: its menu | press the button, play the episode; held on a similar title: its menu | pause, or press the button; skips the intro while that button is shown |
+| Up from the first row | the menu | the whole description, when it's a long one | |
 | Back | one step back, from the home screen: quit | the page before | close the list, then the player |
 | Red | in My list: delete a folder or take a title out of the history (press twice); in a folder: take the title out | | voices |
 | Green | | | subtitles |
@@ -29,6 +29,12 @@ The Magic Remote's pointer works too.
 - A channel you watch for half a minute is among the first in the list next time.
 - The next episode begins by itself 8 seconds after the end of one.
 - KinoPub counts one vote for each title, and it can't be changed later.
+
+## Browsing
+
+- What you saw the last time is there at once, and changes as KinoPub answers. It's kept on the TV, 32 MB at most, and deleted when you sign out.
+- The menu of a title (OK held): play, bookmarks, the watchlist, watched. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history on KinoPub, so it asks for a second OK.
+- In the last 7 days of your KinoPub subscription the app says when it ends, once a day.
 
 ## Settings
 

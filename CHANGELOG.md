@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- The home screen and every other part of the menu show what they had the last time at once, posters included, and take in what's new from KinoPub meanwhile
+- Hold OK on a title for a menu: play, bookmarks, the watchlist, watched, and out of Continue watching
+- The whole description of a title: Up on its page
+- A reminder in the last week of your KinoPub subscription, once a day
+- The next episode begins a little sooner
+- Large background pictures are read much faster from the second time on
+
 ## 1.1.0
 
 - When the stream breaks off, the film goes on by itself from the same place

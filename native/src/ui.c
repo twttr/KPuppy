@@ -79,7 +79,7 @@ typedef struct {
     Font *f;
     int px, max, lines, n;
     Uint32 used;
-    char *s, *line[6];
+    char *s, *line[16];
 } Wrapped;
 static Wrapped wrapped[24];
 
@@ -97,7 +97,7 @@ static const Wrapped *wrap(Font *f, int px, const char *s, int max, int lines)
     free(old->s);
     for (int i = 0; i < old->n; i++) free(old->line[i]);
     *old = (Wrapped){ .f = f, .px = px, .max = max, .lines = lines, .used = SDL_GetTicks(), .s = strdup(s) };
-    while (*s && old->n < lines && old->n < 6) {
+    while (*s && old->n < lines && old->n < 16) {
         char line[600];
         s = text_wrap(f, (float)px, max, s, line, sizeof line, old->n == lines - 1);
         old->line[old->n++] = strdup(line);
