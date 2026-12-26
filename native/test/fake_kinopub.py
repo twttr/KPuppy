@@ -130,7 +130,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             followed.symmetric_difference_update({q["id"]})
             return self.answer(200, {"status": 200})
         if p == "/v1/items/vote":
-            v, new = votes[(q["id"] - 1) % 3], q["id"] not in voted  # a second vote isn't counted: a guess, KinoPub's papers don't say
+            v, new = votes[(q["id"] - 1) % 3], q["id"] not in voted  # a second vote isn't counted, as on the real one
             voted.add(q["id"])
             v[1 - q["like"]] += new
             return self.answer(200, {"voted": new, "total": str(sum(v)), "positive": str(v[0]), "negative": str(v[1]), "rating": v[0] - v[1]})

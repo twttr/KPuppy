@@ -249,10 +249,10 @@ static void fill(Item *it, const cJSON *o)
     if (num(o, "year")) it->year = (int)num(o, "year");
     if (num(o, "kinopoisk_rating")) it->kinopoisk = (float)num(o, "kinopoisk_rating");
     if (num(o, "imdb_rating")) it->imdb = (float)num(o, "imdb_rating");
-    if (at(o, "rating_votes")) { /* rating is the likes less the dislikes */
+    if (at(o, "rating_votes")) { /* rating is the likes less the dislikes, and has a new vote before rating_votes does */
         int votes = (int)num(o, "rating_votes"), rating = (int)num(o, "rating");
-        it->likes = (votes + rating) / 2;
-        it->dislikes = votes - it->likes;
+        it->likes = (votes + rating + 1) / 2;
+        it->dislikes = (votes - rating + 1) / 2;
     }
     double d = num(at(o, "duration"), "average");
     if (d) it->minutes = (int)(d > 300 ? d / 60 : d); /* seconds, but for some titles minutes */

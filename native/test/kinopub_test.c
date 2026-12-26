@@ -77,6 +77,7 @@ int main(void)
     /* votes: the likes less the dislikes, and all of them; a vote's answer has its numbers in quotes */
     Item it = { 0 };
     assert(kp_details("{\"item\":{\"id\":96,\"rating\":2282,\"rating_votes\":2448}}", &it) && it.likes == 2365 && it.dislikes == 83);
+    assert(kp_details("{\"item\":{\"id\":96,\"rating\":3429,\"rating_votes\":3740}}", &it) && it.likes == 3585 && it.dislikes == 156);
     assert(kp_vote("{\"voted\":true,\"total\":\"5\",\"positive\":\"4\",\"negative\":\"1\",\"rating\":3}", &it) && it.likes == 4 && it.dislikes == 1);
     assert(!kp_vote("{\"voted\":false}", &it) && !kp_vote("<html>", &it) && !kp_vote(NULL, &it) && it.likes == 4);
 
