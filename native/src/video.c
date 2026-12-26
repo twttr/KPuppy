@@ -114,7 +114,7 @@ static struct {
     char *url, media[128];
     char app[128];
     unsigned long subscription;
-    int typed, tries, heard, from, land, voice, want_paused, step, retried, on_plane, silence_from;
+    int typed, tries, heard, from, land, voice, want_paused, step, retried, on_plane, silence_from, unsung;
     int plane_state;
     Uint32 due, asked, loaded, sought;
     cJSON *picture;
@@ -437,6 +437,8 @@ static void take_voice(int k)
     command("selectTrack", more);
 }
 
+#define NO_SOUND "Audio Codec Not Supported"
+
 static int on_event(LSHandle *sh, LSMessage *m, void *of)
 {
     (void)sh;
@@ -493,6 +495,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
                 snprintf(info.voice[info.voices].lang, sizeof info.voice->lang, "%s", cJSON_IsString(lang) && lang->valuestring[0] != '(' ? lang->valuestring : "");
                 info.voice[info.voices++].channels = (int)deep_num(t, "channels", 0);
             }
+            if (V.unsung && !info.voices) snprintf(why, sizeof why, "%s", NO_SOUND);
             pthread_mutex_unlock(&lock);
         } else if (!strcmp(k, "playing") || !strcmp(k, "paused")) {
             int playing = k[1] == 'l';
@@ -511,6 +514,7 @@ static int on_event(LSHandle *sh, LSMessage *m, void *of)
         } else if (!strcmp(k, "error") || (!strcmp(k, "errorCode") && v->valuedouble)) {
             const cJSON *t = deep(o, "errorText"), *c = deep(o, "errorCode");
             snprintf(why, sizeof why, "%.0f %.120s", cJSON_IsNumber(c) ? c->valuedouble : 0, cJSON_IsString(t) ? t->valuestring : T("ошибка плеера"));
+            if (strstr(why, NO_SOUND)) why[0] = 0, V.unsung = 1; /* it's of one of the tracks: the file plays with the others, which are named next */
         } else {
             continue;
         }
@@ -571,7 +575,7 @@ static void ask(void)
     unsubscribe();
     V.number++;
     V.tries++;
-    V.heard = V.loaded = 0;
+    V.heard = V.loaded = V.unsung = 0;
     V.asked = SDL_GetTicks();
     cJSON *o = cJSON_CreateObject(), *p = cJSON_AddObjectToObject(o, "payload"), *option = cJSON_AddObjectToObject(p, "option");
     cJSON_AddStringToObject(o, "uri", V.url);

@@ -241,13 +241,13 @@ static void take_subs(int k)
 }
 
 /* The best address from that quality down; -1: there's none. */
-static int no_better(int q)
+static int no_better(int q, const char *why)
 {
     char s[120];
     for (; q < QUALITIES; q++) {
         int i = of_quality(qualities[q]);
         if (i < 0) continue;
-        snprintf(s, sizeof s, T("Видео не успевает загружаться, качество теперь %s"), qualities[q]);
+        snprintf(s, sizeof s, why, qualities[q]);
         message(s, 6000);
         return i;
     }
@@ -283,7 +283,7 @@ static void start(void)
         on |= !strcmp(qualities[q], settings.quality);
         if (on) i = of_quality(qualities[q]);
     }
-    int lower = P.below ? no_better(P.below) : -1;
+    int lower = P.below ? no_better(P.below, T("Видео обрывается, качество теперь %s")) : -1;
     if (lower >= 0) i = lower;
     P.first_address = i < 0 ? 0 : i;
     play_address(P.first_address);
@@ -898,7 +898,7 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (!at_end && still > 2000 && P.slow + still > SLOW) {
         int was = P.below;
         go_lower();
-        int lower = P.below != was ? no_better(P.below) : -1;
+        int lower = P.below != was ? no_better(P.below, T("Видео не успевает загружаться, качество теперь %s")) : -1;
         P.slow = 0; /* (there may be nothing lower) */
         if (lower >= 0) {
             say("play: stood still for too long at %d s", v->position / 1000);

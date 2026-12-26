@@ -30,7 +30,8 @@ int LSCall(void *sh, const char *uri, const char *payload, Heard h, void *of, un
     if (!strcmp(method, "subscribe")) {
         follower = h;
         followed = of;
-        answer(h, of, "{\"sourceInfo\":{\"programInfo\":[{\"duration\":634000}]}}");
+        answer(h, of, "{\"error\":{\"errorCode\":200,\"errorText\":\"Audio Codec Not Supported\"}}"); /* one of the tracks */
+        answer(h, of, "{\"sourceInfo\":{\"programInfo\":[{\"duration\":634000,\"audioTrackInfo\":[{\"language\":\"ru\",\"channels\":6}]}]}}");
         answer(h, of, "{\"videoInfo\":{\"width\":1920,\"height\":1080,\"frameRate\":25,\"hdrType\":\"none\"}}");
         answer(h, of, "{\"loadCompleted\":{}}");
     }
