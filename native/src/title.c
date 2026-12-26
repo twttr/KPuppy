@@ -343,8 +343,8 @@ void title_take(Result *r)
     case TAG_SEEN:
         p->busy = 0;
         if (failed) message(T("Не получилось отметить"), 4000);
-        if (r->a < 0) ask_page(p); /* a season: KinoPub knows best what's been watched now */
-        else if (failed && r->a < p->t.n) p->t.ep[r->a].seen ^= 1;
+        if (failed && r->a >= 0 && r->a < p->t.n) p->t.ep[r->a].seen ^= 1;
+        else ask_page(p); /* the cinema knows best what's been watched now, and where it was left */
         break;
     case TAG_FOLLOW:
         p->busy = 0;
@@ -364,9 +364,13 @@ void title_take(Result *r)
         break;
     case TAG_FOLDER:
         p->busy = 0;
+        if (failed) message(T("Не получилось изменить закладки"), 4000);
+        if (!cinema->tell_new_folder) {
+            p->in_folder ^= failed;
+            break;
+        }
         if (failed && r->a < p->folders_n) {
             Folder *f = &p->folders[r->a];
-            message(T("Не получилось изменить закладки"), 4000);
             f->has ^= 1;
             f->count += f->has ? 1 : -1;
         }
@@ -384,7 +388,7 @@ static void toggle_seen(Page *p, int k)
     Episode *e = &p->t.ep[k];
     e->seen ^= 1;
     p->busy = 1;
-    cinema->tell_seen(p->t.it.id, e->season, e->number, TAG_SEEN, k, p->serial);
+    cinema->tell_seen(p->t.it.id, e->season, e->number, e->seen, TAG_SEEN, k, p->serial);
 }
 
 static void toggle_season(Page *p)
@@ -402,7 +406,7 @@ static void toggle_season(Page *p)
     p->sure = 0;
     p->busy = 1;
     message("", 0);
-    cinema->tell_seen(p->t.it.id, season, 0, TAG_SEEN, -1, p->serial);
+    cinema->tell_season(p->t.it.id, season, TAG_SEEN, -1, p->serial);
 }
 
 static void toggle_folder(Page *p)
@@ -421,10 +425,16 @@ static void play(const Page *p)
     play_title(&p->t.it, k < 0 ? 0 : p->t.ep[k].season, k < 0 ? 0 : p->t.ep[k].number);
 }
 
+/* Shows them; or puts the title in the bookmarks or out, where there are no folders. */
 static void ask_folders(Page *p)
 {
     if (p->busy) return;
     p->busy = 1;
+    if (!cinema->tell_new_folder) {
+        p->in_folder ^= 1;
+        cinema->tell_folder(0, p->t.it.id, p->in_folder, TAG_FOLDER, 0, p->serial);
+        return;
+    }
     cinema->ask_list(&(List){ KP_FOLDERS }, 0, TAG_FOLDERS, 0, p->serial);
 }
 
@@ -510,7 +520,7 @@ static void press(Page *p)
 
 int title_yellow(void)
 {
-    if (!top || top->list || !cinema->tell_seen || (top->zone != EPISODES && top->zone != SEASONS)) return 0;
+    if (!top || top->list || !(top->zone == SEASONS ? cinema->tell_season != NULL : top->zone == EPISODES && cinema->tell_seen)) return 0;
     if (top->zone == SEASONS) toggle_season(top);
     else toggle_seen(top, season_begin(top) + top->episode.focus);
     return 1;
@@ -850,7 +860,7 @@ void title_draw(void)
     }
     if (small > 0) {
         put(U.bold, 50, t->it.title, LEFT, 92, 1300, 0, small);
-        if (cinema->tell_seen && p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
+        if (cinema->tell_season && p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
         if (cinema->tell_seen && p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
     }
     float next = NEXT_Y + y;

@@ -206,7 +206,8 @@ static int exchange(Conn *c, const char *request, size_t n, Reply *r, char *loca
     return whole;
 }
 
-Reply http(const char *url, const char *post, const char *bearer)
+/* more: lines for the head, each with its end, or "". */
+static Reply http_with(const char *url, const char *post, const char *bearer, const char *more)
 {
     Reply r = { 0 };
     char at[2048], location[2048] = "";
@@ -225,8 +226,8 @@ Reply http(const char *url, const char *post, const char *bearer)
         size_t cap = strlen(at) + (post ? strlen(post) : 0) + (bearer ? strlen(bearer) : 0) + 1024;
         char *req = malloc(cap);
         if (!req) break;
-        int n = snprintf(req, cap, "%s %s%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: KPuppy/" KPUPPY_VERSION "\r\nAccept: application/json, image/jpeg, image/png\r\n",
-                         post ? "POST" : "GET", path && *path == '/' ? "" : "/", path ? path : "", host);
+        int n = snprintf(req, cap, "%s %s%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: KPuppy/" KPUPPY_VERSION "\r\nAccept: application/json, image/jpeg, image/png\r\n%s",
+                         post ? "POST" : "GET", path && *path == '/' ? "" : "/", path ? path : "", host, more);
         if (bearer) n += snprintf(req + n, cap - n, "Authorization: Bearer %s\r\n", bearer);
         if (post) n += snprintf(req + n, cap - n, "Content-Type: application/%s\r\nContent-Length: %zu\r\n",
                                 *post == '{' ? "json" : "x-www-form-urlencoded", strlen(post));
@@ -251,6 +252,17 @@ Reply http(const char *url, const char *post, const char *bearer)
         else snprintf(at, sizeof at, "%s", location);
     }
     return r;
+}
+
+Reply http(const char *url, const char *post, const char *bearer) { return http_with(url, post, bearer, ""); }
+
+Reply http_piece(const char *url, int n)
+{
+    char range[60];
+    snprintf(range, sizeof range, "Range: bytes=0-%d\r\n", n - 1);
+    Reply a = http_with(url, NULL, NULL, range);
+    if (a.status == 206) a.status = 200;
+    return a;
 }
 
 /* ---- pictures ---- */
@@ -576,6 +588,9 @@ static void add(Job *j, int tag, int a, int b)
     SDL_UnlockMutex(lock);
 }
 
+/* (SDL's locks may be taken again by who has them) */
+void net_hold(int on) { on ? SDL_LockMutex(lock) : SDL_UnlockMutex(lock); }
+
 void job_api(const char *path, const char *post, int tag, int a, int b)
 {
     Job *j = calloc(1, sizeof *j);
@@ -632,7 +647,7 @@ int stream_status(const char *address)
     char url[2048], next[2048];
     snprintf(url, sizeof url, "%s", address);
     for (int hop = 0; hop < 3; hop++) {
-        Reply a = http(url, NULL, NULL);
+        Reply a = hop || strstr(url, ".m3u8") ? http(url, NULL, NULL) : http_piece(url, 1000); /* (else it's a whole film) */
         status = a.status;
         int list = a.status == 200 && a.body && !strncmp(a.body, "#EXTM3U", 7), named = 0;
         say("look: %s: status %d, %zu bytes%s", what[hop], a.status, a.len, list ? "" : ", not a playlist");

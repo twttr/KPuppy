@@ -79,7 +79,7 @@ typedef struct {
            KP_BEGUN, KP_FOLLOWED, KP_HISTORY, KP_FOLDERS, KP_FOLDER } what; /* from KP_BEGUN on it's the account's own */
     const char *type;             /* "movie", "serial", "documovie", "docuserial", "concert", "tvshow", "3D"; "multfilm", "multserial", "anime" */
     int many;                     /* on a page; 0: the cinema's own number */
-    int id;                       /* a collection's or a folder's */
+    int id;                       /* a collection's or a folder's; 0: the bookmarks of a cinema that has no folders */
     int genre, country, from, to; /* from, to: years */
     int kinopoisk, imdb, uhd, finished; /* the least rating; only what's in 4K; only what has ended */
 } List;
@@ -108,18 +108,19 @@ struct Cinema {
     void (*ask_person)(const char *name, int directs, int tag, int a, int b); /* the titles they directed or played in */
     void (*ask_similar)(int id, int tag, int a, int b);
     void (*ask_about)(int id, int tag, int a, int b);
-    /* All about a title, for kp_play(). From that source and with that voice (up to a "|" in it), where it has them; "": as it likes. */
+    /* All about a title, for kp_play(). From that source and with the voice of that key (kp_key_name), where it has them; "": as it likes. */
     void (*ask_files)(int id, const char *source, const char *voice, int tag, int a, int b);
     void (*ask_folders_of)(int id, int tag, int a, int b); /* those the title is in */
     void (*ask_user)(int tag, int a, int b);
     void (*ask_device)(int tag, int a, int b);
-    void (*tell_time)(int id, int season, int video, int seconds, int tag, int a, int b);
-    void (*tell_seen)(int id, int season, int video, int tag, int a, int b); /* the other way round than it was; video 0: a whole season */
-    void (*tell_follow)(int id, int tag, int a, int b);    /* the other way round, too */
+    void (*tell_time)(int id, int season, int video, int seconds, int length, int tag, int a, int b);
+    void (*tell_seen)(int id, int season, int video, int seen, int tag, int a, int b);
+    void (*tell_season)(int id, int season, int tag, int a, int b); /* seen or not, the other way round than it was */
+    void (*tell_follow)(int id, int tag, int a, int b);             /* the same */
     void (*tell_vote)(int id, int good, int tag, int a, int b);
     void (*tell_forget)(int id, int tag, int a, int b);    /* out of the history, with its marks */
     void (*tell_folder)(int folder, int id, int in, int tag, int a, int b);
-    void (*tell_new_folder)(const char *name, int tag, int a, int b);
+    void (*tell_new_folder)(const char *name, int tag, int a, int b); /* NULL: it has no folders, a title is in the bookmarks or not */
     void (*tell_no_folder)(int folder, int tag, int a, int b); /* it goes */
     void (*tell_setting)(int device, const char *key, int value, int tag, int a, int b);
     void (*tell_name)(const char *hardware, int tag, int a, int b); /* how the TV is called in the account */
@@ -150,6 +151,7 @@ int kp_title(const char *json, Title *t);
 int kp_next(const Title *t);
 /* video 0: the one kp_next() gives. */
 int kp_play(const char *json, int season, int video, Play *p);
+size_t kp_key_name(const char *key); /* how much of a voice's key ("name|more|lang") is its name, which may have a "|" itself */
 int kp_same_language(const char *a, const char *b); /* "ger" and "deu" */
 const char *kp_language(const char *code);          /* its name */
 /* What introdb.app knows of an episode. */

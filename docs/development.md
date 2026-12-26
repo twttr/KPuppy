@@ -5,7 +5,7 @@ history up to the tag `v0.0.9`.
 
 | Folder | What's there |
 |---|---|
-| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `disk.c` what's kept for the next run, `words.c` the translations |
+| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` and `video.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
 | `native/homeplus` | the renderer |
 | `native/test` | the tests, and `fake_kinopub.py` and `fake_vokino.py`, stand-ins for the cinemas |
 | `native/webos` | the package's manifest and icons |
@@ -37,7 +37,8 @@ VoKino has no published API; `vokino.c` was written from what its site asks for.
 - It allows about two requests a second and answers the rest with an error 429 in a normal answer. So requests go one after another, and
   the last few answers are kept for a minute and a half.
 - A title has several sources. Each gives a file or a playlist for every voice, except Vokino's own MKV files: there the voices are
-  inside, and the player lists them once the TV has read the file. The TV doesn't give their names. Sources whose video didn't play or
+  inside, and the player lists them once the TV has read the file. The TV doesn't give their names, so `mkv.c` reads them from the file's
+  first 64 KB. Sources whose video didn't play or
   whose answers have another form are left out.
 
 `KPUPPY_VOKINO=127.0.0.1:<port>` points the app at `fake_vokino.py`.

@@ -40,15 +40,29 @@ def online(source, i, q):
     if source == "vkmovie":
         return {"channels": [{"stream_url": file(".mp4"), "quality_full": "Название целиком", "ident": i, "timeline": timeline(i)}]} if k % 5 != 4 else {"error": 404, "message": "Фильм не найден"}
     voices = [] if source == "vokino" else [{"title": "Перевод", "playlist_url": "submenu", "submenu": [
-        {"title": t, "playlist_url": "https://api.vokino.pro/v2/online/%s/%s?translation=%s&token=%s" % (source, i, t, TOKEN), "selected": t == voice} for t in ("Дубляж", "Кубик в Кубе", "Оригинал")]}]
-    name = {"Дубляж": "dub", "Кубик в Кубе": "cube", "Оригинал": "orig"}[voice]
+        {"title": t, "playlist_url": "https://api.vokino.pro/v2/online/%s/%s?translation=%s&token=%s" % (source, i, t, TOKEN), "selected": t == voice} for t in ("Дубляж", "MVO | Кубик в Кубе", "Оригинал")]}]
+    name = {"Дубляж": "dub", "MVO | Кубик в Кубе": "cube", "Оригинал": "orig"}[voice]
     kind = "-%s.mkv" % name if source == "vokino" else "-%s.m3u8" % name
     if k % 5 == 4:
+        quality = q.get("quality", "2160p.HDR")
+        kind = "-" + quality + kind
+        voices = voices or [{"title": "Качество", "playlist_url": "submenu", "submenu": [
+            {"title": t, "playlist_url": "https://api.vokino.pro/v2/online/vokino/%s?quality=%s&token=%s" % (i, t, TOKEN), "selected": t == "Не выбрано"} for t in ("Не выбрано", "2160p.HDR", "60FPS", "1080p")]}]
         seasons = [{"title": "%d Сезон" % s, "index": s - 1, "playlist_url": "submenu", "submenu": [
-            {"title": "%d Серия" % e, "index": e - 1, "stream_url": file("_%d_%d%s" % (s, e, kind)), "quality_full": "1080p", "extra": {}, "ident": "%s_%d_%d" % (i, s, e), "timeline": timeline("%s_%d_%d" % (i, s, e)),
+            {"title": "%d Серия" % e, "index": e - 1, "stream_url": file("_%d_%d%s" % (s, e, kind)), "quality_full": quality, "extra": {}, "ident": "%s_%d_%d" % (i, s, e), "timeline": timeline("%s_%d_%d" % (i, s, e)),
              "details": {"duration": 59, "poster": here + "/image/t/p/w300/wide.jpg", "title": "Пилот" if e == 1 else ""}} for e in range(1, 8)]} for s in (1, 2)]
         return {"channels": seasons, "menu": voices}
     return {"channels": [{"title": q_, "stream_url": file("-%s%s" % (q_, kind)), "quality_full": q_, "extra": {"size": 1}, "ident": i, "timeline": timeline(i)} for q_ in ("2160p.HDR", "1080p", "Авто")], "menu": voices}
+
+
+def element(number, inside):
+    return bytes.fromhex(number) + (0x4000 | len(inside)).to_bytes(2, "big") + inside
+
+
+# its audio tracks have these names, and a picture and subtitles are there too
+mkv = element("1A45DFA3", b"") + bytes.fromhex("18538067" + "01FFFFFFFFFFFFFF") + element("EC", b"\0" * 9) + element("1654AE6B", b"".join(
+    element("AE", element("83", bytes([kind])) + (element("536E", name.encode()) if name else b"") + element("86", codec)) for kind, name, codec in
+    ((1, "Film", b"V_MPEGH"), (2, "Dub, iTunes", b"A_EAC3"), (2, "MVO, LostFilm", b"A_AC3"), (2, "", b"A_AAC"), (17, "Forced", b"S_TEXT/UTF8"))))
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -112,6 +126,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.sign_in()
         if p.startswith("/image/"):
             return self.answer(open(os.path.join(root, "wide.jpg" if p.endswith("wide.jpg") else "posters/p.jpg"), "rb").read(), "image/jpeg")
+        if p.endswith(".mkv"):  # a film: a piece of it, when that's what is asked for
+            return self.answer((mkv + b"0" * 1000)[:1000], status=206) if self.headers.get("Range") else self.answer(b"0" * 5000)
         if not p.startswith("/v2/"):
             return self.answer(b"", status=403)
         asked += 1

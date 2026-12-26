@@ -347,6 +347,7 @@ static void describe(void)
     const char *said = cJSON_IsString(v) ? v->valuestring : "none", *hdr = "none";
     if (!strcasecmp(said, "hdr10")) hdr = "HDR10";
     else if (!strcasecmp(said, "hlg")) hdr = "HLG";
+    else if (!strcasecmp(said, "DolbyVision")) hdr = "DolbyVision"; /* without it some of these films are green and purple */
     else if (*said && strcasecmp(said, "none") && strcasecmp(said, "sdr")) say("video: HDR of the kind %.40s is shown without it", said);
     if (!describe_as(hdr) && strcmp(hdr, "none")) describe_as("none");
 }
@@ -668,7 +669,10 @@ static void *run(void *arg)
         if (B.ctx) while (B.Iteration(B.ctx, 0)) { }
         if (state != VIDEO_OFF && state != VIDEO_FAILED) {
             plane_step();
-            if (V.url && !V.loaded && SDL_GetTicks() - V.asked > (!V.heard ? 10000u : V.tries < 2 ? 20000u : 40000u)) refused(T("Медиасервер молчит"));
+            if (V.url && !V.loaded && SDL_GetTicks() - V.asked > (V.heard ? (V.tries < 2 ? 20000u : 40000u) : strstr(V.url, ".m3u8") ? 10000u : 25000u)) {
+                if (!strstr(V.url, ".m3u8")) V.tries = 2; /* a file's head may be large, and take it 18 s; the other transport wouldn't be faster */
+                refused(T("Медиасервер молчит"));
+            }
         }
         usleep(state == VIDEO_OFF ? 50000 : 10000);
     }

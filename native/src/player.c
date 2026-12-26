@@ -1,4 +1,5 @@
 /* See player.h. */
+#include "mkv.h"
 #include "player.h"
 #include "cJSON.h"
 #include "grid.h"
@@ -15,16 +16,18 @@
 #include <string.h>
 #include <time.h>
 
-enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD };
+enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD, TAG_NAMES };
 enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
+enum { SLOW = 20000, SMOOTH = 300000 }; /* ms: standing still for that long in all, with less than SMOOTH of playing between, it's too much for the network */
 enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
 enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
 enum { PIECE = 12000 }; /* ms: a seek lands at the beginning of a piece of the stream, up to that much early. So nearer to its end an intro isn't passed over: it could go back */
 enum { NEXT_AFTER = 8000 }; /* ms between the end of an episode and the next */
-static const char *const qualities[] = { "2160p", "1080p", "720p", "480p" };
+static const char *const qualities[] = { "2160p", "1080p", "1080p60", "720p", "480p" };
+enum { QUALITIES = sizeof qualities / sizeof *qualities };
 
 /* What was chosen for a title, kept for its next episodes and evenings. */
 typedef struct { char voice[250], subs[250], quality[8], source[40]; int delay; } Choice; /* subs "-": none; "": as the settings say; delay: theirs, ms */
@@ -46,8 +49,14 @@ static struct {
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
     /* after a break */
     int breaks, again, place, failed; /* how many in a row; again: what's asked for goes on from place, in s; failed: given up */
+    Uint32 slow_at;                   /* when it last stood still, or began */
+    int slow;                         /* for how long it did so, ms */
     Uint32 back_at, moved_at;         /* when to go on; when the film's position last changed */
     int by_choice;                    /* again, as another source or voice was chosen */
+    char *names;                      /* the file's own for its voices, a line for each (mkv.h) */
+    int names_serial;
+    int below;                        /* the best of the qualities that may still be tried, after what broke off; 0: all */
+    int first_address;                /* tried of those there are */
     unsigned gone;                    /* the sources that gave no video, a bit for each */
     int position, steady, searched, search; /* searched: another server was looked for; search: its number */
     int searching, skips_asked;
@@ -133,7 +142,7 @@ static int chosen(const Track *t, int n, const char *key, int other)
 {
     int by_name = -1, by_lang = -1;
     const char *lang = strrchr(key, '|');
-    size_t name = strcspn(key, "|");
+    size_t name = kp_key_name(key);
     for (int i = n - 1; i >= 0 && *key; i--) {
         char k[250];
         key_name(&t[i], k, sizeof k);
@@ -172,7 +181,7 @@ static int mark(void)
     if (!P.id || !cinema->tell_time || s < 5 || abs(s - P.mark_at) < 3) return 0;
     P.mark_at = s;
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
-    cinema->tell_time(P.id, P.p.season, P.p.video, s, TAG_MARK, 0, 0);
+    cinema->tell_time(P.id, P.p.season, P.p.video, s, v.duration / 1000, TAG_MARK, 0, 0);
     P.marks++;
     return 1;
 }
@@ -183,6 +192,10 @@ static void play_address(int i)
     if (P.inside) P.inside = P.p.voices = P.voice = 0; /* another file may have others */
     int by_address = kp_voice_address(P.p.from_where[i].url, P.p.apart ? 0 : P.voice, url, sizeof url) || P.p.apart;
     P.address = i;
+    free(P.names);
+    P.names = NULL;
+    P.names_serial++;
+    if (strstr(P.p.from_where[i].url, ".mkv")) job_call(mkv_look, P.p.from_where[i].url, TAG_NAMES, P.names_serial);
     if (P.p.season) say("play: season %d, episode %d", P.p.season, P.p.video);
     say("play: %s %s, %d of %d, voice %d of %d%s", P.p.from_where[i].kind, P.p.from_where[i].codec, i + 1, P.p.n, P.voice + 1, P.p.voices, by_address ? "" : ", by the stream's tracks");
     video_play(url, P.p.from * 1000, P.voice > 0 && !by_address ? P.voice : -1);
@@ -204,9 +217,10 @@ static void play_again(int address)
     VideoInfo v = video_info();
     P.p.from = now_at(&v) / 1000;
     P.seek_to = -1;
-    P.seek_at = 0;
-    P.tried_at = SDL_GetTicks();
+    P.seek_at = P.slow = 0;
+    P.tried_at = P.moved_at = P.slow_at = SDL_GetTicks();
     look_anew();
+    P.first_address = address;
     play_address(address);
 }
 
@@ -226,6 +240,26 @@ static void take_subs(int k)
     if (k >= 0) job_file(P.p.sub[k].url, TAG_SUBS, 0, P.subs_serial);
 }
 
+/* The best address from that quality down; -1: there's none. */
+static int no_better(int q)
+{
+    char s[120];
+    for (; q < QUALITIES; q++) {
+        int i = of_quality(qualities[q]);
+        if (i < 0) continue;
+        snprintf(s, sizeof s, T("Видео не успевает загружаться, качество теперь %s"), qualities[q]);
+        message(s, 6000);
+        return i;
+    }
+    return -1;
+}
+
+/* Only a source's files: no other server has them, and each is of one size. */
+static void go_lower(void)
+{
+    for (int q = 0; P.p.sources > 1 && P.p.n && q < QUALITIES; q++) if (is_quality(P.address, qualities[q])) P.below = q + 1;
+}
+
 static void start(void)
 {
     if (!P.on) player_screen(1, 0);
@@ -238,17 +272,21 @@ static void start(void)
     P.offer = -1;
     P.list_in = 0;
     P.mark_at = P.p.from;
-    P.key_at = P.tried_at = P.moved_at = SDL_GetTicks();
+    P.key_at = P.tried_at = P.moved_at = P.slow_at = SDL_GetTicks();
+    P.slow = 0;
     look_anew();
     P.bar = 1;
     P.voice = P.p.apart ? P.p.voice_now : chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
     take_subs(!strcmp(P.c.subs, "-") ? -1 : chosen(P.p.sub, P.p.subs, P.c.subs, in_language(P.p.sub, P.p.subs, settings.subs, -1)));
     int i = of_quality(P.c.quality);
-    for (int q = 0, on = 0; i < 0 && q < 4; q++) { /* the one set for all, or the next lower */
+    for (int q = 0, on = 0; i < 0 && q < QUALITIES; q++) { /* the one set for all, or the next lower */
         on |= !strcmp(qualities[q], settings.quality);
         if (on) i = of_quality(qualities[q]);
     }
-    play_address(i < 0 ? 0 : i);
+    int lower = P.below ? no_better(P.below) : -1;
+    if (lower >= 0) i = lower;
+    P.first_address = i < 0 ? 0 : i;
+    play_address(P.first_address);
 }
 
 static void drop_ahead(void)
@@ -270,7 +308,7 @@ static void ask(int season, int video)
 {
     P.season = season;
     P.video = video;
-    P.breaks = P.again = P.by_choice = P.searched = P.skips_asked = 0;
+    P.breaks = P.again = P.by_choice = P.searched = P.skips_asked = P.below = 0;
     P.gone = 0;
     P.back_at = 0;
     memset(P.skip, 0, sizeof P.skip);
@@ -284,6 +322,7 @@ static int go_on(const VideoInfo *v)
 {
     static const int waits[] = { 300, 2000, 4000, 8000, 15000, 15000, 15000, 15000 };
     if (P.breaks == sizeof waits / sizeof *waits) return 0;
+    if (P.breaks) go_lower();
     if (!P.breaks || v->shown) P.place = now_at(v) / 1000;
     mark();
     say("play: broke off at %d s, once more in %d ms", P.place, waits[P.breaks]);
@@ -309,8 +348,8 @@ static void resume(void)
         return;
     }
     P.p.from = P.live ? 0 : P.place;
-    P.tried_at = P.moved_at = SDL_GetTicks();
-    P.steady = 0;
+    P.tried_at = P.moved_at = P.slow_at = SDL_GetTicks();
+    P.steady = P.first_address = 0;
     look_anew();
     play_address(0);
 }
@@ -335,6 +374,10 @@ static int next_source(void)
 {
     char s[200];
     P.gone |= 1u << P.p.source_now;
+    if (!strcmp(P.c.source, P.p.source[P.p.source_now])) { /* the next time not from there */
+        P.c.source[0] = 0;
+        remember();
+    }
     for (int i = 0; i < P.p.sources; i++) {
         if (P.gone >> i & 1) continue;
         snprintf(s, sizeof s, T("%s не отдаёт видео. Пробую %s"), P.p.source[P.p.source_now], P.p.source[i]);
@@ -498,6 +541,12 @@ void player_take(Result *r)
         rows_stale();
         if (!P.on) title_refresh();
         break;
+    case TAG_NAMES:
+        if (r->b != P.names_serial || r->status != 200) return;
+        free(P.names);
+        P.names = strdup(r->body);
+        if (P.inside) P.inside = P.p.voices = 0; /* player_tick() takes them once more, with these */
+        break;
     case TAG_LOOK:
         if (r->b == P.look_serial) P.look_status = r->status;
         break;
@@ -534,13 +583,13 @@ static int rows_n(int list)
     if (list == EPISODES) return P.t.n;
     if (list == STYLE) return STYLES;
     int n = 0;
-    for (int q = 0; q < 4; q++) n += of_quality(qualities[q]) >= 0;
+    for (int q = 0; q < QUALITIES; q++) n += of_quality(qualities[q]) >= 0;
     return n;
 }
 
 static const char *quality_row(int k)
 {
-    for (int q = 0; q < 4; q++) if (of_quality(qualities[q]) >= 0 && !k--) return qualities[q];
+    for (int q = 0; q < QUALITIES; q++) if (of_quality(qualities[q]) >= 0 && !k--) return qualities[q];
     return "";
 }
 
@@ -639,6 +688,7 @@ static void choose(void)
         play_episode(P.t.ep[P.row].season, P.t.ep[P.row].number);
         return;
     } else {
+        P.below = 0;
         snprintf(P.c.quality, sizeof P.c.quality, "%s", quality_row(P.row));
         play_again(of_quality(P.c.quality));
     }
@@ -788,6 +838,10 @@ int player_point(int x, int y)
 
 static void take_voices(const VideoInfo *v)
 {
+    int lines = 0, was = P.voice;
+    const char *line = P.names ? P.names : "";
+    for (const char *c = line; *c; c++) lines += *c == '\n';
+    if (lines != v->voices) line = ""; /* the server left some out: whose they are isn't known */
     P.inside = 1;
     P.p.voices = v->voices;
     for (int i = 0; i < v->voices; i++) {
@@ -796,10 +850,15 @@ static void take_voices(const VideoInfo *v)
         snprintf(t->lang, sizeof t->lang, "%s", v->voice[i].lang);
         snprintf(t->name, sizeof t->name, T("Дорожка %d"), i + 1);
         snprintf(t->more, sizeof t->more, "%s%s", kp_language(t->lang), v->voice[i].channels == 6 ? ", 5.1" : v->voice[i].channels == 8 ? ", 7.1" : "");
+        if (!*line) continue;
+        size_t name = strcspn(line, "\t"), codec = strcspn(line + name + 1, "\n"), had = strlen(t->more);
+        if (name) snprintf(t->name, sizeof t->name, "%.*s", (int)name, line);
+        if (codec) snprintf(t->more + had, sizeof t->more - had, ", %.*s", (int)codec, line + name + 1);
+        line += name + codec + 2;
     }
     P.voice = chosen(P.p.voice, P.p.voices, P.c.voice, in_language(P.p.voice, P.p.voices, settings.voice, 0));
-    say("play: %d voices in the stream, the %d. of them", P.p.voices, P.voice + 1);
-    if (P.voice) video_voice(P.voice);
+    say("play: %d voices in the stream, the %d. of them, %s", P.p.voices, P.voice + 1, P.p.voice[P.voice].name);
+    if (P.voice != was) video_voice(P.voice);
 }
 
 void player_tick(Uint32 now, const VideoInfo *v)
@@ -823,14 +882,31 @@ void player_tick(Uint32 now, const VideoInfo *v)
     }
     if (P.failed) return;
     /* a stream may stop coming and say nothing, at its very end too */
-    if (v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || v->position != P.position) P.moved_at = now;
+    int still = (int)(now - P.moved_at);
+    if (v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || v->position != P.position) {
+        if (still > 2000) P.slow += still, P.slow_at = now;
+        else if (now - P.slow_at > SMOOTH) P.slow = 0;
+        P.moved_at = now;
+        still = 0;
+    }
     P.position = v->position;
     int at_end = P.length > 0 && v->position > P.length - 20000, ended = v->state == VIDEO_ENDED || (at_end && now - P.moved_at > 8000);
     if (!ended && ((v->state == VIDEO_FAILED && v->shown) || now - P.moved_at > STEADY)) {
         if (!go_on(v)) P.failed = 1;
         return;
     }
-    if (!P.steady && v->shown && P.moved_at == now && v->state == VIDEO_PLAYING && now - P.tried_at > STEADY) {
+    if (!at_end && still > 2000 && P.slow + still > SLOW) {
+        int was = P.below;
+        go_lower();
+        int lower = P.below != was ? no_better(P.below) : -1;
+        P.slow = 0; /* (there may be nothing lower) */
+        if (lower >= 0) {
+            say("play: stood still for too long at %d s", v->position / 1000);
+            play_again(lower);
+            return;
+        }
+    }
+    if (!P.steady && v->shown && P.moved_at == now && v->state == VIDEO_PLAYING && now - P.slow_at > STEADY) {
         P.steady = 1;
         P.breaks = P.searched = 0;
         if (P.live) grid_channel_stays();
@@ -841,7 +917,7 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (in != P.offer) P.offer = in, P.offer_at = now, moving = 1;
     if (P.seek_to >= 0 && P.seek_at && now - P.seek_at > 500) {
         video_seek(P.seek_to);
-        P.seek_at = 0;
+        P.seek_at = P.slow = 0; /* (each jump has to load) */
         P.key_at = now;
     } else if (P.seek_to >= 0 && !P.seek_at && (abs(v->position - P.seek_to) < PIECE || now - P.key_at > 6000)) {
         P.seek_to = -1;
@@ -867,11 +943,13 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (v->state == VIDEO_FAILED && !v->shown) {
         if (!P.looked) job_call(stream_look, P.p.from_where[P.address].url, TAG_LOOK, P.look_serial);
         P.looked = 1;
-        if (P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR) play_address(P.address + 1);
+        /* 4K is the last of them, and what's lower comes after it. A source's files may each take long to fail */
+        int next = P.p.n ? (P.address + 1) % P.p.n : 0, more = P.p.n && next != P.first_address && now - P.tried_at < TRY_FOR * (P.p.sources > 1 ? 4 : 1);
+        if (more) play_address(next);
         if (P.live && now - P.tried_at < CHANNEL_FOR) {
             if (!P.again_at) P.again_at = now + 2000;
             else if ((Sint32)(now - P.again_at) >= 0) P.again_at = 0, play_address(0);
-        } else if (P.look_status >= 0 && !(P.address + 1 < P.p.n && now - P.tried_at < TRY_FOR)) { /* no address is left, and it's known why */
+        } else if (P.look_status >= 0 && !more) { /* no address is left, and it's known why */
             int refused = P.look_status == 403, silent = !P.look_status || P.look_status >= 500, gone = P.look_status == 404 || P.look_status == 410;
             if (cinema->find_server && P.id && !P.searched && (refused || (silent && !P.breaks))) search();
             else if (!P.breaks && next_source()) return;

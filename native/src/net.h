@@ -12,6 +12,7 @@ typedef struct {
 
 /* Blocking. post NULL: GET; a form, or JSON when it begins with a brace. bearer may be NULL. */
 Reply http(const char *url, const char *post, const char *bearer);
+Reply http_piece(const char *url, int n); /* only the first n bytes of a file: status 200, or a mistake's */
 
 typedef struct Result {
     int tag, a, b;   /* the caller's own */
@@ -31,6 +32,8 @@ void net_start(const char *ca_file);
 extern void (*net_decoded)(Result *r);
 /* An API call of the cinema the app is at, with its token; post as http() takes it. */
 void job_api(const char *path, const char *post, int tag, int a, int b);
+/* Jobs added between net_hold(1) and net_hold(0) are begun only after it, so that the last asked does go first. Not for long. */
+void net_hold(int on);
 /* Any blocking work: fn fills r. about: a word for it, in r->body; may be NULL. */
 void job_call(void (*fn)(Result *r), const char *about, int tag, int b);
 /* Why a stream may not play: fetches the playlist at r->body, one of those it names and a piece of the film. status: of the last one

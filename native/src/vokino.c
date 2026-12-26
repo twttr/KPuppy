@@ -448,7 +448,7 @@ static void people(cJSON *to, const cJSON *casts)
 
 /* Where it takes videos from, the best first: what a TV of webOS 4.5 was seen to play and seek in. Not here: those it couldn't play,
  * and Coconut, which is KinoPub itself. */
-static const struct { const char *name; int films; } good[] = { { "vokino", 0 }, { "zetflix", 0 }, { "alloha", 0 }, { "mango", 1 }, { "vkmovie", 1 }, { "filmix", 0 }, { "rutube", 1 }, { "videobase", 0 } };
+static const struct { const char *name; int films; } good[] = { { "vokino", 0 }, { "zetflix", 0 }, { "mango", 1 }, { "vkmovie", 1 }, { "filmix", 0 }, { "rutube", 1 }, { "videobase", 0 }, { "alloha", 0 } }; /* (Alloha has films in AV1, which that TV can't show) */
 enum { GOOD = sizeof good / sizeof *good };
 
 /* The path of an address of theirs, without the token. */
@@ -502,18 +502,23 @@ static cJSON *place(const cJSON *channel)
 /* A video's address, among those of its other qualities. */
 static void add_file(cJSON *files, const cJSON *c)
 {
-    static const char *const known[] = { "2160p", "1080p", "720p", "480p" };
+    static const char *const known[] = { "2160p", "1080p", "720p", "480p", "1080p60" };
     const char *url = str(c, "stream_url"), *q = str(c, "quality_full");
-    int k = 1; /* "Авто", "60FPS", or the film's name */
+    int k = 1; /* "Авто", or the film's name */
     if (strncmp(url, "http", 4)) return;
     for (int i = 0; i < 4; i++) if (strstr(q, known[i])) k = i;
     if (strstr(q, "4K")) k = 0;
-    if (strstr(q, "360p")) k = 3;
+    if (strstr(q, "360p") || strstr(q, "240p")) k = 3;
+    if (strstr(q, "60FPS")) k = 4; /* (the smaller file, too) */
     cJSON *f = cJSON_CreateObject();
     cJSON_AddStringToObject(f, "quality", known[k]);
     cJSON_AddStringToObject(f, "codec", strstr(q, "HDR") ? "HDR" : "");
     cJSON_AddStringToObject(cJSON_AddObjectToObject(f, "url"), strstr(url, ".m3u8") ? "hls" : "http", url);
-    cJSON_AddItemToArray(files, f);
+    /* the TV begins a playlist of all qualities at its worst: after those of one */
+    int to = cJSON_GetArraySize(files), any = !strncasecmp(q, "auto", 4) || !strncmp(q, "Авто", 8);
+    if (any) cJSON_AddTrueToObject(f, "any");
+    while (!any && to && cJSON_HasObjectItem(cJSON_GetArrayItem(files, to - 1), "any")) to--;
+    cJSON_InsertItemInArray(files, to, f);
 }
 
 /* The videos of a source's answer; without their addresses unless they're to be played. 0: it has none. */
@@ -581,6 +586,61 @@ static void voices(cJSON *item, const cJSON *answer, const char *wanted, char *p
     }
 }
 
+/* A series' answer has its videos in one quality, and the others' addresses in a menu: they're put to the same episodes. */
+static void qualities(cJSON *item, const cJSON *answer, const char *id)
+{
+    const cJSON *m, *q, *s, *e, *files;
+    char path[1000];
+    int got;
+    const char *there = str(at(at(answer, "channels")->child, "submenu")->child, "quality_full");
+    cJSON_ArrayForEach(m, at(answer, "menu")) {
+        if (strcmp(str(m, "title"), "Качество") || !cJSON_IsArray(at(m, "submenu"))) continue;
+        cJSON_ArrayForEach(q, at(m, "submenu")) {
+            const char *name = str(q, "title");
+            if (!strpbrk(name, "0123456789") || !strcmp(name, there)) continue; /* (one is "Не выбрано") */
+            path_of(str(q, "playlist_url"), path, sizeof path);
+            cJSON *a = *path ? look(path, 1, &got) : NULL, *other = cJSON_CreateObject();
+            videos(other, at(a, "channels"), id, 1);
+            const cJSON *season = cJSON_GetArrayItem(at(item, "seasons"), 0);
+            for (s = at(other, "seasons") ? at(other, "seasons")->child : NULL; s && season; s = s->next, season = season->next) {
+                const cJSON *episode = at(season, "episodes")->child;
+                for (e = at(s, "episodes")->child; e && episode; e = e->next, episode = episode->next) {
+                    if (num(e, "number") != num(episode, "number") || num(s, "number") != num(season, "number")) break;
+                    files = at(e, "files");
+                    while (files->child) cJSON_AddItemToArray((cJSON *)at(episode, "files"), cJSON_DetachItemFromArray((cJSON *)files, 0));
+                }
+            }
+            cJSON_Delete(other);
+            cJSON_Delete(a);
+        }
+    }
+}
+
+/* The titles of a list's first pages in one answer: a row shows them all. */
+static char *many(const char *path, int pages, int *status)
+{
+    char one[120];
+    cJSON *all = NULL, *o = NULL;
+    for (int k = 1; k <= pages; k++) {
+        snprintf(one, sizeof one, "%s?page=%d", path, k);
+        Reply r = get(one);
+        o = r.status == 200 && r.body ? cJSON_Parse(r.body) : NULL;
+        free(r.body);
+        if (!o) *status = r.status == 200 ? 500 : r.status; /* (some of them would look like all) */
+        if (!o) break;
+        *status = 200;
+        int last = !*str(at(o, "page"), "next") || !cJSON_GetArraySize(at(o, "channels"));
+        if (!all) all = cJSON_CreateArray();
+        add_titles(all, at(o, "channels"));
+        cJSON_Delete(o);
+        if (last) break;
+    }
+    if (!o) return cJSON_Delete(all), NULL;
+    o = cJSON_CreateObject();
+    cJSON_AddItemToObject(o, "items", all);
+    return printed(o);
+}
+
 /* All about a title with its videos, from that source and in that voice, or as it comes. play: with their addresses, and those are new. */
 static char *title(const char *id, const char *source, const char *voice, int play, int *status)
 {
@@ -609,6 +669,7 @@ static char *title(const char *id, const char *source, const char *voice, int pl
             else cJSON_ReplaceItemInObjectCaseSensitive(item, "voice", cJSON_CreateString(""));
         }
         there = videos(item, at(a, "channels"), id, play);
+        if (there && play && at(item, "seasons") && !at(item, "voices")) qualities(item, a, id);
         cJSON_Delete(a);
         if (there) cJSON_AddStringToObject(item, "source", s->string);
         else cJSON_DeleteItemFromObjectCaseSensitive(item, "voices"), cJSON_DeleteItemFromObjectCaseSensitive(item, "voice"), say("vokino: nothing from %s", s->string);
@@ -665,12 +726,18 @@ static Reply call(const char *path, const char *post)
         if (v) copy(source, sizeof source, s + 1, (size_t)(v - s - 1)), snprintf(voice, sizeof voice, "%s", v + 1);
         a.body = title(id, source, voice, 1, &a.status);
     }
+    else if (!strncmp(path, "kept ", 5)) { /* as KinoPub tells the folders a title is in */
+        o = look(address, 0, &a.status);
+        a.body = o ? strdup(truth(at(at(o, "bookmarks"), "watch")) ? "{\"folders\":[{\"id\":1}]}" : "{\"folders\":[]}") : NULL;
+    }
+    else if (!strncmp(path, "all ", 4)) a.body = many(path + 4, 8, &a.status);
     else if (!strncmp(path, "similar ", 8)) o = look(address, 0, &a.status), a.body = o ? similar(o) : NULL;
     else {
         Reply r = get(path);
         a.status = r.status;
         o = r.status == 200 && r.body ? cJSON_Parse(r.body) : NULL;
         free(r.body);
+        if (strstr(path, "watch?") || !strncmp(path, "/v2/bookmarks/", 14)) forget_had(); /* it says otherwise now */
         if (!strcmp(path, "/v2/check_auth")) {
             if (o && cJSON_IsFalse(at(o, "auth"))) a.status = 401;
             a.body = o ? user(o) : NULL;
@@ -697,6 +764,9 @@ static const char *list_address(const List *l, int page)
 #define ADD(...) (n += snprintf(path + n, sizeof path - (size_t)n, __VA_ARGS__))
     if (l->what == KP_GENRES) return "genres";
     if (l->what == KP_COUNTRIES) return "countries";
+    if (l->what == KP_HISTORY) return "all /v2/timeline/list";
+    if (l->what == KP_FOLDER) return "all /v2/bookmarks/bookmark_list";
+    if (l->what == KP_BEGUN) return "/v2/continue-watching/list";
     if (l->what == KP_COLLECTIONS) ADD("/v2/compilations/list");
     else if (l->what == KP_COLLECTION) ADD("/v2/compilations/content/%s", kp_key(l->id));
     else if (l->what >= (int)(sizeof sort / sizeof *sort) || !sort[l->what]) return NULL;
@@ -735,10 +805,54 @@ static void ask_similar(int id, int tag, int a, int b)
     job_api(path, NULL, tag, a, b);
 }
 
+static void ask_folders_of(int id, int tag, int a, int b)
+{
+    char path[60];
+    snprintf(path, sizeof path, "kept %s", kp_key(id));
+    job_api(path, NULL, tag, a, b);
+}
+
+/* Its marks are all set by asking for an address. A film's or an episode's name in them: */
+static const char *ident(int id, int season, int video)
+{
+    static char s[80];
+    if (season) snprintf(s, sizeof s, "%s_%d_%d", kp_key(id), season, video);
+    else snprintf(s, sizeof s, "%s", kp_key(id));
+    return s;
+}
+
+static void tell_time(int id, int season, int video, int seconds, int length, int tag, int a, int b)
+{
+    char path[200];
+    snprintf(path, sizeof path, "/v2/timeline/watch?ident=%s&current=%d&time=%d&webplayer=true", ident(id, season, video), seconds, length);
+    job_api(length > 0 ? path : "nothing", NULL, tag, a, b);
+}
+
+static void tell_seen(int id, int season, int video, int seen, int tag, int a, int b)
+{
+    char path[200];
+    snprintf(path, sizeof path, seen ? "/v2/timeline/watch?ident=%s&current=60&time=60&webplayer=true" : "/v2/timeline/unwatch?ident=%s", ident(id, season, video));
+    job_api(path, NULL, tag, a, b);
+}
+
+static void tell_forget(int id, int tag, int a, int b)
+{
+    char path[120];
+    snprintf(path, sizeof path, "/v2/timeline/unwatch?ident=%s&all=true", kp_key(id));
+    job_api(path, NULL, tag, a, b);
+}
+
+static void tell_folder(int folder, int id, int in, int tag, int a, int b)
+{
+    char path[120];
+    snprintf(path, sizeof path, "/v2/bookmarks/%s?id=%s", in ? "add" : "remove", kp_key(id));
+    job_api(path, NULL, tag, a, b);
+}
+
 static void ask_files(int id, const char *source, const char *voice, int tag, int a, int b)
 {
     char path[400];
-    snprintf(path, sizeof path, "files %s|%s|%.*s", kp_key(id), source, (int)strcspn(voice, "|"), voice);
+    snprintf(path, sizeof path, "files %s|%s|%.*s", kp_key(id), source, (int)kp_key_name(voice), voice);
     job_api(path, NULL, tag, a, b);
 }
 
@@ -781,5 +895,10 @@ const Cinema vokino = {
     .ask_similar = ask_similar,
     .ask_about = ask_about,
     .ask_files = ask_files,
+    .ask_folders_of = ask_folders_of,
+    .tell_time = tell_time,
+    .tell_seen = tell_seen,
+    .tell_forget = tell_forget,
+    .tell_folder = tell_folder,
     .ask_user = ask_user,
 };

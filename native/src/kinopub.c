@@ -203,6 +203,7 @@ static const char *list_address(const List *l, int page)
     static char path[400];
     int n, from = l->from, to = l->to;
     if (l->type && (!strncmp(l->type, "mult", 4) || !strcmp(l->type, "anime"))) return NULL; /* they're films and series here */
+    if (l->what == KP_FOLDER && !l->id) return NULL;
 #define ADD(...) (n += snprintf(path + n, sizeof path - (size_t)n, __VA_ARGS__))
 #define PARAM(...) (ADD("%c", strchr(path, '?') ? '&' : '?'), ADD(__VA_ARGS__))
     if (l->what <= KP_LATELY) n = snprintf(path, sizeof path, "/v1/items?type=%s&sort=%s", l->type, order[l->what]);
@@ -274,18 +275,20 @@ static void ask_person(const char *name, int directs, int tag, int a, int b)
 }
 
 /* A film has no season: 0. */
-static void tell_time(int id, int season, int video, int seconds, int tag, int a, int b)
+static void tell_time(int id, int season, int video, int seconds, int length, int tag, int a, int b)
 {
     if (season) ask(tag, a, b, NULL, "/v1/watching/marktime?id=%d&time=%d&video=%d&season=%d", id, seconds, video, season);
     else ask(tag, a, b, NULL, "/v1/watching/marktime?id=%d&time=%d&video=%d", id, seconds, video);
 }
 
-static void tell_seen(int id, int season, int video, int tag, int a, int b)
+/* It only takes the other way round than it was. */
+static void tell_seen(int id, int season, int video, int seen, int tag, int a, int b)
 {
-    if (!video) ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&season=%d", id, season);
-    else if (season) ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&video=%d&season=%d", id, video, season);
+    if (season) ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&video=%d&season=%d", id, video, season);
     else ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&video=%d", id, video);
 }
+
+static void tell_season(int id, int season, int tag, int a, int b) { ask(tag, a, b, NULL, "/v1/watching/toggle?id=%d&season=%d", id, season); }
 
 static void tell_folder(int folder, int id, int in, int tag, int a, int b)
 {
@@ -414,6 +417,7 @@ const Cinema kinopub = {
     .ask_device = ask_device,
     .tell_time = tell_time,
     .tell_seen = tell_seen,
+    .tell_season = tell_season,
     .tell_follow = tell_follow,
     .tell_vote = tell_vote,
     .tell_forget = tell_forget,

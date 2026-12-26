@@ -238,11 +238,11 @@ int kp_adaptive;
 
 static void addresses(Play *p, const cJSON *video)
 {
-    static const char *quality[] = { "1080p", "720p", "480p", "2160p" }, *fixed[] = { "hls", "hls2", "hls4", "http" }, *adaptive[] = { "hls2", "hls4", "hls", "http" };
+    static const char *quality[] = { "1080p", "1080p60", "720p", "480p", "2160p" }, *fixed[] = { "hls", "hls2", "hls4", "http" }, *adaptive[] = { "hls2", "hls4", "hls", "http" };
     const char **kind = kp_adaptive ? adaptive : fixed;
     const int most = sizeof p->from_where / sizeof *p->from_where;
     const cJSON *files = at(video, "files"), *f;
-    for (int q = 0; q < 4; q++)
+    for (int q = 0; q < 5; q++)
         cJSON_ArrayForEach(f, files) {
             if (strcmp(str(f, "quality"), quality[q])) continue;
             for (int k = 0; k < 4; k++) {
@@ -312,6 +312,13 @@ const char *kp_language(const char *code)
         { "ru", "русский" }, { "uk", "украинский" }, { "en", "английский" }, { "fr", "французский" }, { "de", "немецкий" }, { "es", "испанский" }, { "it", "итальянский" }, { "ja", "японский" }, { "ko", "корейский" }, { "zh", "китайский" }, { "pl", "польский" } };
     for (unsigned i = 0; i < sizeof names / sizeof *names; i++) if (!strncmp(code, names[i][0], 3)) return T(names[i][1]);
     return code;
+}
+
+size_t kp_key_name(const char *key)
+{
+    size_t n = strlen(key);
+    for (int bars = 0; n && bars < 2;) bars += key[--n] == '|';
+    return n;
 }
 
 int kp_same_language(const char *a, const char *b) { return *a && *b && !strcmp(kp_language(a), kp_language(b)); }
