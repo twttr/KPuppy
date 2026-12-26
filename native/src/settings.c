@@ -96,6 +96,12 @@ void settings_channel(int id)
 /* That of the TV's menu, till another is chosen. */
 static int menu_language(void)
 {
+#ifdef __ANDROID__
+    SDL_Locale *first = SDL_GetPreferredLocales();
+    int its = words_of_locale(first && first->language ? first->language : "");
+    SDL_free(first);
+    return its;
+#endif
     char text[1000] = "";
     FILE *f = fopen("/var/luna/preferences/localeInfo", "r");
     if (f) {

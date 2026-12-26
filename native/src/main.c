@@ -23,6 +23,10 @@
 #include "ui.h"
 #include "video.h"
 #include "words.h"
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#include "android.h"
+#endif
 
 enum { TAG_PICTURE = 1, TAG_CODE, TAG_POLL, TAG_NOTIFY }; /* (home.h, player.h and title.h have their own) */
 /* LG's own keys, which arrive as numbers in keysym.sym */
@@ -124,6 +128,11 @@ static void ask_code(void);
 /* What this TV is called among the account's devices: "LG webOS TV", "webOS 05.30.25", "KPuppy 1.0.0". */
 static void tell_name(void)
 {
+#ifdef __ANDROID__
+    char hardware[PROP_VALUE_MAX + 10], version[PROP_VALUE_MAX] = "";
+    __system_property_get("ro.build.version.release", version);
+    snprintf(hardware, sizeof hardware, "Android %s", version);
+#else
     char text[4096], hardware[40], *v;
     FILE *f = fopen("/var/run/nyx/os_info.json", "r");
     text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0;
@@ -133,6 +142,7 @@ static void tell_name(void)
     if (!v || strspn(v, "0123456789.") != strlen(v)) v = "";
     snprintf(hardware, sizeof hardware, "webOS%s%.20s", *v ? " " : "", v);
     cJSON_Delete(o);
+#endif
     if (cinema->tell_name) cinema->tell_name(hardware, TAG_NOTIFY, 0, 0);
 }
 
@@ -587,11 +597,12 @@ static SDL_Keycode remote_key(SDL_Keycode k)
     case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDLK_KP_ENTER: return SDLK_RETURN;
     case SDL_SCANCODE_0: return SDLK_0;
     case SDL_SCANCODE_AC_BACK: return SDLK_AC_BACK;
+    case SDLK_SELECT: return SDLK_RETURN; /* the middle of Android's remote */
     case KEY_PLAY: case SDL_SCANCODE_AUDIOPLAY: return SDLK_AUDIOPLAY;
     case SDL_SCANCODE_PAUSE: return SDLK_PAUSE;
     case SDL_SCANCODE_STOP: case SDL_SCANCODE_AUDIOSTOP: return SDLK_AUDIOSTOP;
-    case 285: return SDLK_AUDIOPREV; /* rewind */
-    case 286: return SDLK_AUDIONEXT; /* fast forward */
+    case 285: case SDLK_AUDIOREWIND: return SDLK_AUDIOPREV; /* rewind */
+    case 286: case SDLK_AUDIOFASTFORWARD: return SDLK_AUDIONEXT; /* fast forward */
     case KEY_CHANNEL_UP: return SDLK_PAGEUP;
     case KEY_CHANNEL_DOWN: return SDLK_PAGEDOWN;
     default: return k;
@@ -602,7 +613,7 @@ static SDL_Keycode remote_key(SDL_Keycode k)
  * text gave a byte of 1), as it has in a key's event, which is why remote_key() finds a scancode. */
 static char *typed(SDL_Event *e)
 {
-#ifdef __arm__
+#if defined __arm__ && !defined __ANDROID__
     return e->text.text + 4;
 #else
     return e->text.text;
@@ -815,11 +826,51 @@ static Font *font(const char *base, const char *name)
 
 #include "script.h"
 
-int main(void)
+/* A finger: a tap is the pointer's click, a long one is OK held, and a drag moves the focus against it, a step at a time.
+ * 0: the app ends. */
+static int finger(const SDL_TouchFingerEvent *f)
+{
+    enum { STEP = 130 };
+    static SDL_FingerID id;
+    static float x, y; /* where the last step was made */
+    static int down, on, dragged;
+    float to_x = f->x * W, to_y = f->y * H;
+    if (f->type == SDL_FINGERDOWN) {
+        if (down) return 1; /* a second finger */
+        id = f->fingerId;
+        down = 1;
+        dragged = S.ok_done = 0;
+        x = to_x, y = to_y;
+        on = (S.screen == LOGIN && y >= 900 && y < 972) || (S.screen == LOADING && S.message[0]) || point((int)x, (int)y);
+        if (on && to_hold()) S.ok_at = SDL_GetTicks() | 1;
+        return 1;
+    }
+    if (!down || f->fingerId != id) return 1;
+    if (f->type == SDL_FINGERMOTION) {
+        if (S.ok_done) return 1;
+        for (float dx, dy; dx = to_x - x, dy = to_y - y, fmaxf(fabsf(dx), fabsf(dy)) >= STEP;) {
+            int wide = fabsf(dx) > fabsf(dy);
+            dragged = 1;
+            S.ok_at = 0;
+            if (wide) x += copysignf(STEP, dx), y = to_y;
+            else y += copysignf(STEP, dy), x = to_x;
+            if (!key(wide ? dx < 0 ? SDLK_RIGHT : SDLK_LEFT : dy < 0 ? SDLK_DOWN : SDLK_UP, 0)) return 0;
+        }
+        return 1;
+    }
+    int tapped = on && !dragged && !S.ok_done;
+    down = 0;
+    S.ok_at = S.ok_done = 0;
+    return tapped ? key(SDLK_RETURN, 0) : 1;
+}
+
+int main(int argc, char *argv[])
 {
     SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true"); /* Back comes to the app */
     SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT", "true");
     SDL_SetHint("SDL_WEBOS_CURSOR_SLEEP_TIME", "5000");
+    SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+    SDL_SetHint("SDL_TOUCH_MOUSE_EVENTS", "0"); /* finger() has them */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         say("SDL: %s", SDL_GetError());
         return 1;
@@ -837,9 +888,15 @@ int main(void)
     int alpha = 0;
     SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha);
     say("%s, alpha %d bits", r_gl_info(0), alpha);
-    char *found = SDL_GetBasePath(), base[400], ca[460];
+    char base[400], ca[460];
+#ifdef __ANDROID__
+    android_start();
+    snprintf(base, sizeof base, "%s/", SDL_AndroidGetInternalStoragePath()); /* (KPuppyActivity put the assets there) */
+#else
+    char *found = SDL_GetBasePath();
     snprintf(base, sizeof base, "%s", found ? found : "./");
     SDL_free(found);
+#endif
     U.medium = font(base, "Medium");
     U.semi = font(base, "SemiBold");
     U.bold = font(base, "Bold");
@@ -906,6 +963,7 @@ int main(void)
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = 0;
                 break;
+            case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: running &= finger(&e.tfinger); break;
             case SDL_MOUSEWHEEL: if ((S.screen == HOME || S.screen == TITLE || S.screen == SETTINGS || S.screen == GRID || S.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
             case SDL_APP_DIDENTERFOREGROUND: hide(0); break;

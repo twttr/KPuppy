@@ -22,6 +22,10 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 
+#ifdef __ANDROID__
+#include "android.h"
+#endif
+
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
@@ -311,6 +315,9 @@ static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h
     typedef int (*Info)(const unsigned char *, size_t, int *, int *);
     typedef int (*Init)(WebpSettings *, int);
     typedef int (*Decode)(const unsigned char *, size_t, WebpSettings *);
+#ifdef __ANDROID__
+    return android_picture(file, len, w, h, fit_w, fit_h);
+#endif
     void *lib = dlopen("libwebp.so.7", RTLD_NOW);
     Info info = NULL;
     Init init = NULL;
@@ -351,6 +358,9 @@ static unsigned char *jpeg(const unsigned char *file, size_t len, int *w, int *h
     typedef int (*Header)(void *, unsigned char *, unsigned long, int *, int *, int *);
     typedef int (*Read)(void *, unsigned char *, unsigned long, unsigned char *, int, int, int, int, int);
     typedef int (*Destroy)(void *);
+#ifdef __ANDROID__
+    return android_picture(file, len, w, h, fit_w, fit_h);
+#endif
     void *lib = dlopen("libturbojpeg.so.0", RTLD_NOW);
     Init init = NULL;
     Header header = NULL;

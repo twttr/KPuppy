@@ -1,2 +1,5 @@
 build/
 __pycache__/
+android/.gradle/
+android/app/.cxx/
+android/local.properties

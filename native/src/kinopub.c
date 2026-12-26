@@ -325,8 +325,13 @@ static void tell_setting(int device, const char *key, int value, int tag, int a,
 
 static void tell_name(const char *hardware, int tag, int a, int b)
 {
+#ifdef __ANDROID__
+#define DEVICE "Android"
+#else
+#define DEVICE "LG webOS TV"
+#endif
     char body[200];
-    snprintf(body, sizeof body, "{\"title\":\"LG webOS TV\",\"hardware\":\"%s\",\"software\":\"KPuppy " KPUPPY_VERSION "\"}", hardware);
+    snprintf(body, sizeof body, "{\"title\":\"" DEVICE "\",\"hardware\":\"%s\",\"software\":\"KPuppy " KPUPPY_VERSION "\"}", hardware);
     say("the TV's name: %s", body);
     job_api("/v1/device/notify", body, tag, a, b);
 }

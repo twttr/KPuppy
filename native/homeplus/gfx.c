@@ -381,6 +381,7 @@ static const char *const FALLBACK_TAIL[] = {
     "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/system/fonts/NotoSansCJK-Regular.ttc", /* Android */
 };
 static Font *fb_head[sizeof FALLBACK_HEAD / sizeof *FALLBACK_HEAD];
 static Font *fb_sc[sizeof FALLBACK_SC / sizeof *FALLBACK_SC];
