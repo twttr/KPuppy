@@ -6,9 +6,9 @@
 
 <p align="center">
   A fast, native KinoPub client for LG TVs.<br><br>
-  <a href="https://github.com/twttr/KPuppy/releases/latest"><img src="https://img.shields.io/github/v/release/twttr/KPuppy?color=ff4b3e" alt="Latest release"></a>
+  <a href="https://github.com/twttr/KPuppy/releases/latest"><img src="https://img.shields.io/github/v/release/twttr/KPuppy?color=ff4b3e&cacheSeconds=600" alt="Latest release"></a>
   <img src="https://github.com/twttr/KPuppy/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI">
-  <img src="https://img.shields.io/github/license/twttr/KPuppy" alt="MIT license">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
 ![Home](docs/screenshots/home.jpg)
