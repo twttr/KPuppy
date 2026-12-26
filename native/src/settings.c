@@ -1,7 +1,7 @@
 /* See settings.h. */
 #include "settings.h"
 #include "cJSON.h"
-#include "kinopub.h"
+#include "cinema.h"
 #include "log.h"
 #include "title.h"
 #include "ui.h"
@@ -29,8 +29,8 @@ static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Защищённое соединение", "supportSsl", "Загружать видео по HTTPS." },
     { "Смешанный плейлист", "mixedPlaylist", "Собирать в одном потоке варианты HEVC и H.264." },
     { "«Продолжить просмотр» на главной", NULL, "Ряды с начатыми фильмами и твоими сериалами на главном экране." },
-    { "Язык", NULL, "Язык приложения. Названия и описания приходят от Кинопаба на русском." },
-    { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится код на сайте Кинопаба." },
+    { "Язык", NULL, "Язык приложения. Названия и описания остаются на русском." },
+    { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится новый код." },
 };
 static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2160p)" }, { "1080p", "Full HD (1080p)" }, { "720p", "HD (720p)" }, { "480p", "SD (480p)" } };
 static const struct { const char *id, *name; } languages[] = { { "ru", "Русский" }, { "en", "English" }, { "de", "Deutsch" } };
@@ -150,11 +150,11 @@ void settings_init(const char *data_dir)
 void settings_open(void)
 {
     P.row = P.open = P.sure = P.failed = 0;
-    kp_ask_user(TAG_USER, 0, 0);
-    kp_ask_device(TAG_DEVICE, 0, 0);
+    cinema->ask_user(TAG_USER, 0, 0);
+    cinema->ask_device(TAG_DEVICE, 0, 0);
 }
 
-void settings_remind(void) { kp_ask_user(TAG_USER, 1, 0); }
+void settings_remind(void) { cinema->ask_user(TAG_USER, 1, 0); }
 
 static int number(const cJSON *v) { return cJSON_IsNumber(v) ? (int)v->valuedouble : cJSON_IsString(v) ? atoi(v->valuestring) : cJSON_IsTrue(v); }
 
@@ -212,7 +212,7 @@ void settings_take(Result *r)
         else P.failed = 1;
     } else if (r->status != 200) {
         message(T("Кинопаб не сохранил настройку"), 4000);
-        kp_ask_device(TAG_DEVICE, 0, 0);
+        cinema->ask_device(TAG_DEVICE, 0, 0);
     }
 }
 
@@ -232,7 +232,7 @@ static int option_now(void)
 
 static const char *option_name(int row, int k)
 {
-    if (row == VOICE || row == SUBS) return k ? kp_language(spoken[k]) : row == VOICE ? T("как у Кинопаба") : T("не включать");
+    if (row == VOICE || row == SUBS) return k ? kp_language(spoken[k]) : row == VOICE ? T("первая в списке") : T("не включать");
     return row == QUALITY ? qualities[k].name : row == STREAM ? T(streams[k]) : row == LANGUAGE ? languages[k].name : P.server[k].name;
 }
 
@@ -242,7 +242,7 @@ static void choose(void)
     if (P.option == option_now()) return;
     if (P.row == SERVER) {
         P.server_now = P.option;
-        kp_tell_setting(P.device, rows[SERVER].key, P.server[P.option].id, TAG_SAVED, 0, 0);
+        cinema->tell_setting(P.device, rows[SERVER].key, P.server[P.option].id, TAG_SAVED, 0, 0);
         return;
     }
     if (P.row == QUALITY) strcpy(settings.quality, qualities[P.option].id);
@@ -251,7 +251,7 @@ static void choose(void)
     else if (P.row == STREAM) settings.adaptive = kp_adaptive = P.option;
     else {
         words_language = P.option;
-        kp_ask_user(TAG_USER, 0, 0); /* how long the subscription lasts is said in words */
+        cinema->ask_user(TAG_USER, 0, 0); /* how long the subscription lasts is said in words */
     }
     settings_save();
 }
@@ -277,7 +277,7 @@ static void press(void)
         P.sure = !P.sure;
     } else if (rows[P.row].key && P.row != SERVER) {
         P.on[P.row] = !P.on[P.row];
-        kp_tell_setting(P.device, rows[P.row].key, P.on[P.row], TAG_SAVED, 0, 0);
+        cinema->tell_setting(P.device, rows[P.row].key, P.on[P.row], TAG_SAVED, 0, 0);
     }
 }
 

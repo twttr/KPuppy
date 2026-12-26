@@ -1,7 +1,7 @@
 /* The film's screen: the stream, the panel over it, voices, subtitles, quality and the next episode. */
 #ifndef KP_PLAYER_H
 #define KP_PLAYER_H
-#include "kinopub.h"
+#include "cinema.h"
 #include "video.h"
 
 enum { TAG_PLAYER = 50 }; /* its answers' tags begin here, and end before title.h's */

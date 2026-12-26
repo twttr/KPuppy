@@ -19,15 +19,17 @@ typedef struct Result {
     char *body;      /* job_api */
     unsigned char *rgba; /* job_image */
     int w, h;
+    const struct Cinema *from; /* the one the app was at */
     struct Result *next;
 } Result;
+typedef struct Cinema Cinema;
 
 extern Uint32 net_event; /* pushed when a result is ready */
 
 void net_start(const char *ca_file);
-/* An API call, with the token kept in kinopub.c; post as http() takes it. */
 /* Set before net_start(): called on the worker with each picture once it's decoded. */
 extern void (*net_decoded)(Result *r);
+/* An API call of the cinema the app is at, with its token; post as http() takes it. */
 void job_api(const char *path, const char *post, int tag, int a, int b);
 /* Any blocking work: fn fills r. about: a word for it, in r->body; may be NULL. */
 void job_call(void (*fn)(Result *r), const char *about, int tag, int b);

@@ -1,7 +1,7 @@
 /* The page of a title: its words, what can be done with it, its episodes and what's like it. Pages open over one another. */
 #ifndef KP_TITLE_H
 #define KP_TITLE_H
-#include "kinopub.h"
+#include "cinema.h"
 
 enum { TAG_TITLE = 100 }; /* its answers' tags begin here */
 

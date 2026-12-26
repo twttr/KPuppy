@@ -86,9 +86,9 @@ static void key_name(const Track *t, char *out, size_t cap) { snprintf(out, cap,
 
 static void recall(void)
 {
-    char id[16];
+    char id[24];
     P.c = (Choice){ 0 };
-    snprintf(id, sizeof id, "%d", P.id);
+    snprintf(id, sizeof id, "%s%d", cinema->key, P.id);
     cJSON *o = choices();
     const cJSON *c = cJSON_GetObjectItemCaseSensitive(o, id), *v;
     if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "voice"))) snprintf(P.c.voice, sizeof P.c.voice, "%s", v->valuestring);
@@ -100,9 +100,9 @@ static void recall(void)
 
 static void remember(void)
 {
-    char id[16], fresh[620];
+    char id[24], fresh[620];
     if (!P.id) return;
-    snprintf(id, sizeof id, "%d", P.id);
+    snprintf(id, sizeof id, "%s%d", cinema->key, P.id);
     cJSON *o = choices(), *c = cJSON_CreateObject();
     cJSON_AddStringToObject(c, "voice", P.c.voice);
     cJSON_AddStringToObject(c, "subs", P.c.subs);
@@ -166,7 +166,7 @@ static int mark(void)
     if (!P.id || s < 5 || abs(s - P.mark_at) < 3) return 0;
     P.mark_at = s;
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
-    kp_tell_time(P.id, P.p.season, P.p.video, s, TAG_MARK, 0, 0);
+    cinema->tell_time(P.id, P.p.season, P.p.video, s, TAG_MARK, 0, 0);
     P.marks++;
     return 1;
 }
@@ -256,7 +256,7 @@ static void ask_title(void)
     P.asked = P.id;
     if (P.ahead && SDL_GetTicks() - P.ahead_at < 600000) return; /* player_tick() has it */
     drop_ahead();
-    kp_ask_files(P.id, TAG_PLAY, P.id, 0);
+    cinema->ask_files(P.id, TAG_PLAY, P.id, 0);
 }
 
 static void ask(int season, int video)
@@ -318,7 +318,7 @@ static void search(void)
     P.video = P.p.video;
     kp_find_for(++P.search);
     snprintf(what, sizeof what, "%d %d %d", P.id, P.season, P.video);
-    job_call(kp_find_server, what, TAG_PLAY, P.search);
+    job_call(cinema->find_server, what, TAG_PLAY, P.search);
 }
 
 void play_title(const Item *it, int season, int video)
@@ -418,7 +418,7 @@ void player_take(Result *r)
                 if (!go_on(&v)) P.failed = 1;
                 return;
             }
-            message(r->status == 200 ? T("У этого названия нет видео") : T("Кинопаб не отвечает"), 5000);
+            message(r->status == 200 ? T("У этого названия нет видео") : named("%s не отвечает"), 5000);
             player_leave();
             return;
         }
@@ -784,7 +784,7 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (v->position / 1000 - P.mark_at > 60) mark();
     if (P.id && P.p.next_video && !P.ahead_asked && v->shown && P.length > 0 && v->position > (P.skip[CREDITS].to ? P.skip[CREDITS].from : P.length - 60000) - 15000) {
         P.ahead_asked = P.id;
-        kp_ask_files(P.id, TAG_AHEAD, P.id, 0);
+        cinema->ask_files(P.id, TAG_AHEAD, P.id, 0);
     }
     if (P.cues) {
         /* the TV tells the position now and then, the words change in between */
@@ -965,7 +965,7 @@ void player_draw(const VideoInfo *v)
         put(U.bold, 48, P.breaks ? T("Видео прервалось") : T("Видео не запустилось"), W / 2.0f, 440, 0, 1, 1);
         /* the TV says the same of a file that isn't there and of one it can't play */
         if (P.look_status == 403) snprintf(s, sizeof s, "%s", P.searched ? T("Ни один сервер Кинопаба не отдал видео (403). Если включён VPN, проверь его.") : T("Сервер не отдал видео (403). Если включён VPN, проверь его."));
-        else if (P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("У Кинопаба сейчас нет этого файла (%d)"), P.look_status);
+        else if (P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("Этого файла сейчас нет на сервере (%d)"), P.look_status);
         else snprintf(s, sizeof s, "%s", v->error[0] ? v->error : T("Нет связи с сервером"));
         put(U.medium, 30, s, W / 2.0f, 520, 1500, 1, 0.8f);
         put(U.medium, 28, T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), W / 2.0f, 600, 0, 1, 0.6f);
