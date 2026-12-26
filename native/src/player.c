@@ -21,7 +21,7 @@ enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
 enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
-enum { SLOW = 20000, SMOOTH = 60000 }; /* ms: standing still for that long in all, with less than SMOOTH of playing between, it's too much for the network */
+enum { SLOW = 20000, SMOOTH = 300000 }; /* ms: standing still for that long in all, with less than SMOOTH of playing between, it's too much for the network */
 enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
 enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
 enum { PIECE = 12000 }; /* ms: a seek lands at the beginning of a piece of the stream, up to that much early. So nearer to its end an intro isn't passed over: it could go back */
@@ -917,7 +917,7 @@ void player_tick(Uint32 now, const VideoInfo *v)
     if (in != P.offer) P.offer = in, P.offer_at = now, moving = 1;
     if (P.seek_to >= 0 && P.seek_at && now - P.seek_at > 500) {
         video_seek(P.seek_to);
-        P.seek_at = 0;
+        P.seek_at = P.slow = 0; /* (each jump has to load) */
         P.key_at = now;
     } else if (P.seek_to >= 0 && !P.seek_at && (abs(v->position - P.seek_to) < PIECE || now - P.key_at > 6000)) {
         P.seek_to = -1;

@@ -347,6 +347,7 @@ static void describe(void)
     const char *said = cJSON_IsString(v) ? v->valuestring : "none", *hdr = "none";
     if (!strcasecmp(said, "hdr10")) hdr = "HDR10";
     else if (!strcasecmp(said, "hlg")) hdr = "HLG";
+    else if (!strcasecmp(said, "DolbyVision")) hdr = "DolbyVision"; /* without it some of these films are green and purple */
     else if (*said && strcasecmp(said, "none") && strcasecmp(said, "sdr")) say("video: HDR of the kind %.40s is shown without it", said);
     if (!describe_as(hdr) && strcmp(hdr, "none")) describe_as("none");
 }
