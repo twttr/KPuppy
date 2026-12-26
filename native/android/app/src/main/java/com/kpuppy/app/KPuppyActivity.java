@@ -51,19 +51,19 @@ public class KPuppyActivity extends SDLActivity {
         }
     }
 
-    /** The screens are drawn for 16:9: on a tablet there are bars above and below. */
+    /** The screens are drawn for 16:9 and higher, up to 4:3. Elsewhere there are bars. */
     @Override
     protected SDLSurface createSDLSurface(Context context) {
         return new SDLSurface(context) {
             @Override
             protected void onMeasure(int width, int height) {
                 int w = MeasureSpec.getSize(width), h = MeasureSpec.getSize(height);
-                setMeasuredDimension(Math.min(w, h * 16 / 9), Math.min(h, w * 9 / 16));
+                setMeasuredDimension(Math.min(w, h * 16 / 9), Math.min(h, w * 3 / 4));
             }
         };
     }
 
-    /** Called from native code (android.c), on its workers. */
+    /** Called from native code (platform/android/platform.c), on its workers. */
     static Bitmap picture(byte[] file, int fitW, int fitH) {
         BitmapFactory.Options how = new BitmapFactory.Options();
         how.inJustDecodeBounds = true;

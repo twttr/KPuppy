@@ -24,6 +24,7 @@ ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x536:rate=25 -f lavfi -i
 python3 test/fake_kinopub.py $OUT/cinema >$OUT/kinopub.log 2>&1 &
 timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 adb reverse tcp:8099 tcp:8099
+adb shell settings put secure immersive_mode_confirmations confirmed # its dialog would take the keys
 adb install android/app/build/outputs/apk/debug/app-debug.apk
 
 shot() { sleep "${2:-2}"; adb exec-out screencap -p >$OUT/$1.png; }
@@ -42,12 +43,16 @@ keys DPAD_CENTER
 shot 5-player 8
 keys DPAD_RIGHT DPAD_CENTER
 shot 6-seek 4
-keys BACK BACK
-shot 7-back
-keys HOME
+keys HOME # the film waits
 sleep 2
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity
-shot 8-again 3
+shot 7-again 4
+adb shell input tap $((w / 2)) $((h / 2))
+shot 8-goes-on 3
+keys BACK BACK
+shot 9-back
 adb logcat -d -s KPuppy:* >$OUT/kpuppy.log
 adb shell pidof com.kpuppy.app
 grep -q 'video: playing, shown' $OUT/kpuppy.log
+grep -q 'back in front' $OUT/kpuppy.log
+sed -n '/back in front/,$p' $OUT/kpuppy.log | grep -q 'video: playing, shown'

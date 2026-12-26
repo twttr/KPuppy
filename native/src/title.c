@@ -40,6 +40,7 @@ typedef struct Page {
     Zone zone;
     Button button;
     float lit[BUTTON_KINDS], litv[BUTTON_KINDS], chip[100], chipv[100];
+    int low;               /* a finger has moved it below the buttons */
     float in, y, yv; /* y: 0 at the buttons, 1 below them */
     int touched; /* by the keys, so the page no longer chooses the focus */
     int followed, in_folder, busy;
@@ -591,6 +592,46 @@ void title_key(SDL_Keycode k)
     keep_pictures(p);
 }
 
+/* What a sideways drag that began at y moves. */
+static Strip *strip_at(Page *p, int y, int *pitch, int *seen)
+{
+    float next = NEXT_Y - p->y * rest_y(p);
+    if (episodic(p)) {
+        if (y >= next - 44 && y < next + 44) return *pitch = CHIP_PITCH, *seen = CHIPS_SEEN, &p->season;
+        if (y >= next + 44 && y < next + 390) return *pitch = EP_PITCH, *seen = EP_SEEN, &p->episode;
+        next += 440;
+    }
+    return *pitch = PITCH, *seen = LIKE_SEEN, y >= next - 20 ? &p->likes : NULL;
+}
+
+int title_drag(const Drag *d)
+{
+    static Strip *strip;
+    static int pitch, seen;
+    Page *p = top;
+    if (!p) return 0;
+    p->touched = 1;
+    if (p->list) {
+        if (d->tall && !d->end) roll(&p->line_first, &p->line, lines(p), LINES_SEEN, -d->by / LINE_H);
+        return 1;
+    }
+    if (d->tall) {
+        p->low = drag(&p->y, &p->yv, -d->by / rest_y(p), d->end, episodic(p) || p->likes.n);
+        return 1;
+    }
+    if (!U.held && !d->end) strip = strip_at(p, d->y, &pitch, &seen);
+    if (!strip || (d->end && !U.held)) return 1;
+    int was = strip->first;
+    strip->first = drag(&strip->x, &strip->xv, -d->by / (float)pitch, d->end, strip->n > seen ? strip->n - seen : 0);
+    if (strip->first == was) return 1;
+    if (strip != &p->season) { /* (that one's focus chooses the season) */
+        if (strip->focus < strip->first) strip->focus = strip->first;
+        if (strip->focus >= strip->first + seen) strip->focus = strip->first + seen - 1;
+    }
+    keep_pictures(p);
+    return 1;
+}
+
 int title_point(int x, int y)
 {
     Page *p = top;
@@ -598,7 +639,11 @@ int title_point(int x, int y)
     for (int i = hits_n - 1; p && i >= 0; i--) { /* the last drawn is over the others */
         if (x < hits[i].x || y < hits[i].y || x >= hits[i].x + hits[i].w || y >= hits[i].y + hits[i].h) continue;
         int z = hits[i].zone, k = hits[i].k;
-        if ((p->list != NO_LIST) != (z == ZONES)) return 0;
+        if ((p->list != NO_LIST) != (z == ZONES)) break;
+        if (z == BUTTONS && k == BUTTON_KINDS) { /* the words */
+            open_list(p, PLOT);
+            return 0;
+        }
         /* (the answers since may have changed what's there) */
         if (z == ZONES) {
             if (k >= lines(p)) return 0;
@@ -620,6 +665,7 @@ int title_point(int x, int y)
         keep_pictures(p);
         return 1;
     }
+    if (p && p->list && U.finger) list_key(p, SDLK_ESCAPE); /* a tap beside it */
     return 0;
 }
 
@@ -633,7 +679,8 @@ static void grow(float *s, float *v, int on, float dt)
 static void update_page(Page *p, float dt)
 {
     if (!p) return;
-    int begin = season_begin(p), rest = p->zone >= SEASONS;
+    int begin = season_begin(p), rest = U.finger ? p->low : p->zone >= SEASONS, lit = !U.finger;
+    if (!U.finger) p->low = rest;
     fade(&p->in, 1, 0.25f, dt);
     fade(&p->list_in, p->list != NO_LIST, 0.18f, dt);
     /* one step down shows the episodes and what's like it together; without episodes the step is shorter */
@@ -641,16 +688,16 @@ static void update_page(Page *p, float dt)
     spring(&p->season.x, &p->season.xv, (float)p->season.first, 0.45f, 1, dt);
     spring(&p->episode.x, &p->episode.xv, (float)p->episode.first, 0.45f, 1, dt);
     spring(&p->likes.x, &p->likes.xv, (float)p->likes.first, 0.45f, 1, dt);
-    for (int b = 0; b < BUTTON_KINDS; b++) grow(&p->lit[b], &p->litv[b], p->zone == BUTTONS && p->button == (Button)b, dt);
-    for (int k = 0; k < p->season.n; k++) grow(&p->chip[k], &p->chipv[k], p->zone == SEASONS && p->season.focus == k, dt);
+    for (int b = 0; b < BUTTON_KINDS; b++) grow(&p->lit[b], &p->litv[b], lit ? p->zone == BUTTONS && p->button == (Button)b : b == PLAY, dt);
+    for (int k = 0; k < p->season.n; k++) grow(&p->chip[k], &p->chipv[k], lit && p->zone == SEASONS && p->season.focus == k, dt);
     for (int k = 0; p->ep_cards && k < p->t.n; k++) {
         Card *c = &p->ep_cards[k];
-        grow(&c->s, &c->sv, p->zone == EPISODES && k == begin + p->episode.focus, dt);
+        grow(&c->s, &c->sv, lit && p->zone == EPISODES && k == begin + p->episode.focus, dt);
         if (c->poster) fade(&c->in, 1, 0.25f, dt);
     }
     for (int k = 0; k < p->likes.n; k++) {
         Card *c = &p->like_cards[k];
-        grow(&c->s, &c->sv, p->zone == LIKE && k == p->likes.focus, dt);
+        grow(&c->s, &c->sv, lit && p->zone == LIKE && k == p->likes.focus, dt);
         if (c->poster) fade(&c->in, 1, 0.25f, dt);
     }
 }
@@ -847,7 +894,8 @@ void title_draw(void)
     char s[500];
     if (hero > 0) {
         draw_about(&t->it, 500 + y, hero);
-        if (p->zone == BUTTONS && long_plot(p)) {
+        if (U.finger && long_plot(p)) hit(LEFT, 330 + y, 1100, 290, BUTTONS, BUTTON_KINDS);
+        if (!U.finger && p->zone == BUTTONS && long_plot(p)) {
             const char *hint = T("Вверх: описание целиком");
             r_shape(LEFT + 1030, 478 + y, (float)text_w(U.semi, 24, hint) + 44, 44, 22, 20, 20, 24, (Uint8)(170 * hero), 0, 1, 1); /* (the picture may be a bright one) */
             put(U.semi, 24, hint, LEFT + 1052, 500 + y, 0, 0, hero * 0.9f);
@@ -860,8 +908,8 @@ void title_draw(void)
     }
     if (small > 0) {
         put(U.bold, 50, t->it.title, LEFT, 92, 1300, 0, small);
-        if (cinema->tell_season && p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
-        if (cinema->tell_seen && p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
+        if (!U.finger && cinema->tell_season && p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
+        if (!U.finger && cinema->tell_seen && p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
     }
     float next = NEXT_Y + y;
     if (episodic(p)) {
@@ -890,7 +938,7 @@ void title_draw(void)
     }
     if (p->likes.n) {
         int after = put(U.semi, 30, p->who[0] ? p->who : T("Похожие"), LEFT, next, 0, 0, a);
-        if (p->zone == LIKE) {
+        if (p->zone == LIKE && !U.finger) {
             const Item *it = &p->like[p->likes.focus];
             snprintf(s, sizeof s, it->year ? "%s, %d" : "%s", it->title, it->year);
             put(U.medium, 28, s, LEFT + after + 28, next, 1300, 0, a * 0.7f);

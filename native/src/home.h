@@ -2,6 +2,7 @@
 #ifndef KP_HOME_H
 #define KP_HOME_H
 #include "gfx.h"
+#include "ui.h"
 #include "cinema.h"
 
 enum { TAG_HOME = 20 }; /* its answers' tags begin here, and end before player.h's */
@@ -17,6 +18,7 @@ Tex *home_poster(void);          /* its poster, if it's there */
 int home_details(void);          /* the rest about it is asked for, once; 1: it was on the disk */
 /* Arrows, and Return, which may open a title's page or a list. 0: the key leads out. */
 int home_key(SDL_Keycode k);
+int home_drag(const Drag *d);    /* 0: there's nothing to move */
 int home_point(int x, int y);    /* 1: something takes a click there */
 void home_red(void);             /* the red key: a folder goes, or a title from the history */
 void home_tick(void);            /* while it's shown: asks anew for what has changed */

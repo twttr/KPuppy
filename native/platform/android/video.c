@@ -15,6 +15,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static VideoInfo info;
 static int number; /* of the film: what's told of an earlier one is late */
 
+const int video_alone = 0;
 void video_see_through(SDL_Window *win) { (void)win; } /* KPuppyActivity does it */
 
 void video_start(void)

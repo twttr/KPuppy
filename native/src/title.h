@@ -2,6 +2,7 @@
 #ifndef KP_TITLE_H
 #define KP_TITLE_H
 #include "cinema.h"
+#include "ui.h"
 
 enum { TAG_TITLE = 100 }; /* its answers' tags begin here */
 
@@ -17,6 +18,7 @@ int title_asked(const Result *r); /* an API answer for a page still open */
 void title_take(Result *r);
 void title_key(SDL_Keycode k); /* arrows, Return, and Escape for Back, which closes the page in the end */
 int title_yellow(void);        /* 1: it did something here */
+int title_drag(const Drag *d); /* 0: there's nothing to move */
 int title_point(int x, int y); /* 1: something takes a click there */
 void title_update(float dt);
 void title_draw(void);

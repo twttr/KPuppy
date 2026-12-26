@@ -16,6 +16,8 @@ typedef struct {
     char error[200];
 } VideoInfo;
 
+/* One film at a time for all the TV's apps: it's let go of when another app comes to the front. Else it waits there, paused. */
+extern const int video_alone;
 /* Takes away what SDL told the compositor: that the window hides all that's under it. */
 void video_see_through(SDL_Window *win);
 void video_start(void);

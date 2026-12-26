@@ -19,7 +19,8 @@
 enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD, TAG_NAMES, TAG_NUMBER };
 enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
-enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_Y = 974, PILL_MOST = 350 };
+enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_MOST = 350, PAUSE_R = 74 };
+#define PILL_Y (974 + DOWN)
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
 enum { SLOW = 20000, SMOOTH = 300000 }; /* ms: standing still for that long in all, with less than SMOOTH of playing between, it's too much for the network */
 enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
@@ -753,6 +754,16 @@ int player_media_key(SDL_Keycode k)
     return k == SDLK_AUDIOPLAY || k == SDLK_PAUSE || k == SDLK_AUDIOSTOP || k == SDLK_AUDIONEXT || k == SDLK_AUDIOPREV || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN;
 }
 
+/* To where a finger is on the bar. */
+static void seek_there(int x, int at_once)
+{
+    int to = (int)(fmaxf(0, fminf(1, (float)(x - LEFT) / (W - 2 * LEFT))) * (float)P.length), most = P.length > 5000 ? P.length - 5000 : 0;
+    P.offer = -1;
+    P.seek_to = to < most ? to : most;
+    P.seek_at = P.key_at - (at_once ? 501 : 0);
+    if (at_once) say("play: a finger's jump to %d s", P.seek_to / 1000);
+}
+
 /* Whether OK passes over the part of the episode it's in. */
 static int offered(void) { return P.offer >= 0 && !P.zone && P.list < 0 && P.seek_to < 0 && (P.offer == CREDITS || SDL_GetTicks() - P.offer_at < OFFER_FOR); }
 
@@ -781,6 +792,19 @@ static void media_key(SDL_Keycode k, const VideoInfo *v)
         video_pause(k == SDLK_PAUSE);
         if (k == SDLK_PAUSE) mark();
     }
+}
+
+static void pause_or_go(const VideoInfo *v)
+{
+    if (v->state != VIDEO_PLAYING && v->state != VIDEO_PAUSED) return;
+    video_pause(v->state == VIDEO_PLAYING);
+    if (v->state == VIDEO_PLAYING) mark();
+}
+
+void player_pause(void)
+{
+    VideoInfo v = video_info();
+    if (P.on && v.state != VIDEO_PAUSED) video_pause(1), mark();
 }
 
 void player_key(SDL_Keycode k)
@@ -832,10 +856,58 @@ void player_key(SDL_Keycode k)
     } else if (k == SDLK_RETURN && offered()) {
         pass_over();
     } else if (k == SDLK_RETURN && (v.state == VIDEO_PLAYING || v.state == VIDEO_PAUSED)) {
-        video_pause(v.state == VIDEO_PLAYING);
-        if (v.state == VIDEO_PLAYING) mark();
+        pause_or_go(&v);
     } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
         seek(&v, k == SDLK_LEFT ? -1 : 1);
+    }
+}
+
+static int in_the_way(const VideoInfo *v) { return P.next_at || P.asked || P.back_at || P.failed || v->state == VIDEO_FAILED; }
+
+/* A tap shows what's over the film and hides it, the button in the middle pauses, and the bar goes where the finger is. */
+void player_finger(Uint32 type, int x, int y)
+{
+    static int from_x, from_y, last_y, was, moved, seeking;
+    VideoInfo v = video_info();
+    Uint32 now = SDL_GetTicks();
+    int busy = in_the_way(&v), up = type == SDL_FINGERUP;
+    if (type == SDL_FINGERDOWN) {
+        from_x = x, from_y = last_y = y;
+        moved = 0;
+        was = P.bar > 0.5f;
+        seeking = was && !busy && !P.live && P.length > 0 && P.list < 0 && y > 820 + DOWN && y < 950 + DOWN;
+    }
+    if (abs(x - from_x) > 24 || abs(y - from_y) > 24) moved = 1;
+    if (seeking) {
+        P.key_at = now;
+        P.zone = 0;
+        if (!up || P.seek_at || P.seek_to < 0) seek_there(x, up);
+        return;
+    }
+    if (P.list >= 0 && moved) {
+        P.key_at = now;
+        roll(&P.first, &P.row, rows_n(P.list), LIST_SEEN, (float)(last_y - y) / ROW_H);
+        last_y = y;
+        return;
+    }
+    if (!up || moved) return;
+    if (x < BACK_W && y < BACK_H && (was || busy)) {
+        player_key(SDLK_ESCAPE);
+    } else if (busy) {
+        player_key(SDLK_RETURN);
+    } else if (P.list >= 0) {
+        if (player_point(x, y)) player_key(SDLK_RETURN);
+        else P.list = -1;
+    } else if (offered() && x > W - LEFT - 620 && y > 690 + DOWN && y < 1010 + DOWN) {
+        player_key(SDLK_RETURN);
+    } else if (!was) {
+        P.key_at = now;
+    } else if (player_point(x, y) && P.zone) {
+        player_key(SDLK_RETURN);
+    } else if (abs(x - W / 2) < PAUSE_R + 30 && abs(y - H / 2) < PAUSE_R + 30) {
+        pause_or_go(&v);
+    } else {
+        P.key_at = now - 60000;
     }
 }
 
@@ -1085,6 +1157,17 @@ static void draw_list(float x, float a)
     if (P.first + shown < n) put(U.bold, 24, "⌄", x + LIST_W / 2.0f, y + h - 12, 0, 1, a * 0.6f);
 }
 
+/* What a finger has in place of keys. */
+static void draw_buttons(const VideoInfo *v, float a)
+{
+    float x = W / 2.0f, y = H / 2.0f;
+    draw_back(a);
+    if (!v->shown || v->buffering || P.list >= 0) return;
+    r_shape(x - PAUSE_R, y - PAUSE_R, 2 * PAUSE_R, 2 * PAUSE_R, PAUSE_R, 20, 20, 24, (Uint8)(170 * a), 0, 1, 1);
+    if (v->state == VIDEO_PAUSED) put(U.bold, 76, "▶", x + 5, y, 0, 1, a);
+    else for (int i = -1; i < 2; i += 2) r_shape(x + i * 17 - 8, y - 30, 16, 60, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
+}
+
 static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
@@ -1117,6 +1200,7 @@ void player_draw(const VideoInfo *v)
     float a = P.bar;
     char s[200];
     P.hits = 0;
+    if (U.finger && (P.next_at || P.asked || P.back_at || P.failed)) draw_back(1);
     if (P.next_at) {
         int left = (int)(P.next_at - SDL_GetTicks()) / 1000 + 1;
         put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
@@ -1147,46 +1231,48 @@ void player_draw(const VideoInfo *v)
         put(U.medium, 28, T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), W / 2.0f, 600, 0, 1, 0.6f);
         return;
     }
-    if (!v->shown || v->buffering) draw_spinner(W / 2.0f, 540, 34, 1);
+    if (!v->shown || v->buffering) draw_spinner(W / 2.0f, H / 2.0f, 34, 1);
     static Tex *scrim;
     if (!scrim) scrim = gfx_gradient(1, 0, 0.86f);
-    if (a > 0) r_image(scrim, 0, 520, W, H - 520, 255, 255, 255, (Uint8)(255 * a), 0);
+    if (a > 0) r_image(scrim, 0, 520 + DOWN, W, 560, 255, 255, 255, (Uint8)(255 * a), 0);
     if (v->shown && (P.said[0] || P.list == STYLE)) { /* with a line to look at while they're being changed */
-        float foot = 990 - (P.list == STYLE ? 390 : 310) * a, up = places[settings.subs_place];
+        float foot = 990 + DOWN - (P.list == STYLE ? 390 : 310) * a, up = places[settings.subs_place];
         draw_subs(P.said[0] ? P.said : T("Так выглядят субтитры"), fmaxf(foot - up, 200));
     }
     if (offered()) {
         const char *what = P.offer == CREDITS ? T("Следующая серия") : P.offer == INTRO ? T("Пропустить заставку") : T("Пропустить пересказ");
-        float w = text_w(U.semi, 30, what) + 76.0f, x = W - LEFT - w, y = 930 - 230 * a;
+        float w = text_w(U.semi, 30, what) + 76.0f, x = W - LEFT - w, y = 930 + DOWN - 230 * a;
         r_shape(x, y, w, 72, 36, 255, 255, 255, 245, 0, 1, 1);
         put_grey(U.semi, 30, what, x + w / 2, y + 36, 0, 1, 1, 20);
     }
     if (a <= 0) return;
-    put(U.medium, 28, P.p.label, LEFT, 754, 1500, 0, a * 0.8f);
-    put(U.bold, 46, P.title, LEFT, 806, 1500, 0, a);
+    if (U.finger && !P.asked) draw_buttons(v, a);
+    put(U.medium, 28, P.p.label, LEFT, 754 + DOWN, 1500, 0, a * 0.8f);
+    put(U.bold, 46, P.title, LEFT, 806 + DOWN, 1500, 0, a);
     if (P.asked) return;
     if (P.live) {
-        if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), LEFT, 868, 0, 0, a);
+        if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), LEFT, 868 + DOWN, 0, 0, a);
         return;
     }
+    const int BAR = 868 + DOWN, TIMES = 916 + DOWN;
     int at = now_at(v);
     float part = P.length > 0 ? fminf(1, (float)at / P.length) : 0, x = LEFT, w = W - 2 * LEFT;
-    r_shape(x, 868, w, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
-    if (part > 0) r_shape(x, 868, fmaxf(10, w * part), 10, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
-    if (!P.zone) r_shape(x + w * part - 13, 860, 26, 26, 13, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
+    r_shape(x, BAR, w, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
+    if (part > 0) r_shape(x, BAR, fmaxf(10, w * part), 10, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
+    if (!P.zone) r_shape(x + w * part - 13, BAR - 8, 26, 26, 13, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
     clock_text(s, sizeof s, at);
-    put(U.semi, 26, s, x, 916, 0, 0, a);
+    put(U.semi, 26, s, x, TIMES, 0, 0, a);
     if (P.length > 0) {
         clock_text(s, sizeof s, P.length);
-        int length = put(U.semi, 26, s, x + w, 916, 0, 2, a * 0.8f);
+        int length = put(U.semi, 26, s, x + w, TIMES, 0, 2, a * 0.8f);
         time_t end = time(NULL) + (P.length - at) / 1000;
         struct tm tm;
         if (localtime_r(&end, &tm)) {
             snprintf(s, sizeof s, T("до %d:%02d"), tm.tm_hour, tm.tm_min);
-            put(U.medium, 26, s, x + w - length - 24, 916, 0, 2, a * 0.6f);
+            put(U.medium, 26, s, x + w - length - 24, TIMES, 0, 2, a * 0.6f);
         }
     }
-    if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), W / 2.0f, 916, 0, 1, a);
+    if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), W / 2.0f, TIMES, 0, 1, a);
     draw_pills(a);
 }
 

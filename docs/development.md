@@ -32,6 +32,22 @@ The app in `src/` asks nowhere which system it runs on. What differs is behind t
 folders, the log, reading pictures) and `video.h` (the film). For another system, write both in `platform/<system>/` and give its build
 `src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
 
+## Fingers
+
+There's one set of screens with two ways to use them. `U.touch` is the view for fingers (the setting "View", or what the device is), `U.finger` says that
+the last to be used in it was a finger: then nothing is lit as in focus, what's in sight moves with the finger (`drag()` in `ui.c`, which hands over to the
+same springs), and the buttons for going back and for a pause are drawn. A key brings the focus back. `H` is 1080, or more on a screen higher than 16:9.
+
+    KPUPPY_TOUCH=1 KPUPPY_H=1200 build/host/kpuppy                # a tablet's view on a computer; script.h has "tap" and "drag"
+
+## Android
+
+    ANDROID_HOME=... ANDROID_NDK_ROOT=... native/android/deps.sh  # SDL and OpenSSL, once
+    native/android/gradlew -p native/android assembleRelease
+    native/test/emulator.sh                                       # the debug APK on an emulator, with the stand-in cinema
+
+CI builds the APK too (the artifact `kpuppy-android`), for Android 7 and later: TVs, tablets and phones. Its log: `adb logcat -s KPuppy`.
+
 ## Cinemas
 
 A cinema is a table of functions, `struct Cinema` in `cinema.h`, and `cinema` points at the one that's open. What a cinema can't do is

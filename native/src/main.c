@@ -50,6 +50,8 @@ static struct {
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
     int pic_soft, pic_old_soft, pic_id, pic_asked, pic_stood_in;
     float pic_in;
+    int pressed, pressed_x, pressed_y; /* a finger rests there */
+    Uint32 pressed_at;
     int hidden, dirty, diagnostics;
     /* signing in */
     int code_shown, code_failed;
@@ -551,6 +553,7 @@ static void render(float dt, const VideoInfo *v)
             draw_clock();
             if (S.screen == TITLE) {
                 title_draw();
+                if (U.finger) draw_back(1);
             } else {
                 draw_menu();
                 part("menu");
@@ -564,6 +567,7 @@ static void render(float dt, const VideoInfo *v)
             r_backdrop_image(0, 255, 0); /* the glows, in one layer */
             part("behind");
             if (S.screen == GRID) grid_draw(!S.menu);
+            if (S.screen == GRID && U.finger && !grid_is_part()) draw_back(1);
             if (S.screen != LOGIN) draw_clock();
             if (S.screen != LOGIN && (!grid_is_open() || grid_is_part())) draw_menu();
             if (S.screen == LOGIN) draw_login();
@@ -627,6 +631,9 @@ static int typing_key(SDL_Keycode k)
     if (erase) grid_type(NULL);
     return erase || !(is_back(to) || to == SDLK_RETURN || to == SDLK_LEFT || to == SDLK_RIGHT || to == SDLK_UP || to == SDLK_DOWN);
 }
+
+/* Keys that move a focus: it has to be seen then. */
+static int by_keys(SDL_Keycode k) { return k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_RETURN; }
 
 /* The title in focus, when OK held on it opens its menu. */
 static const Item *to_hold(void)
@@ -777,7 +784,8 @@ static void hide(int hidden)
     S.hidden = hidden;
     S.dirty = 1;
     S.ok_at = 0;
-    if (hidden) player_forget(), player_leave(); /* there's one video plane for all apps */
+    if (hidden && !video_alone && S.screen == PLAYER && !player_asked()) player_pause();
+    else if (hidden) player_forget(), player_leave();
 }
 
 /* ---- start ---- */
@@ -818,46 +826,87 @@ static Font *font(const char *base, const char *name)
 
 #include "script.h"
 
-/* A finger: a tap is the pointer's click, a long one is OK held, and a drag moves the focus against it, a step at a time.
- * 0: the app ends. */
+/* A tap: what's there is pressed at once. 0: the app ends. */
+static int tap(int x, int y)
+{
+    if (S.screen == LOGIN) return sign_in_to(tab_at(x, y));
+    int leads_back = S.screen == TITLE || (S.screen == GRID && !grid_is_part());
+    if (leads_back && !title_menu() && x < BACK_W && y < BACK_H) return key(SDLK_ESCAPE, 0);
+    return (S.screen == LOADING && S.message[0]) || point(x, y) ? key(SDLK_RETURN, 0) : 1;
+}
+
+/* In the view for fingers what's under one moves with it; in the TV's a drag moves the focus against it, a step at a time. 0: the app ends. */
 static int finger(const SDL_TouchFingerEvent *f)
 {
-    enum { STEP = 130 };
+    enum { STEP = 130, SLACK = 22 };
     static SDL_FingerID id;
-    static float x, y; /* where the last step was made */
-    static int down, on, dragged;
+    static float x, y, speed; /* where it was told of last, or the last step was made */
+    static Uint32 at;
+    static int down, dragged;
+    static Drag d;
     float to_x = f->x * W, to_y = f->y * H;
+    S.dirty = S.touched = 1;
     if (f->type == SDL_FINGERDOWN) {
         if (down) return 1; /* a second finger */
         id = f->fingerId;
         down = 1;
         dragged = S.ok_done = 0;
         x = to_x, y = to_y;
-        if (S.screen == LOGIN) {
-            on = 0;
-            return sign_in_to(tab_at((int)x, (int)y));
-        }
-        on = (S.screen == LOADING && S.message[0]) || point((int)x, (int)y);
-        if (on && to_hold()) S.ok_at = SDL_GetTicks() | 1;
+        speed = 0;
+        at = f->timestamp;
+        d = (Drag){ .x = (int)x, .y = (int)y };
+        U.finger = U.touch;
+    } else if (!down || f->fingerId != id) {
         return 1;
     }
-    if (!down || f->fingerId != id) return 1;
-    if (f->type == SDL_FINGERMOTION) {
-        if (S.ok_done) return 1;
-        for (float dx, dy; dx = to_x - x, dy = to_y - y, fmaxf(fabsf(dx), fabsf(dy)) >= STEP;) {
-            int wide = fabsf(dx) > fabsf(dy);
-            dragged = 1;
-            S.ok_at = 0;
-            if (wide) x += copysignf(STEP, dx), y = to_y;
-            else y += copysignf(STEP, dy), x = to_x;
-            if (!key(wide ? dx < 0 ? SDLK_RIGHT : SDLK_LEFT : dy < 0 ? SDLK_DOWN : SDLK_UP, 0)) return 0;
-        }
+    int up = f->type == SDL_FINGERUP;
+    if (up) down = 0;
+    S.pressed = !up && !dragged && S.screen != PLAYER;
+    if (f->type == SDL_FINGERDOWN) S.pressed_x = d.x, S.pressed_y = d.y, S.pressed_at = SDL_GetTicks();
+    if (S.screen == PLAYER && !title_menu()) {
+        player_finger(f->type, (int)to_x, (int)to_y);
         return 1;
     }
-    int tapped = on && !dragged && !S.ok_done;
-    down = 0;
-    S.ok_at = S.ok_done = 0;
-    return tapped ? key(SDLK_RETURN, 0) : 1;
+    if (S.ok_done) return 1; /* it was held */
+    float dx = to_x - x, dy = to_y - y;
+    if (!dragged) {
+        if (fmaxf(fabsf(dx), fabsf(dy)) < SLACK) return up ? tap(d.x, d.y) : 1;
+        dragged = 1;
+        S.pressed = 0;
+        d.tall = fabsf(dy) > fabsf(dx);
+        if (S.screen == GRID && grid_typing()) grid_key(SDLK_ESCAPE); /* its keyboard goes */
+    }
+    if (U.finger) {
+        Uint32 gone = f->timestamp - at;
+        d.end = up;
+        d.by = d.tall ? dy : dx;
+        x = to_x, y = to_y;
+        at = f->timestamp;
+        if (gone) speed += (d.by * 1000 / (float)gone - speed) * fminf(1, (float)gone / 40);
+        if (up) d.by = speed;
+        if (title_menu() || S.screen == TITLE) title_drag(&d);
+        else if (S.screen == HOME) home_drag(&d);
+        else if (S.screen == GRID) grid_drag(&d);
+        else if (S.screen == SETTINGS) settings_drag(&d);
+        if (up) U.held = NULL;
+        return 1;
+    }
+    for (; dx = to_x - x, dy = to_y - y, fmaxf(fabsf(dx), fabsf(dy)) >= STEP;) {
+        int wide = fabsf(dx) > fabsf(dy);
+        if (wide) x += copysignf(STEP, dx), y = to_y;
+        else y += copysignf(STEP, dy), x = to_x;
+        if (!key(wide ? dx < 0 ? SDLK_RIGHT : SDLK_LEFT : dy < 0 ? SDLK_DOWN : SDLK_UP, 0)) return 0;
+    }
+    return 1;
+}
+
+/* A finger that rests on a title opens its menu, as OK held does; on an episode it's the yellow key. */
+static void finger_rests(void)
+{
+    S.pressed = 0;
+    if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || !point(S.pressed_x, S.pressed_y)) return;
+    if (to_hold()) hold(), S.ok_done = 1;
+    else if (S.screen == TITLE && title_yellow()) S.ok_done = 1;
 }
 
 int main(int argc, char *argv[])
@@ -875,8 +924,11 @@ int main(int argc, char *argv[])
     SDL_GetVersion(&sdl);
     say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
-    S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H,
+    S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
                              SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
+    int w = W, h = 0;
+    if (S.win) SDL_GetWindowSize(S.win, &w, &h);
+    H = h * W > w * 1080 ? h * W / w : 1080; /* a tablet's screen is higher than a TV's */
     if (!S.win || !r_init(S.win, W, H)) {
         say("window or OpenGL ES: %s", SDL_GetError());
         return 1;
@@ -925,6 +977,7 @@ int main(int argc, char *argv[])
                 S.dirty = 1;
                 break;
             case SDL_KEYDOWN:
+                if (U.finger && !(S.screen == GRID && grid_typing()) && by_keys(remote_key(e.key.keysym.sym))) U.finger = 0;
                 if (remote_key(e.key.keysym.sym) == SDLK_RETURN) {
                     int held = (S.ok_at || S.ok_done) && SDL_GetTicks() - S.ok_seen < 1000; /* (LG's SDL doesn't mark repeats as such) */
                     S.ok_seen = SDL_GetTicks();
@@ -966,6 +1019,7 @@ int main(int argc, char *argv[])
         }
         Uint32 now = SDL_GetTicks();
         if (S.ok_at && (Sint32)(now - S.ok_at) > 500) hold(), S.ok_done = 1;
+        if (S.pressed && now - S.pressed_at > 500) finger_rests();
         /* while something moves, one answer a frame: a picture takes milliseconds to hand to the GPU */
         for (Result *r; (r = net_poll());) {
             take(r);

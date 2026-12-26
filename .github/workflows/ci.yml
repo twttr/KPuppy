@@ -64,7 +64,8 @@ jobs:
             native/build/android
           key: android-${{ hashFiles('native/android/deps.sh', 'native/android/**/*.gradle') }}
 
-      - uses: actions/cache@v4 # an APK signed with another key wouldn't go over the one that's there
+      - id: key
+        uses: actions/cache/restore@v4 # an APK signed with another key wouldn't go over the one that's there
         with:
           path: ~/.android/debug.keystore
           key: android-debug-key
@@ -78,6 +79,12 @@ jobs:
           cp native/android/app/build/outputs/apk/release/app-release.apk native/build/kpuppy.apk
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
+
+      - uses: actions/cache/save@v4 # now, as the rest may fail
+        if: steps.key.outputs.cache-hit != 'true'
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-key
 
       - uses: actions/upload-artifact@v4
         with:

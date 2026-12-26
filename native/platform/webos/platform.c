@@ -45,6 +45,7 @@ void platform_locale(char *out, size_t cap)
     cJSON_Delete(o);
 }
 
+int platform_touch(void) { return -1; }
 void platform_log(const char *line) { (void)line; }
 
 /* LG's SDL has one more number before the letters (the input's serial, which read as text gave a byte of 1), as it has in a key's event,

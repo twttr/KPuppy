@@ -44,6 +44,7 @@ void platform_locale(char *out, size_t cap)
     SDL_free(first);
 }
 
+int platform_touch(void) { return !SDL_IsAndroidTV(); }
 void platform_log(const char *line) { __android_log_write(ANDROID_LOG_INFO, "KPuppy", line); } /* adb logcat -s KPuppy */
 const char *platform_typed(const char *text) { return text; }
 
