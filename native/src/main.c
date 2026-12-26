@@ -427,7 +427,8 @@ static void draw_menu(void)
 }
 
 /* The cinemas at the top of the sign-in, side by side: the one at x, or NULL. */
-enum { TAB_W = 300, TAB_Y = 150, TAB_H = 72 };
+enum { TAB_W = 300, TAB_H = 72 };
+#define TAB_Y (150 + DOWN) /* (what's here is in the middle then) */
 static const Cinema *const tabs[] = { &kinopub, &vokino };
 
 static const Cinema *tab_at(int x, int y)
@@ -444,7 +445,7 @@ static int sign_in_to(const Cinema *c)
 
 static void draw_login(void)
 {
-    put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105, 0, 1, 0.75f);
+    put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105 + DOWN, 0, 1, 0.75f);
     glass(W / 2.0f - TAB_W, TAB_Y, 2 * TAB_W, TAB_H, TAB_H / 2.0f, 1, 1);
     for (int i = 0; i < 2; i++) {
         float x = W / 2.0f - TAB_W * (1 - i);
@@ -452,20 +453,20 @@ static void draw_login(void)
         if (on) r_shape(x, TAB_Y, TAB_W, TAB_H, TAB_H / 2.0f, 255, 255, 255, 245, 0, 1, 1);
         put_grey(U.semi, 30, T(tabs[i]->name), x + TAB_W / 2.0f, TAB_Y + TAB_H / 2.0f, 0, 1, on ? 1 : 0.8f, on ? 20 : 255);
     }
-    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 325, 0, 1, 1);
+    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 325 + DOWN, 0, 1, 1);
     if (S.code_failed) {
-        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 580, 0, 1, 0.8f);
+        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 580 + DOWN, 0, 1, 0.8f);
         return;
     }
     if (!S.code_shown) {
-        draw_spinner(W / 2.0f, 600, 30, 1);
+        draw_spinner(W / 2.0f, 600 + DOWN, 30, 1);
         return;
     }
-    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 425, 0, 1, 0.75f);
-    put(U.semi, 40, kp_code.address, W / 2.0f, 485, 1600, 1, 1);
-    glass(W / 2.0f - 420, 565, 840, 230, 60, 0.6f, 1);
-    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680, 780, 1, 1);
-    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 875, 0, 1, 0.75f);
+    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 425 + DOWN, 0, 1, 0.75f);
+    put(U.semi, 40, kp_code.address, W / 2.0f, 485 + DOWN, 1600, 1, 1);
+    glass(W / 2.0f - 420, 565 + DOWN, 840, 230, 60, 0.6f, 1);
+    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680 + DOWN, 780, 1, 1);
+    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 875 + DOWN, 0, 1, 0.75f);
 }
 
 static struct Pace {
