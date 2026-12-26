@@ -7,6 +7,7 @@ typedef struct {
     int id, year, minutes, serial, detailed;
     int fresh;               /* episodes out since the last one watched */
     float kinopoisk, imdb;
+    int likes, dislikes;     /* KinoPub's own */
     char title[160], original[160]; /* "Русское / Original" in one field of theirs */
     char genres[120], countries[80];
     char *plot;              /* malloc'd */
@@ -88,5 +89,7 @@ Option *kp_options(const char *json, const char *type, int *n);
 Folder *kp_folders(const char *json, const char *key, int *n);
 /* hls' own address for the k-th voice (from 0). 0: this address has no voice in it, and is copied as it is. */
 int kp_voice_address(const char *url, int k, char *out, size_t cap);
+/* The answer to a vote: 1 when it was counted; it takes the new counts. */
+int kp_vote(const char *json, Item *it);
 void kp_item_free(Item *it);
 #endif

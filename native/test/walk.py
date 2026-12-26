@@ -35,8 +35,10 @@ REST = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1
 CHANGES = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Right;500 Return;1500 V;1700 V;2700 Down;2800 Down;2900 Right;3000 Right;3100 Right;
 3300 shot /dev/null;3400 Return;3900 Return;4000 Right;4100 Return;4200 Up;4300 Down;4400 Down;4500 Down;4600 Left;4650 Left;4700 Left;4900 shot /dev/null;5000 Return;
 6500 V;6700 V;7900 Left;8000 Left;8100 Left;8200 Return;9000 Right;9200 V;10000 shot /dev/null;10200 Escape;11500 shot /dev/null;11600 quit"""
+# a vote for the title, a second one that isn't counted
+VOTES = """500 Return;1500 shot /dev/null;1600 Left;%s2300 Return;2800 Left;2900 Return;3400 shot /dev/null;3600 quit""" % "".join("%d Right;" % t for t in range(1700, 2050, 50))
 # the title's people: an actor's films, a new choice while posters come, one of them opened, someone with none, similar ones again; a whole season
-PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2200 Right;2300 Return;2400 Down;2450 Down;2500 Return;2900 shot /dev/null;
+PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2300 Return;2400 Down;2450 Down;2500 Return;2900 shot /dev/null;
 3000 Up;3050 Up;3060 Up;3100 Return;3150 Down;3200 Return;3700 Return;5000 Escape;5100 Up;5150 Up;5160 Up;5200 Return;5250 Down;5300 Down;5350 Down;5400 Down;5450 Down;5460 Down;
 5500 Return;6000 Return;6100 Return;7000 Up;7050 Up;7100 y;7300 y;8500 shot /dev/null;9000 y;9200 Down;9300 y;9500 Escape;10500 quit"""
 START = 4000  # ms for the first screen to come, on a slow machine
@@ -82,7 +84,8 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (REST, ["/v1/tv: 200", "play: channel", "/v1/history: 200", "page of title", "/v1/bookmarks/1: 200", "/v1/collections/view: 200", "the end;"], {}),
         (TV_KEYS, ["the TV's keyboard: asked for", "the TV's keyboard: 8 bytes", "backspace", "the TV's keyboard: let go", "the TV's keyboard: cleared", "/v1/items/search: 200", "page of title", "the end;"], {}),
         (CHANGES, ["/v1/history/clear-for-item: 200", "/v1/bookmarks/create: 200", "/v1/bookmarks/remove-folder: 200", "/v1/bookmarks/remove-item: 200", "row 0: anew, 9", "row 2: anew, 5", "row 2: anew, 4", "the end;"], {}),
-        (PEOPLE, ["/v1/items: 200", "/v1/watching/toggle: 200", "row 1: anew, ", "the end;"], {}))
+        (PEOPLE, ["/v1/items: 200", "/v1/watching/toggle: 200", "row 1: anew, ", "the end;"], {}),
+        (VOTES, ["vote -1: {\"voted\": true", "vote 1: {\"voted\": false", "/v1/items/vote: 200", "the end;"], {}))
 which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     wrong = [w for w in pool.map(lambda r: walk(r[0], *r[1]), which) if w]

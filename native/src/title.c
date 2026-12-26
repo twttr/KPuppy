@@ -11,9 +11,9 @@
 #include "ui.h"
 #include "words.h"
 
-enum { TAG_THUMB = TAG_TITLE, TAG_LIKE_POSTER, TAG_PAGE, TAG_LIKE, TAG_FOLLOWED, TAG_IN_FOLDERS, TAG_FOLDERS, TAG_SEEN, TAG_FOLLOW, TAG_FOLDER };
+enum { TAG_THUMB = TAG_TITLE, TAG_LIKE_POSTER, TAG_PAGE, TAG_LIKE, TAG_FOLLOWED, TAG_IN_FOLDERS, TAG_FOLDERS, TAG_SEEN, TAG_FOLLOW, TAG_FOLDER, TAG_VOTE };
 typedef enum { BUTTONS, SEASONS, EPISODES, LIKE, ZONES } Zone;
-typedef enum { PLAY, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, BUTTON_KINDS } Button;
+typedef enum { PLAY, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, GOOD, BAD, BUTTON_KINDS } Button;
 enum { EP_W = 370, EP_H = 208, EP_PITCH = EP_W + 34, EP_SEEN = 4, LIKE_SEEN = 7, CHIP_W = 152, CHIP_PITCH = CHIP_W + 14, CHIPS_SEEN = 10 };
 enum { BUTTON_Y = 652, BUTTON_H = 72, NEXT_Y = 800, LINES_SEEN = 7, LINE_H = 72 };
 
@@ -40,6 +40,7 @@ typedef struct Page {
     float in, y, yv; /* y: 0 at the buttons, 1 below them */
     int touched; /* by the keys, so the page no longer chooses the focus */
     int followed, in_folder, busy;
+    int vote; /* 1 or -1. shortcut: only while the page is open, as KinoPub doesn't tell one's own vote; keep a file of them if it's missed */
     Folder *folders;
     int folders_n;
     struct { char name[120]; int directs; } person[34]; /* the first has no name: back to what's similar */
@@ -358,6 +359,13 @@ void title_take(Result *r)
         p->busy = 0;
         if (failed) message(T("Не получилось изменить список"), 4000), p->followed ^= 1;
         break;
+    case TAG_VOTE:
+        p->busy = 0;
+        say("vote %d: %.200s", r->a, r->body ? r->body : "");
+        if (failed) message(T("Не получилось проголосовать"), 4000);
+        else if (kp_vote(r->body, &p->t.it)) p->vote = r->a;
+        else message(T("Кинопаб не засчитал голос. Похоже, ты уже голосовал раньше."), 5000);
+        break;
     case TAG_FOLDER:
         p->busy = 0;
         if (failed && r->a < p->folders_n) {
@@ -450,6 +458,12 @@ static void press(Page *p)
     case SEEN: toggle_seen(p, 0); break;
     case TRAILER: play_trailer(&p->t.it, p->t.trailer); break;
     case PEOPLE: open_list(p, PEOPLE_LIST); break;
+    case GOOD: case BAD:
+        if (p->busy) return;
+        p->busy = 1;
+        snprintf(path, sizeof path, "/v1/items/vote?id=%d&like=%d", p->t.it.id, p->button == GOOD);
+        job_api(path, NULL, TAG_VOTE, p->button == GOOD ? 1 : -1, p->serial);
+        break;
     default: break;
     }
 }
@@ -611,20 +625,41 @@ static void button_text(const Page *p, int b, char *s, size_t cap)
     case SEEN: snprintf(s, cap, e && e->seen ? T("✓  Просмотрено") : T("Отметить просмотренным")); break;
     case TRAILER: snprintf(s, cap, T("Трейлер")); break;
     case PEOPLE: snprintf(s, cap, T("Актёры")); break;
+    case GOOD: case BAD: {
+        int votes = b == GOOD ? p->t.it.likes : p->t.it.dislikes, n = snprintf(s, cap, p->vote == (b == GOOD ? 1 : -1) ? "✓  " : "");
+        snprintf(s + n, cap - (size_t)n, votes >= 1000 ? "%d %03d" : "%.0d%d", votes / 1000, votes % 1000);
+        break;
+    }
     }
 }
 
 static void draw_buttons(const Page *p, float y, float a)
 {
-    float x = LEFT;
+    enum { THUMB = 34 };
+    static Tex *thumb[2];
+    char s[BUTTON_KINDS][100];
+    float x = LEFT, w[BUTTON_KINDS], all = 0;
+    int n = 0;
     for (int b = 0; b < BUTTON_KINDS; b++) {
         if (!has_button(p, b)) continue;
-        char s[100];
-        button_text(p, b, s, sizeof s);
-        float w = (float)text_w(U.semi, 28, s) + 72;
-        pill(s, 28, x, y, w, BUTTON_H, p->lit[b], a);
-        hit(x, y, w, BUTTON_H, BUTTONS, b);
-        x += w + 20;
+        button_text(p, b, s[b], sizeof s[b]);
+        all += w[b] = (float)text_w(U.semi, 28, s[b]) + (b >= GOOD ? THUMB + 14 : 0);
+        n++;
+    }
+    /* all in one row: what's around the words gives way */
+    float pad = fminf(72, (W - 2 * LEFT - all - (float)(n - 1) * 16) / (float)n);
+    for (int b = 0; b < BUTTON_KINDS; b++) {
+        if (!has_button(p, b)) continue;
+        pill(b < GOOD ? s[b] : "", 28, x, y, w[b] + pad, BUTTON_H, p->lit[b], a);
+        if (b >= GOOD) {
+            Tex **t = &thumb[b - GOOD];
+            int grey = (int)(255 - 235 * fmaxf(0, fminf(1, p->lit[b])));
+            if (!*t) *t = gfx_icon(b == GOOD ? ICON_LIKE : ICON_DISLIKE, THUMB);
+            if (*t) r_image(*t, roundf(x + pad / 2), y + (BUTTON_H - THUMB) / 2.0f, THUMB, THUMB, (Uint8)grey, (Uint8)grey, (Uint8)grey, (Uint8)(255 * a), 0);
+            put_grey(U.semi, 28, s[b], x + pad / 2 + THUMB + 14, y + BUTTON_H / 2.0f, 0, 0, a, grey);
+        }
+        hit(x, y, w[b] + pad, BUTTON_H, BUTTONS, b);
+        x += w[b] + pad + 16;
     }
 }
 
