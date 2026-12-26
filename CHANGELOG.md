@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - KPuppy runs on Android 7 and later: TVs, tablets and phones. Each release has an `.apk` for them next to the TV's `.ipk`
 - A view for fingers, chosen by itself on a tablet or a phone; "View" in the settings changes it. Lists follow the finger, a tap opens, and a finger held on a title or an episode opens its menu
