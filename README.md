@@ -47,7 +47,7 @@ You need your own account with a subscription at one of them. KPuppy has no vide
 
 ## What it runs on
 
-LG TVs with webOS 3.0 or later, and Android 7 or later.
+LG TVs with webOS 3.0 or later, Android 7 or later, and iPads with iPadOS 16 or later.
 
 | System | Devices | State |
 |---|---|---|
@@ -56,6 +56,7 @@ LG TVs with webOS 3.0 or later, and Android 7 or later.
 | webOS 5 and later | LG TVs from 2020 on | The app is ready for it, but nobody has tested video there yet |
 | Android | tablets | Tested on a Galaxy Tab S9: films, series, gestures |
 | Android | phones | Should work the same way, not tested |
+| iPadOS | iPads | Tested on an iPad mini (A17 Pro): films, channels, gestures. No download yet, see [Development](docs/development.md#ipad) |
 | Android TV, Google TV | TVs and boxes | The app is made for the remote there too, but nobody has tested it yet |
 
 If you have one of the untested devices, please [tell us how it went](https://github.com/twttr/KPuppy/issues).

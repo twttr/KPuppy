@@ -76,6 +76,7 @@ static struct {
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
     int pill;
     float list_in;
+    int cast; /* it's on another screen */
     float cast_x; /* where the button for another screen begins */
     Uint32 tap_at, jump_at, level_at; /* a tap that may be the first of two; the last of those that jumped; when a level was changed */
     int tap_side, jumped;     /* by how much in all, s */
@@ -975,11 +976,11 @@ void player_finger(Uint32 type, int x, int y)
     if (!up || moved) return;
     if (x < BACK_W && y < BACK_H && (was || busy)) {
         player_key(SDLK_ESCAPE);
-    } else if (busy) {
-        player_key(SDLK_RETURN);
-    } else if (was && video_casts && x > P.cast_x - 20 && y < BACK_H) {
+    } else if ((was || busy) && video_casts() && x > P.cast_x - 20 && y < BACK_H) {
         P.key_at = now;
         video_cast();
+    } else if (busy) {
+        player_key(SDLK_RETURN);
     } else if (P.list >= 0) {
         if (player_point(x, y)) player_key(SDLK_RETURN);
         else P.list = -1;
@@ -1065,6 +1066,13 @@ void player_tick(Uint32 now, const VideoInfo *v)
         return;
     }
     if (P.failed) return;
+    if (v->cast[0] && !P.cast) { /* what plays here may not play there: all addresses are tried anew */
+        P.tried_at = now;
+        P.first_address = P.address;
+        look_anew();
+    }
+    P.cast = v->cast[0] != 0;
+    if (P.cast && !v->shown && v->position > 0) P.p.from = v->position / 1000; /* where it was sent there from */
     /* a stream may stop coming and say nothing, at its very end too */
     int still = (int)(now - P.moved_at);
     if (v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || v->position != P.position) {
@@ -1276,7 +1284,7 @@ static void draw_buttons(const VideoInfo *v, float a)
 {
     float x = W / 2.0f, y = H / 2.0f;
     draw_back(a);
-    if (video_casts) draw_cast(v, a);
+    if (video_casts()) draw_cast(v, a);
     if (!v->shown || v->buffering || P.list >= 0) return;
     r_shape(x - PAUSE_R, y - PAUSE_R, 2 * PAUSE_R, 2 * PAUSE_R, PAUSE_R, 20, 20, 24, (Uint8)(170 * a), 0, 1, 1);
     if (v->state == VIDEO_PAUSED) put(U.bold, 76, "▶", x + 5, y, 0, 1, a);
@@ -1346,7 +1354,10 @@ void player_draw(const VideoInfo *v)
     float a = P.bar;
     char s[200];
     P.hits = 0;
-    if (U.finger && (P.next_at || P.asked || P.back_at || P.failed)) draw_back(1);
+    if (U.finger && (P.next_at || P.asked || P.back_at || P.failed)) {
+        draw_back(1);
+        if (video_casts()) draw_cast(v, 1);
+    }
     if (P.next_at) {
         int left = (int)(P.next_at - SDL_GetTicks()) / 1000 + 1;
         put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);

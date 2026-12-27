@@ -82,6 +82,13 @@ logged "play: a finger's jump"
 logged 'level: light'
 logged 'level: sound'
 shot 6-seek 4
+sleep 2
+touch 900 300 # its bar, and the list of TVs
+sleep 1
+touch 1800 80
+logged 'video: the list of screens'
+shot 6-screens 4
+keys BACK
 keys HOME # the film waits
 logged 'in the background'
 sleep 2

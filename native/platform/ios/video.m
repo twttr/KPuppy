@@ -28,7 +28,7 @@ static int from, track, begun, paused, ended;
 static int seek_to = -1, seeks; /* the player tells the place before until it's there */
 
 const int video_alone = 0;
-const int video_casts = 1;
+int video_casts(void) { return 1; }
 
 void video_see_through(SDL_Window *win)
 {
