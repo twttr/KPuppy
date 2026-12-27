@@ -38,7 +38,7 @@ static unsigned char *webp(const unsigned char *file, size_t len, int *w, int *h
         *(void **)&decode_it = dlsym(lib, "WebPDecode");
     }
     WebpSettings set;
-    if (!info || !init || !decode_it || !info(file, len, w, h) || (long)*w * *h > MOST_PIXELS || !init(&set, 0x0200)) return NULL;
+    if (!info || !init || !decode_it || !info(file, len, w, h) || (long long)*w * *h > MOST_PIXELS || !init(&set, 0x0200)) return NULL;
     float s = fmaxf((float)fit_w / *w, (float)fit_h / *h);
     if (s < 1) {
         *w = (int)ceilf(*w * s);
@@ -85,7 +85,7 @@ static unsigned char *jpeg(const unsigned char *file, size_t len, int *w, int *h
     if (!tj) return NULL;
     int fw, fh, sub, d = 8;
     unsigned char *in = (unsigned char *)file, *rgba = NULL;
-    if (!header(tj, in, len, &fw, &fh, &sub) && fw > 0 && fh > 0 && (long)fw * fh <= MOST_PIXELS) {
+    if (!header(tj, in, len, &fw, &fh, &sub) && fw > 0 && fh > 0 && (long long)fw * fh <= MOST_PIXELS) {
         while (d > 1 && ((fw + d - 1) / d < fit_w || (fh + d - 1) / d < fit_h)) d /= 2;
         *w = (fw + d - 1) / d;
         *h = (fh + d - 1) / d;
