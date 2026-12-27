@@ -552,12 +552,13 @@ static void episode_press(Page *p)
     }
 }
 
-int title_hold(void)
+int title_on_episode(void) { return top && !top->list && top->zone == EPISODES; }
+
+void title_hold(void)
 {
-    if (!top || top->list || top->zone != EPISODES) return 0;
+    if (!title_on_episode()) return;
     open_list(top, EPISODE_LIST);
     say("menu of episode %d", top->t.ep[season_begin(top) + top->episode.focus].number);
-    return 1;
 }
 
 int title_yellow(void)
