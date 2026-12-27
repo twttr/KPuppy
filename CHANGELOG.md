@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- You're no longer signed out of KinoPub when its server answers wrongly for a moment or the token is renewed twice at once
+- The place in a film is sent once more when the cinema didn't take it, and the settings can't be lost when the TV is switched off while they're written
+
 ## 1.4.0
 
 - KPuppy runs on Android 7 and later: TVs, tablets and phones. Each release has an `.apk` for them next to the TV's `.ipk`

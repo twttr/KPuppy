@@ -60,7 +60,6 @@ static struct {
 
 void settings_save(void)
 {
-    char fresh[620];
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "quality", settings.quality);
     cJSON_AddBoolToObject(o, "adaptive", settings.adaptive);
@@ -77,12 +76,7 @@ void settings_save(void)
     cJSON_AddStringToObject(o, "language", languages[words_language].id);
     cJSON_AddStringToObject(o, "cinema", cinema->key);
     char *text = cJSON_PrintUnformatted(o);
-    snprintf(fresh, sizeof fresh, "%s.new", P.file);
-    FILE *f = text ? fopen(fresh, "w") : NULL;
-    if (f) {
-        int whole = fputs(text, f) >= 0;
-        if (fclose(f) == 0 && whole) rename(fresh, P.file);
-    }
+    keep_file(P.file, text); /* whole even when the TV's power goes just then */
     free(text);
     cJSON_Delete(o);
 }

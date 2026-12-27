@@ -163,8 +163,20 @@ int main(void)
     Reply a = kinopub.call("/v1/items", NULL);
     assert(a.status == 0 && kinopub.signed_in());
     free(a.body);
+    /* a 400 that isn't KinoPub's own, of something on the way, leaves it too */
     asked = 0;
-    next[1].status = 400;
+    next[1].status = 400, next[1].body = "<html>Bad Request</html>";
+    a = kinopub.call("/v1/items", NULL);
+    assert(a.status == 0 && kinopub.signed_in());
+    free(a.body);
+    /* renewed, and 401 again: it isn't the sign-in that's refused */
+    asked = 0;
+    next[1].status = 200, next[1].body = "{\"access_token\":\"b\",\"refresh_token\":\"r\",\"expires_in\":3600}", next[2].status = 401, next[2].body = NULL;
+    a = kinopub.call("/v1/items", NULL);
+    assert(a.status == 403 && kinopub.signed_in());
+    free(a.body);
+    asked = 0;
+    next[1].status = 400, next[1].body = "{\"error\":\"invalid_grant\"}";
     a = kinopub.call("/v1/items", NULL);
     assert(a.status == 401);
     free(a.body);

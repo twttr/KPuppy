@@ -122,7 +122,7 @@ static void recall(void)
 
 static void remember(void)
 {
-    char id[24], fresh[620];
+    char id[24];
     if (!P.id) return;
     snprintf(id, sizeof id, "%s%d", cinema->key, P.id);
     cJSON *o = choices(), *c = cJSON_CreateObject();
@@ -135,12 +135,7 @@ static void remember(void)
     cJSON_AddItemToObject(o, id, c);
     while (cJSON_GetArraySize(o) > 200) cJSON_DeleteItemFromArray(o, 0); /* the oldest */
     char *text = cJSON_PrintUnformatted(o);
-    snprintf(fresh, sizeof fresh, "%s.new", P.file);
-    FILE *f = text ? fopen(fresh, "w") : NULL;
-    if (f) {
-        int whole = fputs(text, f) >= 0;
-        if (fclose(f) == 0 && whole) rename(fresh, P.file);
-    }
+    keep_file(P.file, text);
     free(text);
     cJSON_Delete(o);
 }
@@ -181,6 +176,8 @@ static int of_quality(const char *q)
 
 /* ---- the stream ---- */
 
+static struct Told { const Cinema *from; int id, season, video, s, length; } told; /* the last mark sent */
+
 /* 0: there was nothing new to tell. */
 static int mark(void)
 {
@@ -189,9 +186,19 @@ static int mark(void)
     if (!P.id || !cinema->tell_time || s < 5 || abs(s - P.mark_at) < 3) return 0;
     P.mark_at = s;
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
+    told = (struct Told){ cinema, P.id, P.p.season, P.p.video, s, v.duration / 1000 };
     cinema->tell_time(P.id, P.p.season, P.p.video, s, v.duration / 1000, TAG_MARK, 0, 0);
     P.marks++;
     return 1;
+}
+
+/* A mark that got no answer is sent once more: it may be the last of a film that's been left. */
+static void mark_again(const Result *r)
+{
+    if (r->a || (r->status && r->status < 500) || told.from != cinema || !told.from->tell_time) return;
+    say("mark: once more");
+    told.from->tell_time(told.id, told.season, told.video, told.s, told.length, TAG_MARK, 1, 0);
+    P.marks++;
 }
 
 static void play_address(int i)
@@ -564,6 +571,7 @@ void player_take(Result *r)
     case TAG_MARK:
         P.marks--;
         say("mark: %.60s", r->body ? r->body : "no answer");
+        mark_again(r);
         rows_stale();
         if (!P.on) title_refresh();
         break;

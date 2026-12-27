@@ -43,7 +43,7 @@ static void text(const Element *e, char *out, size_t cap)
 int mkv_voices(const unsigned char *b, size_t n, MkvVoice *v, int most)
 {
     const unsigned char *at = b, *end = b + n, *in, *inside;
-    Element e, t, f;
+    Element e = { 0 }, t = { 0 }, f = { 0 };
     int voices = 0;
     if (n < 4 || memcmp(b, "\x1A\x45\xDF\xA3", 4)) return 0;
     while (element(&at, end, &e) && e.id != TRACKS) if (e.id == SEGMENT) at = e.in;

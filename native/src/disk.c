@@ -54,7 +54,7 @@ static void prune(long long most)
         all[n].at = st.st_mtime;
         bytes += all[n++].size = st.st_size;
     }
-    if (bytes > most) {
+    if (n && bytes > most) {
         qsort(all, (size_t)n, sizeof *all, by_age);
         for (int i = 0; i < n && bytes > most; i++) if (!unlinkat(dirfd(d), all[i].name, 0)) bytes -= all[i].size;
     }

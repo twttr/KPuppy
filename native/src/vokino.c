@@ -592,7 +592,8 @@ static void qualities(cJSON *item, const cJSON *answer, const char *id)
     const cJSON *m, *q, *s, *e, *files;
     char path[1000];
     int got;
-    const char *there = str(at(at(answer, "channels")->child, "submenu")->child, "quality_full");
+    const cJSON *first = at(answer, "channels"), *sub = first ? at(first->child, "submenu") : NULL;
+    const char *there = str(sub ? sub->child : NULL, "quality_full");
     cJSON_ArrayForEach(m, at(answer, "menu")) {
         if (strcmp(str(m, "title"), "Качество") || !cJSON_IsArray(at(m, "submenu"))) continue;
         cJSON_ArrayForEach(q, at(m, "submenu")) {
@@ -603,10 +604,11 @@ static void qualities(cJSON *item, const cJSON *answer, const char *id)
             videos(other, at(a, "channels"), id, 1);
             const cJSON *season = cJSON_GetArrayItem(at(item, "seasons"), 0);
             for (s = at(other, "seasons") ? at(other, "seasons")->child : NULL; s && season; s = s->next, season = season->next) {
-                const cJSON *episode = at(season, "episodes")->child;
-                for (e = at(s, "episodes")->child; e && episode; e = e->next, episode = episode->next) {
+                const cJSON *theirs = at(s, "episodes"), *ours = at(season, "episodes"), *episode = ours ? ours->child : NULL;
+                for (e = theirs ? theirs->child : NULL; e && episode; e = e->next, episode = episode->next) {
                     if (num(e, "number") != num(episode, "number") || num(s, "number") != num(season, "number")) break;
                     files = at(e, "files");
+                    if (!files || !cJSON_IsArray(at(episode, "files"))) continue;
                     while (files->child) cJSON_AddItemToArray((cJSON *)at(episode, "files"), cJSON_DetachItemFromArray((cJSON *)files, 0));
                 }
             }

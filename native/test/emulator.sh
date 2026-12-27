@@ -10,7 +10,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
 echo no | avdmanager create avd --force -n kpuppy -k "$IMAGE" -d pixel_tablet
 emulator -avd kpuppy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >$OUT/emulator.log 2>&1 &
-trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; rm -rf $OUT/avd' EXIT
+trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; wait; rm -rf $OUT/avd || true' EXIT # (the emulator writes there till it has gone)
 mkdir -p $OUT/cinema/posters
 cp test/wide.webp $OUT/cinema/wide.jpg
 for i in $(seq 24); do
@@ -42,31 +42,38 @@ logged() { # waits till the app's log has it, below $2 if that's given
 keys() { for k; do adb shell input keyevent $k; sleep 0.3; done; }
 begin() {
     adb logcat -c
-    adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099
+    adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099 -e KPUPPY_SKIPS http://127.0.0.1:8099 # (else the real introdb.app is asked, and its intro ends the short film early)
     shot 0-sign-in 6
 }
 begin
-for _ in $(seq 60); do # on a slow runner the theme changes later still, and the app ends with its first activity
+for _ in 1 2 3; do # the system's theme changes some time after its start, sooner or later, and the app ends with its first activity: then once more
+    for _ in $(seq 60); do
+        adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
+        if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
+        grep -q 'rows: ' $OUT/kpuppy.log && break
+        sleep 1
+    done
+    logged 'rows: ' # (begun anew, they're as they were the last time)
+    shot 1-home 5
+    keys DPAD_DOWN DPAD_RIGHT
+    shot 2-remote
+    read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
+    adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 400
+    shot 3-swipe
+    touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
+    touch 200 800
+    sleep 8
     adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
-    if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
-    grep -q 'rows: ' $OUT/kpuppy.log && break
-    sleep 1
+    grep -q 'the end;' $OUT/kpuppy.log || break
+    begin
 done
-logged 'rows: as the cinema has them'
-shot 1-home 5
-keys DPAD_DOWN DPAD_RIGHT
-shot 2-remote
-read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
-adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 400
-shot 3-swipe
-touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
-touch 200 800
 logged 'page of title'
 shot 4-title 5
 touch 300 960 # its first episode, from the start; by finger, as Android keeps the first key after one for itself
 logged 'video: playing, shown'
 shot 5-player 8 # its bar has gone
 adb shell input swipe $((300 * w / 1920)) $((500 * w / 1920)) $((300 * w / 1920)) $((900 * w / 1920)) 400 # darker
+sleep 1
 adb shell input swipe $((1600 * w / 1920)) $((900 * w / 1920)) $((1600 * w / 1920)) $((600 * w / 1920)) 400 # louder
 touch 900 300
 sleep 1
