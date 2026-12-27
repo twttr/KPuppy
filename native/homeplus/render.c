@@ -327,6 +327,7 @@ static struct {
     Tex white;          /* 1x1, for untextured image draws */
     Target backdrop[2], soft[2]; /* what glass refracts, and its blurred copy: the Top Shelf's picture; the scene */
     Target d1, d2, d3, u2;       /* the blur's steps */
+    GLuint screen;               /* the window's own framebuffer: 0, but on iOS SDL draws into one it made */
     int targets;                 /* they're made (r_targets_release lets them go) */
     size_t tex_bytes;            /* what the textures hold (r_tex), and how many there are */
     int textures;
@@ -478,7 +479,7 @@ static int target(Target *t, int w, int h)
     R.cur_fbo = t->fbo;
     gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->tex, 0);
     int ok = gl.CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl.BindFramebuffer(GL_FRAMEBUFFER, R.screen);
     R.cur_fbo = 0;
     return ok;
 }
@@ -489,7 +490,7 @@ enum { NTARGETS = sizeof ALL_TARGETS / sizeof *ALL_TARGETS };
 
 static void drop_targets(void)
 {
-    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl.BindFramebuffer(GL_FRAMEBUFFER, R.screen);
     R.cur_fbo = 0;
     for (int i = 0; i < NTARGETS; i++) {
         Target *t = ALL_TARGETS[i];
@@ -535,7 +536,7 @@ static void bind_target(const Target *t)
     GLuint fbo = t ? t->fbo : 0;
     int vw = t ? t->w : R.dw, vh = t ? t->h : R.dh;
     if (R.cur_fbo != fbo) {
-        gl.BindFramebuffer(GL_FRAMEBUFFER, fbo);
+        gl.BindFramebuffer(GL_FRAMEBUFFER, fbo ? fbo : R.screen);
         R.cur_fbo = fbo;
     }
     if (R.vp_w != vw || R.vp_h != vh) {
@@ -609,6 +610,9 @@ int r_init(SDL_Window *win, int logical_w, int logical_h)
     GL_FUNCS(X)
 #undef X
     SDL_GL_GetDrawableSize(win, &R.dw, &R.dh);
+    GLint bound = 0;
+    gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+    R.screen = (GLuint)bound;
     R.vp_w = R.vp_h = -1;
     R.cur_fbo = 0;
     R.active_unit = 0;
@@ -640,6 +644,18 @@ int r_init(SDL_Window *win, int logical_w, int logical_h)
     gl.Enable(GL_BLEND);
     gl.BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     return 1;
+}
+
+void r_resize(int logical_h)
+{
+    if (R.lh == logical_h) return;
+    R.lh = logical_h;
+    Prog *progs[] = { &R.tex, &R.logo, &R.shape, &R.shadow, &R.rim, &R.down, &R.up, &R.glass, &R.sheen };
+    for (size_t i = 0; i < sizeof progs / sizeof *progs; i++) {
+        use(progs[i]);
+        gl.Uniform2f(progs[i]->view, (float)R.lw, (float)R.lh);
+    }
+    R.held[0] = R.held[1] = 0;
 }
 
 void r_shutdown(void)

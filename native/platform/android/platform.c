@@ -14,6 +14,7 @@
 static jclass activity; /* a worker's thread couldn't find the app's class by its name */
 static jmethodID picture, level;
 
+const unsigned platform_window = 0;
 const char *const platform_name = "Android";
 const char *const platform_data = NULL;
 const char *const platform_tmp = NULL; /* (logcat has the log) */

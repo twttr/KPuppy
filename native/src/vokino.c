@@ -3,6 +3,7 @@
 #include "cinema.h"
 #include "json.h"
 #include "log.h"
+#include "net.h"
 #include "words.h"
 
 #include <netdb.h>

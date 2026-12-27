@@ -8,6 +8,8 @@ enum { MOST_PIXELS = 12 << 20 }; /* a larger picture isn't read */
 
 /* On the main thread once there's a window, before anything else but platform_log(). base: the folder that has assets/, with a slash. */
 void platform_start(char *base, size_t cap);
+/* More of SDL's flags for the window. */
+extern const unsigned platform_window;
 /* What the device is called among the account's: "LG webOS TV", and its system: "webOS 05.30.25". No quotes in them. */
 extern const char *const platform_name;
 void platform_version(char *out, size_t cap);

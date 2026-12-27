@@ -913,6 +913,15 @@ static void finger_rests(void)
     if (holdable()) hold(), S.ok_done = 1;
 }
 
+/* The window's width; a tablet's screen is higher than a TV's. */
+static int fit(void)
+{
+    int w = W, h = 0;
+    SDL_GetWindowSize(S.win, &w, &h);
+    H = h * W > w * 1080 ? h * W / w : 1080;
+    return w;
+}
+
 int main(int argc, char *argv[])
 {
     SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true"); /* Back comes to the app */
@@ -930,10 +939,8 @@ int main(int argc, char *argv[])
     say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
     S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
-                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
-    int w = W, h = 0;
-    if (S.win) SDL_GetWindowSize(S.win, &w, &h);
-    H = h * W > w * 1080 ? h * W / w : 1080; /* a tablet's screen is higher than a TV's */
+                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
+    int w = S.win ? fit() : W;
     if (!S.win || !r_init(S.win, W, H)) {
         say("window or OpenGL ES: %s", SDL_GetError());
         return 1;
@@ -1022,6 +1029,7 @@ int main(int argc, char *argv[])
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_HIDDEN || e.window.event == SDL_WINDOWEVENT_MINIMIZED) hide(1);
                 else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || e.window.event == SDL_WINDOWEVENT_SHOWN || e.window.event == SDL_WINDOWEVENT_RESTORED) hide(0);
+                else if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) w = fit(), r_resize(H), S.dirty = 1;
                 break;
             }
         }
