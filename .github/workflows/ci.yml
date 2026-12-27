@@ -140,13 +140,13 @@ jobs:
         run: |
           test -n "$KPUPPY_CLIENT_SECRET" || { echo "VITE_CLIENT_SECRET is not set: the app couldn't sign in"; exit 1; }
           cd native
-          for sdk in iphoneos iphonesimulator; do
-            cmake -G Xcode -S ios -B build/ios/$sdk -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=$sdk -DCMAKE_OSX_ARCHITECTURES=arm64 >build/ios/$sdk.txt || { tail -60 build/ios/$sdk.txt; exit 1; }
-            xcodebuild -quiet -project build/ios/$sdk/KPuppy.xcodeproj -target KPuppy -configuration Release -sdk $sdk CODE_SIGNING_ALLOWED=NO >build/ios/$sdk.txt 2>&1 || { grep -A5 'error:' build/ios/$sdk.txt || tail -40 build/ios/$sdk.txt; exit 1; }
+          for sdk in iphoneos iphonesimulator; do # (Ninja: with Xcode's own projects SDL's questions to the compiler take minutes)
+            cmake -G Ninja -S ios -B build/ios/$sdk -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=$sdk -DCMAKE_OSX_ARCHITECTURES=arm64 >build/ios/$sdk.txt || { tail -60 build/ios/$sdk.txt; exit 1; }
+            ninja -C build/ios/$sdk KPuppy >build/ios/$sdk.txt || { grep -A12 'FAILED\|error:' build/ios/$sdk.txt | cut -c1-1500; exit 1; }
             grep -A3 'native/\(src\|homeplus\|platform\)/.*warning:' build/ios/$sdk.txt || true
           done
           mkdir -p build/ipa/Payload
-          cp -R build/ios/iphoneos/Release-iphoneos/KPuppy.app build/ipa/Payload/
+          cp -R build/ios/iphoneos/KPuppy.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../kpuppy-unsigned.ipa Payload)
           ls -R build/ipa | head -30
         env:
@@ -161,7 +161,7 @@ jobs:
         timeout-minutes: 15
         run: |
           command -v ffmpeg || brew install -q ffmpeg
-          native/test/simulator.sh native/build/ios/iphonesimulator/Release-iphonesimulator/KPuppy.app
+          native/test/simulator.sh native/build/ios/iphonesimulator/KPuppy.app
 
       - uses: actions/upload-artifact@v4
         if: always()

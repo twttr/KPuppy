@@ -12,6 +12,15 @@ string(JSON KPUPPY_ID GET ${APPINFO} id)
 string(JSON KPUPPY_VERSION GET ${APPINFO} version)
 set(BUNDLE_ID ${KPUPPY_ID} CACHE STRING "Apple's name for the app, which has to be nobody else's")
 
+if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator") # (it may be a path by now)
+    set(SSL ${DEPS}/openssl/iphonesimulator)
+    set(PLATFORM iPhoneSimulator)
+else()
+    set(SSL ${DEPS}/openssl/iphoneos)
+    set(PLATFORM iPhoneOS)
+endif()
+
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW) # else SDL's own choices win over these
 set(SDL_SHARED OFF)
 set(SDL_STATIC ON)
 set(SDL_TEST OFF)
@@ -21,8 +30,8 @@ file(GLOB SOURCES CONFIGURE_DEPENDS ${NATIVE}/src/*.c ${NATIVE}/platform/ios/*.m
 add_executable(KPuppy MACOSX_BUNDLE ${SOURCES} ${NATIVE}/homeplus/render.c ${NATIVE}/homeplus/gfx.c ${NATIVE}/third_party/cJSON.c)
 target_compile_definitions(KPuppy PRIVATE _GNU_SOURCE GLES_SILENCE_DEPRECATION KPUPPY_ID="${KPUPPY_ID}" KPUPPY_VERSION="${KPUPPY_VERSION}" KPUPPY_CLIENT_SECRET="$ENV{KPUPPY_CLIENT_SECRET}")
 target_compile_options(KPuppy PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>)
-target_include_directories(KPuppy PRIVATE ${NATIVE}/src ${NATIVE}/homeplus ${NATIVE}/third_party ${DEPS}/openssl/${CMAKE_OSX_SYSROOT}/include)
-target_link_libraries(KPuppy PRIVATE SDL2::SDL2main SDL2::SDL2-static ${DEPS}/openssl/${CMAKE_OSX_SYSROOT}/lib/libssl.a ${DEPS}/openssl/${CMAKE_OSX_SYSROOT}/lib/libcrypto.a
+target_include_directories(KPuppy PRIVATE ${NATIVE}/src ${NATIVE}/homeplus ${NATIVE}/third_party ${SSL}/include)
+target_link_libraries(KPuppy PRIVATE SDL2::SDL2main SDL2::SDL2-static ${SSL}/lib/libssl.a ${SSL}/lib/libcrypto.a
     "-framework AVFoundation" "-framework CoreMedia" "-framework ImageIO" "-framework UIKit")
 set_target_properties(KPuppy PROPERTIES
     C_STANDARD 11
