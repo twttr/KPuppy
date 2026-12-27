@@ -41,12 +41,13 @@ xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log"
 shot 1-home 'rows: as the cinema has them' 5
 xcrun simctl terminate "$SIM" $ID
 mv $OUT/kpuppy.log $OUT/first.log
-# the home screen dragged; a film's page; the film from its start; its bar shown, and a jump by it
-export SIMCTL_CHILD_KPUPPY_SCRIPT="30000 drag 1400,900,500,900;45000 tap 200,900;75000 tap 568,689;120000 tap 900,300;122000 tap 1240,1048;150000 quit"
+# the home screen dragged; a film's page; the film from its start; its bar shown, and a jump by it; the list of TVs
+export SIMCTL_CHILD_KPUPPY_SCRIPT="30000 drag 1400,900,500,900;45000 tap 200,900;75000 tap 568,689;120000 tap 900,300;122000 tap 1240,1048;134000 tap 900,300;136000 tap 1800,80;160000 quit"
 xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
 shot 2-title 'page of title' 5
 shot 3-player 'video: playing, shown' 8
 shot 4-seek "play: a finger's jump" 4
+shot 5-screens 'video: the list of screens' 3
 for _ in $(seq 60); do
     if grep -q 'the end;' $OUT/kpuppy.log; then exit; fi
     sleep 1

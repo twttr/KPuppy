@@ -789,8 +789,10 @@ static void hide(int hidden)
     S.hidden = hidden;
     S.dirty = 1;
     S.ok_at = 0;
-    if (hidden && !video_alone && S.screen == PLAYER && !player_asked()) player_pause();
-    else if (hidden) player_forget(), player_leave();
+    int away = video_info().cast[0]; /* the TV goes on with it */
+    if (hidden && !video_alone && S.screen == PLAYER && (away || !player_asked())) {
+        if (!away) player_pause();
+    } else if (hidden) player_forget(), player_leave();
 }
 
 /* ---- start ---- */
@@ -1048,13 +1050,16 @@ int main(int argc, char *argv[])
             else ask_code();
         }
         if (S.screen == HOME) home_tick();
-        want_picture(now);
+        if (!S.hidden) want_picture(now); /* (iOS lets nobody draw in the background) */
         if (S.screen == GRID && grid_tick(now)) S.dirty = 1;
         VideoInfo v = video_info();
         if (S.screen == PLAYER) {
             player_tick(now, &v);
             v = video_info();
         }
+        static Uint32 with_us; /* the TV was switched off, and nobody sees the film: not at once, as the next episode takes a moment to get there */
+        if (!S.hidden || v.cast[0]) with_us = now;
+        else if (S.screen == PLAYER && v.state == VIDEO_PLAYING && now - with_us > 5000) player_pause();
         if (now - second > 1000) { /* the clock, the film's time */
             second = now;
             S.dirty = 1;

@@ -741,6 +741,8 @@ VideoInfo video_info(void)
 }
 
 const int video_alone = 1;
+const int video_casts = 0;
+void video_cast(void) { }
 
 void video_see_through(SDL_Window *win)
 {
