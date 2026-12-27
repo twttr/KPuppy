@@ -19,7 +19,8 @@ typedef struct {
 
 /* One film at a time for all the TV's apps: it's let go of when another app comes to the front. Else it waits there, paused. */
 extern const int video_alone;
-/* Whether it can be shown on another screen. video_cast() brings up the system's list of those. What the app draws, the subtitles too, stays here. */
+/* How it can be shown on another screen. video_cast() brings up the system's list of those. What the app draws, the subtitles too, stays here. */
+enum { CASTS_NOT, CASTS_BY_GOOGLE, CASTS_BY_AIRPLAY };
 int video_casts(void);
 void video_cast(void);
 /* Takes away what SDL told the compositor: that the window hides all that's under it. */

@@ -4,7 +4,7 @@ KPuppy is under the [MIT licence](../LICENSE). It includes other people's work, 
 
 | What | Licence |
 |---|---|
-| The renderer of [Home+](https://github.com/pbalazaar/home-plus), © Paolo Miraka (`native/homeplus/`). Changed: a window with alpha, a transparent frame, glass with only its edge drawn, two more icons | MIT |
+| The renderer of [Home+](https://github.com/pbalazaar/home-plus), © Paolo Miraka (`native/homeplus/`). Changed: a window with alpha, a transparent frame, glass with only its edge drawn, four more icons | MIT |
 | [Inter](https://rsms.me/inter/), the font | [OFL](../native/assets/fonts/LICENSE-Inter.txt) |
 | [cJSON](https://github.com/DaveGamble/cJSON) | [MIT](../native/third_party/LICENSE-cJSON) |
 | [stb](https://github.com/nothings/stb) | MIT or public domain |

@@ -1274,9 +1274,12 @@ static void draw_cast(const VideoInfo *v, float a)
     const char *s = v->cast[0] ? v->cast : T("На телевизор");
     int w = text_w(U.semi, 27, s), on = v->cast[0] != 0;
     if (w > 500) w = 500;
-    P.cast_x = W - 48 - w - 56;
-    r_shape(P.cast_x, 48, w + 56, 64, 32, on ? 255 : 40, on ? 255 : 40, on ? 255 : 46, (Uint8)((on ? 245 : 190) * a), 0, 1, 1);
-    put_grey(U.semi, 27, s, P.cast_x + 28 + w / 2.0f, 80, 500, 1, a, on ? 20 : 255);
+    static Tex *icon;
+    if (!icon) icon = gfx_icon(video_casts() == CASTS_BY_AIRPLAY ? ICON_AIRPLAY : ICON_CAST, 40);
+    P.cast_x = W - 48 - w - 104;
+    r_shape(P.cast_x, 48, w + 104, 64, 32, on ? 255 : 40, on ? 255 : 40, on ? 255 : 46, (Uint8)((on ? 245 : 190) * a), 0, 1, 1);
+    put_grey(U.semi, 27, s, P.cast_x + 76 + w / 2.0f, 80, 500, 1, a, on ? 20 : 255);
+    if (icon) r_image(icon, P.cast_x + 24, 60, 40, 40, on ? 20 : 255, on ? 20 : 255, on ? 20 : 255, (Uint8)(255 * a), 0);
 }
 
 /* What a finger has in place of keys. */
