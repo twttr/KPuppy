@@ -972,6 +972,7 @@ int player_point(int x, int y)
     if (P.next_at || P.asked || P.back_at) return 1;
     for (int i = P.hits - 1; i >= 0; i--) {
         if (x < P.hit[i].x || x >= P.hit[i].x + P.hit[i].w || y < P.hit[i].y || y >= P.hit[i].y + P.hit[i].h) continue;
+        if (P.hit[i].list < 0 && P.list >= 0) return 0; /* under the list */
         if (P.hit[i].list >= 0) P.row = P.hit[i].k;
         else P.zone = 1, P.pill = P.hit[i].k;
         return 1;
