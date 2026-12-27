@@ -20,15 +20,30 @@ SIM=$(xcrun simctl list devices available | sed -n 's/.*iPad mini.*(\([0-9A-F-]\
 xcrun simctl bootstatus "$SIM" -b >/dev/null
 xcrun simctl install "$SIM" "$APP"
 export SIMCTL_CHILD_KPUPPY_API=http://127.0.0.1:8099 SIMCTL_CHILD_KPUPPY_SKIPS=http://127.0.0.1:8099
+data="$(xcrun simctl get_app_container "$SIM" $ID data)/Library/Application Support/KPuppy/$ID"
+mkdir -p "$data" # signed in already: a runner has no GPU, and all takes its time
+echo '{"access":"a","refresh":"r","expires":9999999999}' >"$data/tokens.json"
 # the home screen dragged; a title's page; its first episode, from the start; its bar shown, and a jump by it
-export SIMCTL_CHILD_KPUPPY_SCRIPT="20000 drag 1400,900,500,900;24000 tap 200,900;32000 tap 300,960;46000 tap 900,300;47000 tap 1240,988;56000 quit"
+export SIMCTL_CHILD_KPUPPY_SCRIPT="30000 drag 1400,900,500,900;45000 tap 200,900;75000 tap 300,960;120000 tap 900,300;122000 tap 1240,988;150000 quit"
 xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
-from=$SECONDS
-for at in 8 18 22 30 42 54; do
-    sleep $((at - (SECONDS - from) > 0 ? at - (SECONDS - from) : 0))
-    xcrun simctl io "$SIM" screenshot --type=jpeg $OUT/$at.jpg
+shot() { # once the log has it: a name, what's waited for, how much longer
+    for _ in $(seq 150); do
+        if grep -q "$2" $OUT/kpuppy.log; then
+            sleep "$3"
+            xcrun simctl io "$SIM" screenshot --type=jpeg "$OUT/$1.jpg"
+            return
+        fi
+        sleep 1
+    done
+    echo "not in the log: $2"
+    exit 1
+}
+shot 1-home 'rows: as the cinema has them' 5
+shot 2-title 'page of title' 5
+shot 3-player 'video: playing, shown' 8
+shot 4-seek "play: a finger's jump" 4
+for _ in $(seq 60); do
+    if grep -q 'the end;' $OUT/kpuppy.log; then exit; fi
+    sleep 1
 done
-sleep 6
-grep -q 'video: playing, shown' $OUT/kpuppy.log
-grep -q "play: a finger's jump" $OUT/kpuppy.log
-grep -q 'the end;' $OUT/kpuppy.log
+exit 1
