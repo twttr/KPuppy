@@ -156,6 +156,7 @@ TOUCH = """300 shot /dev/null;400 drag 1200,800,500,800;1100 shot /dev/null;1200
 10300 tap 960,988;10900 shot /dev/null;11000 tap 960,600;11200 drag 700,988,1100,988;12000 shot /dev/null;12200 tap 48,80;13100 tap 48,80;13900 tap 140,80;14600 shot /dev/null;14700 tap 400,170;15100 type мат;17200 shot /dev/null;
 17300 drag 600,900,600,300;18200 shot /dev/null;18300 tap 730,600;19900 tap 48,80;20500 tap 1240,80;21900 shot /dev/null;22000 quit"""
 
+# (the page opens at the episode that's begun, the third, so the second is the first in sight)
 # a finger held on an episode opens its menu, once however it trembles; the page moves only as far as there's something below; then the film: two taps at a side, a finger up it
 GESTURES = """1200 drag 600,900,600,350;2300 tap 945,800;4500 shot /dev/null;4600 drag 900,900,900,500;5600 shot /dev/null;5700 drag 900,500,900,900;6700 down 300,960;7400 move 302,961;7450 move 299,960;7500 move 301,962;7600 move 300,960;7700 up 300,960;8300 shot /dev/null;
 8400 tap 900,620;9400 shot /dev/null;9500 down 300,960;10200 move 302,961;10300 up 300,960;10900 tap 900,540;14000 tap 1500,500;14120 tap 1500,500;14300 tap 1500,500;14400 shot /dev/null;15800 tap 300,500;15920 tap 300,500;
@@ -193,7 +194,7 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (SLOW, ["play: 2160p http HDR", "once more in 300 ms", "once more in 2000 ms", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_BREAK": "2", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (SLOW, ["play: 2160p http HDR", "stood still for too long at 6 s", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_SLOW": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (TOUCH, ["page of title", "play: a finger's jump to", "the TV's keyboard: asked for", "/v1/items/search: 200", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}),
-        (GESTURES, ["menu of episode", "/v1/watching/toggle: 200", "play: 10 s by taps", "play: 20 s by taps", "play: -10 s by taps", "level: light 1.00", "level: sound 0.00", "!episode 2", "!episode 3", "!episode 4", "!episode 5", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}))
+        (GESTURES, ["menu of episode", "/v1/watching/toggle: 200", "play: 10 s by taps", "play: 20 s by taps", "play: -10 s by taps", "level: light 1.00", "level: sound 0.00", "play: season 1, episode 2", "!episode 1", "!episode 3", "!episode 4", "!episode 5", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}))
 # the token is out of date. What's on the way answers the renewal with a 400 of its own: the sign-in stays. KinoPub refuses it: the code is asked for.
 # One address answers 401 whatever the token: the sign-in stays too
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
