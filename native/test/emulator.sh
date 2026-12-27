@@ -53,7 +53,7 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
         grep -q 'rows: ' $OUT/kpuppy.log && break
         sleep 1
     done
-    logged 'rows: as the cinema has them'
+    logged 'rows: ' # (begun anew, they're as they were the last time)
     shot 1-home 5
     keys DPAD_DOWN DPAD_RIGHT
     shot 2-remote
