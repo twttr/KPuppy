@@ -792,13 +792,24 @@ Tex *text_render(Font *f, float px, const char *utf8, int max_w,
     int cut = 0;
     if (max_w > 0) {
         cut = layout_line(f, px, cps, m, gl, pos) > max_w;
-        if (cut) {
-            while (n > 1) {
-                n--;
-                src[n - 1] = 0x2026;
-                m = shape(src, n, cps);
-                if (layout_line(f, px, cps, m, gl, pos) <= max_w) break;
+        if (cut && n > 1) {
+            /* the longest beginning that fits with the ellipsis at its end, found by halves: a long text is laid out a few times, not once per letter */
+            static int whole[MAX_CPS + 1];
+            memcpy(whole, src, (size_t)n * sizeof *src);
+            int fits = 1, over = n; /* fits: a length that does (or 1, the least); over: one that doesn't */
+            while (over - fits > 1) {
+                int k = (fits + over) / 2;
+                memcpy(src, whole, (size_t)k * sizeof *src);
+                src[k - 1] = 0x2026;
+                m = shape(src, k, cps);
+                if (layout_line(f, px, cps, m, gl, pos) <= max_w) fits = k;
+                else over = k;
             }
+            n = fits;
+            memcpy(src, whole, (size_t)n * sizeof *src);
+            src[n - 1] = 0x2026;
+            m = shape(src, n, cps);
+            layout_line(f, px, cps, m, gl, pos);
         }
         if (!note_held) note_place(f, px, max_w, 0, cut, utf8);
         if (visual_order(cps, m)) layout_line(f, px, cps, m, gl, pos);

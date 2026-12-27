@@ -46,7 +46,18 @@ typedef struct {
     size_t at, have;
 } Conn;
 
-static __thread Conn conn = { .fd = -1 };
+/* Two for each worker: it goes between the cinema and where its pictures are, and a new connection to each every time is a TLS handshake. */
+static __thread Conn conns[2] = { { .fd = -1 }, { .fd = -1 } };
+static __thread int conn_last;
+
+/* The one that's open to there, else the one used longer ago. */
+static Conn *conn_for(const char *host, const char *port, int tls, int *kept)
+{
+    for (int i = 0; i < 2; i++)
+        if (conns[i].fd >= 0 && conns[i].tls == tls && !strcmp(conns[i].host, host) && !strcmp(conns[i].port, port)) return *kept = 1, &conns[conn_last = i];
+    *kept = 0;
+    return &conns[conn_last = !conn_last];
+}
 
 static void conn_close(Conn *c)
 {
@@ -232,9 +243,10 @@ static Reply http_with(const char *url, const char *post, const char *bearer, co
                                 *post == '{' ? "json" : "x-www-form-urlencoded", strlen(post));
         n += snprintf(req + n, cap - n, "\r\n%s", post ? post : "");
 
-        Conn *c = &conn;
+        int kept, ok = 0;
+        Conn *c = conn_for(host, port, tls, &kept);
         /* a POST goes on a new one: sent again after a kept one had died, it could be taken twice (a token to renew with is good once) */
-        int kept = !post && c->fd >= 0 && c->tls == tls && !strcmp(c->host, host) && !strcmp(c->port, port), ok = 0;
+        if (post) kept = 0;
         if (kept || conn_open(c, host, port, tls)) {
             ok = exchange(c, req, (size_t)n, &r, location, sizeof location);
             /* the server had closed the kept connection: once more on a new one */

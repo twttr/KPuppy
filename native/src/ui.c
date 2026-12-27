@@ -81,7 +81,7 @@ typedef struct {
     Uint32 used;
     char *s, *line[16];
 } Wrapped;
-static Wrapped wrapped[24];
+static Wrapped wrapped[64]; /* more than a screen draws at once (the channels have 28): else each is broken anew every frame */
 
 static const Wrapped *wrap(Font *f, int px, const char *s, int max, int lines)
 {
@@ -196,9 +196,11 @@ void fade(float *x, float to, float seconds, float dt)
 
 void keep_picture(Card *c, const char *url, int near, int tag, int a, int b, int w, int h, int rank)
 {
-    if (c->asked && !c->poster && job_drop(tag, a, b)) c->asked = 0;
+    /* (one that waits with the same rank stays where it is: taking each out and putting it back, every frame, is work for nothing) */
+    if (c->asked && !c->poster && !(near && c->rank == rank) && job_drop(tag, a, b)) c->asked = 0;
     if (near && !c->asked && !c->failed && *url) {
         c->asked = 1;
+        c->rank = rank;
         job_image(url, tag, a, b, w, h, rank);
     } else if (!near && c->poster) {
         r_tex_free(&c->poster);

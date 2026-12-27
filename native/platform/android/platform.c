@@ -60,7 +60,7 @@ unsigned char *platform_picture(const unsigned char *file, size_t len, int *w, i
     unsigned char *rgba = NULL;
     void *px;
     AndroidBitmapInfo info;
-    if ((*env)->PushLocalFrame(env, 4)) return NULL;
+    if ((*env)->PushLocalFrame(env, 6)) return NULL;
     jbyteArray bytes = (*env)->NewByteArray(env, (jsize)len);
     if (bytes) (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)len, (const jbyte *)file);
     jobject bitmap = bytes ? (*env)->CallStaticObjectMethod(env, activity, picture, bytes, fit_w, fit_h) : NULL;
@@ -74,6 +74,9 @@ unsigned char *platform_picture(const unsigned char *file, size_t len, int *w, i
         if ((rgba = malloc(row * info.height)))
             for (uint32_t y = 0; y < info.height; y++) memcpy(rgba + y * row, (char *)px + (size_t)y * info.stride, row);
         AndroidBitmap_unlockPixels(env, bitmap);
+        /* its memory goes now, not when Java next cleans up: four workers read pictures at once */
+        jmethodID recycle = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, bitmap), "recycle", "()V");
+        if (recycle) (*env)->CallVoidMethod(env, bitmap, recycle);
         *w = (int)info.width;
         *h = (int)info.height;
     }

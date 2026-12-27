@@ -13,7 +13,9 @@ for name in names:
         print("%s: only in one" % name)
         wrong += 1
         continue
-    if name.endswith(".asked"):  # (how often, and in what order, depends on the time)
+    if name.endswith(".log"):  # (it has times)
+        continue
+    if name.endswith((".asked", ".vokino")):  # (how often, and in what order, depends on the time)
         one, two = (set(open(os.path.join(d, name)).read().split("\n")) for d in (a, b))
         for line in sorted(one ^ two):
             print("%s: only in the %s: %s" % (name, "first" if line in one else "second", line))
