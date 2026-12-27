@@ -28,6 +28,7 @@ float platform_level(int loud, float to);
 /* A key of the system's own, as SDL names it; any other as it came. The remote's coloured keys are the letters a keyboard has for them:
  * red SDLK_v, green SDLK_s, yellow SDLK_y. Back is SDLK_AC_BACK, the channels' keys SDLK_PAGEUP and SDLK_PAGEDOWN. */
 int platform_key(int sym);
+extern const int platform_colours; /* the remote has the red and the green key, which open the voices and the subtitles in the player */
 /* The letters in what an SDL_TEXTINPUT brought. */
 const char *platform_typed(const char *text);
 /* A JPEG or a WebP in RGBA, malloc'd, on any thread. It may come smaller while it still covers fit_w x fit_h. NULL: it can't be read here. */

@@ -9,6 +9,7 @@ const unsigned platform_window = 0;
 const char *const platform_name = "Computer";
 const char *const platform_data = NULL;
 const char *const platform_tmp = "/tmp";
+const int platform_colours = 1; /* (as on the TV, for the tests) */
 
 void platform_start(char *base, size_t cap)
 {

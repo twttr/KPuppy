@@ -18,6 +18,7 @@ const unsigned platform_window = 0;
 const char *const platform_name = "Android";
 const char *const platform_data = NULL;
 const char *const platform_tmp = NULL; /* (logcat has the log) */
+const int platform_colours = 0;
 
 void platform_start(char *base, size_t cap)
 {

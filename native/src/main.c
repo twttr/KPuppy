@@ -659,7 +659,11 @@ static int key(SDL_Keycode sym, int scancode)
     SDL_Keycode k = remote_key(sym);
     S.dirty = S.touched = 1;
     if (S.screen == GRID && grid_typing() && typing_key(sym)) return 1;
-    if (k == SDLK_0 || (k == SDLK_y && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
+    if (k == SDLK_y && S.screen == PLAYER && !S.diagnostics) { /* the qualities */
+        player_key(k);
+        return 1;
+    }
+    if (k == SDLK_0 || k == SDLK_b || (k == SDLK_y && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
         S.diagnostics = !S.diagnostics;
         return 1;
     }
