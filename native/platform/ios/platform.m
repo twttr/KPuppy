@@ -1,5 +1,7 @@
 /* An iPad. See platform.h. */
+#import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
+#import <MediaPlayer/MediaPlayer.h>
 #import <UIKit/UIKit.h>
 #include <SDL.h>
 #include <stdio.h>
@@ -14,8 +16,12 @@ const char *const platform_data = NULL;
 const char *const platform_tmp = NULL; /* (the log goes to stderr, which Xcode and devicectl show) */
 const int platform_colours = 0;
 
+static MPVolumeView *sound; /* the system's own slider, out of sight: the only way to the iPad's volume. While it's there the system shows no level of its own. */
+
 void platform_start(char *base, size_t cap)
 {
+    sound = [[MPVolumeView alloc] initWithFrame:CGRectMake(-2000, -2000, 200, 40)];
+    [UIApplication.sharedApplication.delegate.window addSubview:sound];
     char *found = SDL_GetBasePath();
     snprintf(base, cap, "%s", found ? found : "./");
     SDL_free(found);
@@ -37,12 +43,26 @@ void platform_locale(char *out, size_t cap)
     }
 }
 
-/* shortcut: the light is the whole iPad's and stays so afterwards, put it back on leaving if that's a bother. The sound has no function for apps. */
+static float volume(float to)
+{
+    if (to < 0) return AVAudioSession.sharedInstance.outputVolume;
+    for (UIView *v in sound.subviews) {
+        if (![v isKindOfClass:UISlider.class]) continue;
+        ((UISlider *)v).value = to;
+        [(UISlider *)v sendActionsForControlEvents:UIControlEventValueChanged];
+        return to;
+    }
+    return -1;
+}
+
+/* shortcut: the light is the whole iPad's and stays so afterwards, put it back on leaving if that's a bother */
 float platform_level(int loud, float to)
 {
-    if (loud) return -1;
-    if (to >= 0) UIScreen.mainScreen.brightness = to;
-    return to >= 0 ? to : (float)UIScreen.mainScreen.brightness;
+    @autoreleasepool {
+        if (loud) return volume(to);
+        if (to >= 0) UIScreen.mainScreen.brightness = to;
+        return to >= 0 ? to : (float)UIScreen.mainScreen.brightness;
+    }
 }
 
 int platform_touch(void) { return 1; }
