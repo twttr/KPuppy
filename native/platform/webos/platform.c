@@ -74,6 +74,7 @@ int platform_key(int sym)
     case 486: return SDLK_v;         /* red */
     case 487: return SDLK_s;         /* green */
     case 488: return SDLK_y;         /* yellow */
+    case 489: return SDLK_b;         /* blue */
     default: return sym;
     }
 }

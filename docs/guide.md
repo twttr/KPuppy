@@ -10,7 +10,8 @@
 | Back | one step back, from the home screen: quit (in the view for fingers: twice) | the page before | close the list, then the player |
 | Red | in My list: delete a folder or take a title out of the history (press twice); in a folder: take the title out | | voices |
 | Green | | | subtitles |
-| Yellow | log | on an episode: watched or not; on a season: the same for all of it (press twice) | log |
+| Yellow | log | on an episode: watched or not; on a season: the same for all of it (press twice) | quality |
+| Blue | log | log | log |
 | 0 | log | log | log |
 | Play, Pause, Stop, rewind, fast forward | | | the same |
 | CH up, CH down | | | the next and the previous episode or channel |

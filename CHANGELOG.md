@@ -12,7 +12,7 @@
 - "Play from the start" for a title that was begun: in its menu, on its page, and in the player for the first seconds; begun from the start, the player offers the place it was left at
 - In the view for fingers Back on the home screen quits at the second press
 - After a film the page's focus is on what's next; Back from how subtitles look returns to their list
-- In the player the buttons for the voices and the subtitles have the colour of the remote's key that opens them
+- In the player the yellow key opens the qualities, and the buttons for the voices, the subtitles and the qualities have the colour of their key. The blue key shows the log everywhere
 
 ## 1.4.0
 
