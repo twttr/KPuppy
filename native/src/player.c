@@ -1293,6 +1293,9 @@ static void draw_gestures(void)
     }
 }
 
+/* The width of the key's colour on a pill that a key of the remote opens: red the voices, green the subtitles. */
+static int dot(int k) { return platform_colours && !U.touch && (k == VOICE || k == SUBS) ? 28 : 0; }
+
 static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
@@ -1302,7 +1305,7 @@ static void draw_pills(float a)
         if (!has_pill(k)) continue;
         pill_text(k, s, sizeof s);
         int w = text_w(U.semi, 27, s);
-        all += (w < most ? w : most) + 78;
+        all += (w < most ? w : most) + 78 + dot(k);
     }
     if (all > W - 2 * LEFT) most -= 110;
     for (int k = 0; k < PILLS; k++) {
@@ -1311,8 +1314,10 @@ static void draw_pills(float a)
         pill_text(k, s, sizeof s);
         int on = P.zone && P.pill == k, w = text_w(U.semi, 27, s);
         if (w > most) w = most;
+        w += dot(k);
         r_shape(x, PILL_Y, w + 60, PILL_H, PILL_H / 2.0f, on ? 255 : 90, on ? 255 : 90, on ? 255 : 100, (Uint8)((on ? 245 : 120) * a), 0, 1, 1);
-        put_grey(U.semi, 27, s, x + 30 + w / 2.0f, PILL_Y + PILL_H / 2.0f, most, 1, a, on ? 20 : 255);
+        if (dot(k)) r_shape(x + 26, PILL_Y + PILL_H / 2.0f - 8, 16, 16, 8, k == VOICE ? 232 : 52, k == VOICE ? 60 : 180, k == VOICE ? 60 : 84, (Uint8)(255 * a), 0, 1, 1);
+        put_grey(U.semi, 27, s, x + 30 + dot(k) + (w - dot(k)) / 2.0f, PILL_Y + PILL_H / 2.0f, most, 1, a, on ? 20 : 255);
         if (P.bar > 0.5f) hit(x, PILL_Y, w + 60, PILL_H, -1, k);
         if (P.pill == k) list_x = x;
         x += w + 60 + 18;
