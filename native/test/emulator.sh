@@ -40,8 +40,18 @@ logged() { # waits till the app's log has it, below $2 if that's given
     exit 1
 }
 keys() { for k; do adb shell input keyevent $k; sleep 0.3; done; }
-adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099
-shot 0-sign-in 6
+begin() {
+    adb logcat -c
+    adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099
+    shot 0-sign-in 6
+}
+begin
+for _ in $(seq 60); do # on a slow runner the theme changes later still, and the app ends with its first activity
+    adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
+    if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
+    grep -q 'rows: ' $OUT/kpuppy.log && break
+    sleep 1
+done
 logged 'rows: as the cinema has them'
 shot 1-home 5
 keys DPAD_DOWN DPAD_RIGHT
@@ -66,6 +76,7 @@ logged 'level: light'
 logged 'level: sound'
 shot 6-seek 4
 keys HOME # the film waits
+logged 'in the background'
 sleep 2
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity
 logged 'back in front'
@@ -73,6 +84,8 @@ shot 7-again 4
 touch 960 600
 logged 'video: playing, shown' 'back in front'
 shot 8-goes-on 3
+keys MEDIA_PLAY_PAUSE
+logged 'video: paused' 'back in front'
 keys BACK BACK
 shot 9-back
 adb shell pidof com.kpuppy.app

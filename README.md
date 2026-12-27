@@ -74,7 +74,7 @@ you sign in once more. 4K, HDR and HEVC are switched on in the settings.
 
 ### Android and Android TV
 
-Take the `.apk` from the [latest release](https://github.com/twttr/KPuppy/releases/latest), if it has one (they do after 1.3.0), and open it on the device.
+Take the `.apk` from the [latest release](https://github.com/twttr/KPuppy/releases/latest) and open it on the device.
 Android asks once to allow apps from there. From a computer, or to a TV: `adb install KPuppy_<version>.apk`. A newer version goes over
 the old one, and you stay signed in.
 

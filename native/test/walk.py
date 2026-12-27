@@ -46,7 +46,7 @@ PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2300
 3000 Up;3050 Up;3060 Up;3100 Return;3150 Down;3200 Return;3700 Return;5000 Escape;5100 Up;5150 Up;5160 Up;5200 Return;5250 Down;5300 Down;5350 Down;5400 Down;5450 Down;5460 Down;
 5500 Return;6000 Return;6100 Return;7000 Up;7050 Up;7100 y;7300 y;8500 shot /dev/null;9000 y;9200 Down;9300 y;9500 Escape;10500 quit"""
 # the remote's other keys: pause, play, forward, the next episode and the one before; a film left by closing the app; channels up and down, the one watched last first
-MEDIA = """1000 Right;1400 Return;2600 Return;5000 Pause;5300 AudioPlay;5500 AudioNext;5600 shot /dev/null;6500 PageUp;8500 PageDown;10500 AudioNext;12500 quit"""
+MEDIA = """1000 Right;1400 Return;2600 Return;5000 Pause;5200 AudioPlay;5300 F12;5400 F12;5500 AudioNext;5600 shot /dev/null;6500 PageUp;8500 PageDown;10500 AudioNext;12500 quit"""
 CHANNELS = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Return;1300 Right;1400 Return;2200 Up;3000 Down;3400 PageDown;3800 PageDown;4600 AudioStop;5000 shot /dev/null;5200 quit"""
 PERSON = "200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Return;900 type Нолан;2500 Return;2700 Right;2750 Right;2800 Right;2850 Right;2900 shot /dev/null;3000 Return;4000 quit"
 # the stream breaks off, then stands still: the film goes on each time
@@ -63,8 +63,8 @@ HOLD = """500 hold;1500 shot /dev/null;1600 Down;1650 Down;1700 Return;2300 Down
 9800 Down;9850 hold;10800 shot /dev/null;10900 Escape;11000 Escape;11500 quit"""
 HOME = "2500 quit"
 # the pointer: a title's page, a folder, a season, an episode, the film paused; then the settings, the search, a channel, a catalogue's filter
-POINTER = """1000 click 452,800;2700 shot /dev/null;2750 click 740,688;3500 shot /dev/null;3550 click 960,505;4300 Escape;4600 click 344,800;5200 shot /dev/null;
-5300 click 280,960;6700 click 960,400;7100 shot /dev/null;7200 click 260,1005;7700 click 300,700;8300 Escape;8500 Escape;9500 hold 452,800;10900 shot /dev/null;11000 Escape;11500 quit"""
+POINTER = """1000 click 452,800;2700 shot /dev/null;2750 click 740,688;3500 shot /dev/null;3550 click 960,505;4300 Escape;4400 hold 280,960;5500 shot /dev/null;5600 Escape;5700 Up;5800 Up;
+6700 click 344,800;7300 shot /dev/null;7400 click 280,960;8800 click 960,400;9200 shot /dev/null;9300 click 260,1005;9800 click 300,700;10400 Escape;10600 Escape;11600 hold 452,800;13000 shot /dev/null;13100 Escape;13600 quit"""
 POINTED = """200 click 1260,80;1200 click 500,566;1400 click 500,206;1800 shot /dev/null;1900 click 1400,226;2300 click 160,80;3000 shot /dev/null;3100 click 230,300;3200 click 320,300;
 4600 click 200,680;5600 shot /dev/null;5700 Escape;6200 click 964,80;7200 click 200,300;8200 shot /dev/null;8300 Escape;8400 Escape;9000 click 500,80;10000 Down;10200 Down;
 10900 click 452,800;12000 shot /dev/null;12100 click 300,80;12500 shot /dev/null;12600 click 500,240;13600 click 452,300;14600 shot /dev/null;14700 quit"""
@@ -142,7 +142,7 @@ def walk(number, keys, wanted, more):
             server.kill()
             if second:
                 second.kill()
-    missing = [w for w in wanted if w not in run.stdout]
+    missing = [w for w in wanted if (w.lstrip("!") in run.stdout) == (w[0] == "!")]  # "!": what mustn't be there
     if os.environ.get("KPUPPY_SHOTS"):
         open("%s/%02d.log" % (shots, number), "w").write(run.stdout)
     if run.returncode or missing:
@@ -159,7 +159,7 @@ TOUCH = """300 shot /dev/null;400 drag 1200,800,500,800;1100 shot /dev/null;1200
 # a finger held on an episode opens its menu, once however it trembles; the page moves only as far as there's something below; then the film: two taps at a side, a finger up it
 GESTURES = """1200 drag 600,900,600,350;2300 tap 945,800;4500 shot /dev/null;4600 drag 900,900,900,500;5600 shot /dev/null;5700 drag 900,500,900,900;6700 down 300,960;7400 move 302,961;7450 move 299,960;7500 move 301,962;7600 move 300,960;7700 up 300,960;8300 shot /dev/null;
 8400 tap 900,620;9400 shot /dev/null;9500 down 300,960;10200 move 302,961;10300 up 300,960;10900 tap 900,540;14000 tap 1500,500;14120 tap 1500,500;14300 tap 1500,500;14400 shot /dev/null;15800 tap 300,500;15920 tap 300,500;
-17500 drag 300,900,300,500;17600 shot /dev/null;19000 drag 1600,500,1600,900;19100 shot /dev/null;20500 tap 300,500;21100 shot /dev/null;24000 quit"""
+17500 drag 300,900,300,500;17600 shot /dev/null;19000 drag 1600,500,1600,900;19100 shot /dev/null;20500 tap 300,500;21100 shot /dev/null;21200 tap 1232,1123;21900 shot /dev/null;22000 drag 1232,900,1232,600;22800 tap 1232,1123;23500 shot /dev/null;26000 quit"""
 
 RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "http"}),
@@ -180,7 +180,7 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (HOLD, ["menu of title 4", "menu of title 5", "/v1/history/clear-for-item: 200", "/v1/watching/togglewatchlist: 200", "/v1/watching/toggle: 200", "/v1/bookmarks/add: 200", "page of title 5", "the subscription ends in 2 days", "the end;"], {"KPUPPY_ENDS": str(int(time.time()) + 3 * 86400 - 600)}),
         (HOME, ["rows: as they were the last time", "the end;"], {"FIRST": "there"}),
         (HOME, ["rows: as they were the last time", "no connection", "the end;"], {"FIRST": "gone"}),
-        (POINTER, ["page of title 5", "/v1/bookmarks/add: 200", "play: season 2, episode 1", "voice 5 of 10", "menu of title 8", "the end;"], {}),
+        (POINTER, ["page of title 5", "menu of episode", "/v1/bookmarks/add: 200", "play: season 2, episode 1", "voice 5 of 10", "menu of title 8", "the end;"], {}),
         (POINTED, ["/v1/device/77/settings: 200", "/v1/items/search: 200", "play: channel", "&genre=1&country=1", "page of title 50", "the end;"], {}),
         (WEBP, ["WebP is there", "the end;"], {"WEBP": "1"}),
         (OTHER, ["cinema: VoKino", "VoKino's sign-in: done", "cinema: Кинопаб", "/v2/compilations/content/", "the end;"], {"VOKINO": "out"}),
@@ -192,7 +192,7 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (SLOW, ["play: 2160p http HDR", "once more in 300 ms", "once more in 2000 ms", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_BREAK": "2", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (SLOW, ["play: 2160p http HDR", "stood still for too long at 6 s", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_SLOW": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (TOUCH, ["page of title", "play: a finger's jump to", "the TV's keyboard: asked for", "/v1/items/search: 200", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}),
-        (GESTURES, ["menu of episode", "/v1/watching/toggle: 200", "play: 10 s by taps", "play: 20 s by taps", "play: -10 s by taps", "level: light 1.00", "level: sound 0.00", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}))
+        (GESTURES, ["menu of episode", "/v1/watching/toggle: 200", "play: 10 s by taps", "play: 20 s by taps", "play: -10 s by taps", "level: light 1.00", "level: sound 0.00", "!episode 2", "!episode 3", "!episode 4", "!episode 5", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}))
 if __name__ == "__main__":
     which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
     with concurrent.futures.ThreadPoolExecutor(3) as pool:

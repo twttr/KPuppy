@@ -758,9 +758,10 @@ static void seek(const VideoInfo *v, int way)
     jump(v, way * (held < 10 ? 15000 : 60000));
 }
 
+/* F12 is a remote's one key for a pause and for going on (KPuppyActivity.java). */
 int player_media_key(SDL_Keycode k)
 {
-    return k == SDLK_AUDIOPLAY || k == SDLK_PAUSE || k == SDLK_AUDIOSTOP || k == SDLK_AUDIONEXT || k == SDLK_AUDIOPREV || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN;
+    return k == SDLK_AUDIOPLAY || k == SDLK_F12 || k == SDLK_PAUSE || k == SDLK_AUDIOSTOP || k == SDLK_AUDIONEXT || k == SDLK_AUDIOPREV || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN;
 }
 
 /* To where a finger is on the bar. */
@@ -787,6 +788,13 @@ static void pass_over(void)
     P.offer = -1;
 }
 
+static void pause_or_go(const VideoInfo *v)
+{
+    if (v->state != VIDEO_PLAYING && v->state != VIDEO_PAUSED) return;
+    video_pause(v->state == VIDEO_PLAYING);
+    if (v->state == VIDEO_PLAYING) mark();
+}
+
 static void media_key(SDL_Keycode k, const VideoInfo *v)
 {
     if (k == SDLK_AUDIOSTOP) player_leave();
@@ -795,19 +803,13 @@ static void media_key(SDL_Keycode k, const VideoInfo *v)
     else if (k == SDLK_PAGEUP) play_next();
     else if (k == SDLK_PAGEDOWN) play_episode(P.p.before_season, P.p.before_video);
     else if (P.next_at) {
-        if (k == SDLK_AUDIOPLAY) play_next();
+        if (k == SDLK_AUDIOPLAY || k == SDLK_F12) play_next();
     } else if (k == SDLK_AUDIONEXT || k == SDLK_AUDIOPREV) seek(v, k == SDLK_AUDIONEXT ? 1 : -1);
+    else if (k == SDLK_F12) pause_or_go(v);
     else if (v->state == (k == SDLK_PAUSE ? VIDEO_PLAYING : VIDEO_PAUSED)) {
         video_pause(k == SDLK_PAUSE);
         if (k == SDLK_PAUSE) mark();
     }
-}
-
-static void pause_or_go(const VideoInfo *v)
-{
-    if (v->state != VIDEO_PLAYING && v->state != VIDEO_PAUSED) return;
-    video_pause(v->state == VIDEO_PLAYING);
-    if (v->state == VIDEO_PLAYING) mark();
 }
 
 void player_pause(void)
@@ -962,6 +964,7 @@ int player_point(int x, int y)
     if (P.next_at || P.asked || P.back_at) return 1;
     for (int i = P.hits - 1; i >= 0; i--) {
         if (x < P.hit[i].x || x >= P.hit[i].x + P.hit[i].w || y < P.hit[i].y || y >= P.hit[i].y + P.hit[i].h) continue;
+        if (P.hit[i].list < 0 && P.list >= 0) return 0; /* under the list */
         if (P.hit[i].list >= 0) P.row = P.hit[i].k;
         else P.zone = 1, P.pill = P.hit[i].k;
         return 1;
