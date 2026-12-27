@@ -23,9 +23,6 @@ export SIMCTL_CHILD_KPUPPY_API=http://127.0.0.1:8099 SIMCTL_CHILD_KPUPPY_SKIPS=h
 data="$(xcrun simctl get_app_container "$SIM" $ID data)/Library/Application Support/KPuppy/$ID"
 mkdir -p "$data" # signed in already: a runner has no GPU, and all takes its time
 echo '{"access":"a","refresh":"r","expires":9999999999}' >"$data/tokens.json"
-# the home screen dragged; a title's page; its first episode, from the start; its bar shown, and a jump by it
-export SIMCTL_CHILD_KPUPPY_SCRIPT="30000 drag 1400,900,500,900;45000 tap 200,900;75000 tap 300,960;120000 tap 900,300;122000 tap 1240,988;150000 quit"
-xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
 shot() { # once the log has it: a name, what's waited for, how much longer
     for _ in $(seq 150); do
         if grep -q "$2" $OUT/kpuppy.log; then
@@ -38,7 +35,15 @@ shot() { # once the log has it: a name, what's waited for, how much longer
     echo "not in the log: $2"
     exit 1
 }
+curl -sS -o /dev/null --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:8099/
+# first only till the rows are there: a simulator just started is busy with itself, and its network can take two minutes
+xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
 shot 1-home 'rows: as the cinema has them' 5
+xcrun simctl terminate "$SIM" $ID
+mv $OUT/kpuppy.log $OUT/first.log
+# the home screen dragged; a title's page; its first episode, from the start; its bar shown, and a jump by it
+export SIMCTL_CHILD_KPUPPY_SCRIPT="30000 drag 1400,900,500,900;45000 tap 200,900;75000 tap 300,960;120000 tap 900,300;122000 tap 1240,988;150000 quit"
+xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
 shot 2-title 'page of title' 5
 shot 3-player 'video: playing, shown' 8
 shot 4-seek "play: a finger's jump" 4
