@@ -208,7 +208,7 @@ static void keep_posters(void)
         Row *r = &rows[i];
         int off = abs(place(i) - here);
         for (int k = 0; k < r->n; k++)
-            keep_picture(&r->cards[k], r->items[k].poster, off <= 3 && k >= r->first - 3 && k < r->first + SEEN + 5, TAG_POSTER, card_at(i, k), P.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, 2 + off * 20 + abs(k - r->focus));
+            keep_picture(&r->cards[k], r->items[k].poster, off <= 2 && k >= r->first - 3 && k < r->first + SEEN + 5, TAG_POSTER, card_at(i, k), P.gen, CARD_W * 11 / 10, CARD_H * 11 / 10, 2 + off * 20 + abs(k - r->focus));
     }
 }
 

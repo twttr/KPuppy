@@ -168,7 +168,10 @@ static void close_page(void)
 {
     Page *p = top;
     top = p->under;
-    for (int k = 0; p->ep_cards && k < p->t.n; k++) r_tex_free(&p->ep_cards[k].poster);
+    for (int k = 0; p->ep_cards && k < p->t.n; k++) {
+        if (p->ep_cards[k].asked && !p->ep_cards[k].poster) job_drop(TAG_THUMB, k, p->serial); /* nobody waits for it now */
+        r_tex_free(&p->ep_cards[k].poster);
+    }
     drop_likes(p);
     kp_item_free(&p->t.it);
     free(p->t.ep);

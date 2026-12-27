@@ -50,7 +50,7 @@ void fade(float *x, float to, float seconds, float dt);
 
 typedef struct {
     Tex *poster;
-    int asked, failed;
+    int asked, failed, rank; /* rank: what it waits with */
     float s, sv, in; /* grown when focused; faded in */
 } Card;
 
