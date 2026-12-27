@@ -12,6 +12,7 @@ const unsigned platform_window = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLES
 const char *const platform_name = "iPad";
 const char *const platform_data = NULL;
 const char *const platform_tmp = NULL; /* (the log goes to stderr, which Xcode and devicectl show) */
+const int platform_colours = 0;
 
 void platform_start(char *base, size_t cap)
 {
