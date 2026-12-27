@@ -9,6 +9,9 @@
 - The hints in the view for fingers speak of taps, not of the remote's keys
 - Posters come sooner while a list is scrolled fast, and less memory is held by pictures on Android
 - Android no longer copies the app's files to a Google backup
+- "Play from the start" in the menu of a title that was begun
+- In the view for fingers Back on the home screen quits at the second press
+- After a film the page's focus is on what's next; Back from how subtitles look returns to their list
 
 ## 1.4.0
 
