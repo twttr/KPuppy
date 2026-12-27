@@ -7,6 +7,7 @@
 - Continue goes to the episode you've begun, not to the first unwatched one; an episode left during its credits counts as watched
 - Subtitles' long lines are broken instead of running off the screen
 - The hints in the view for fingers speak of taps, not of the remote's keys
+- Posters come sooner while a list is scrolled fast, and less memory is held by pictures on Android
 
 ## 1.4.0
 
