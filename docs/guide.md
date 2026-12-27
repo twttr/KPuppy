@@ -46,7 +46,7 @@ A tap on the field in Search opens the device's keyboard. A bookmark folder can'
 ## Browsing
 
 - What you saw the last time is there at once, and changes as the cinema answers. It's kept on the device, 32 MB at most, and deleted when you sign out.
-- The menu of a title (OK or a finger held): play, bookmarks, the watchlist, watched. One that you've begun has "Play from the start" too. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history at the cinema, so it asks for a second OK.
+- The menu of a title (OK or a finger held): play, bookmarks, the watchlist, watched. One that you've begun has "Play from the start" too, as its page has; and for the first seconds in the player OK goes to the start, or back to where it was left. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history at the cinema, so it asks for a second OK.
 - In the last 7 days of your KinoPub subscription the app says when it ends, once a day.
 
 ## VoKino

@@ -47,6 +47,7 @@ static struct {
     int inside; /* the cinema told of no voices, and these were found in the stream by the TV */
     int seek_to, mark_at, length;
     int anew; /* asked for from its start, wherever it was left */
+    int other; /* ms: the place offered at the start in place of the one it began at (0, or where it was left); -1: none */
     Uint32 seek_at, key_at, next_at, tried_at, again_at; /* tried_at: when the first address was; again_at: when a channel is */
     int marks; /* on their way to the cinema */
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
@@ -84,7 +85,7 @@ static struct {
     char said[600];
     struct { float x, y, w, h; int list, k; } hit[PILLS + LIST_SEEN + 1];
     int hits;
-} P = { .list = -1, .subs = -1, .offer = -1 };
+} P = { .list = -1, .subs = -1, .offer = -1, .other = -1 };
 
 /* ---- what's chosen ---- */
 
@@ -509,6 +510,7 @@ void player_leave(void)
     player_forget();
     drop_ahead();
     P.on = 0;
+    P.other = -1;
     P.next_at = P.back_at = 0;
     player_screen(0, told || !P.id);
 }
@@ -563,8 +565,10 @@ void player_take(Result *r)
             if (*server) message(s, 6000);
         }
         P.p = p;
+        P.other = -1;
         if (again) P.p.from = P.place;
-        else if (P.anew) P.p.from = 0;
+        else if (P.anew) P.other = P.p.from > 0 ? P.p.from * 1000 : -1, P.p.from = 0;
+        else if (P.p.from > 0) P.other = 0;
         P.anew = 0;
         drop_ahead();
         kp_title(r->body, &P.t);
@@ -770,7 +774,7 @@ static void jump(const VideoInfo *v, int by)
 {
     if (P.live || v->duration <= 0) return;
     int most = v->duration > 5000 ? v->duration - 5000 : 0;
-    P.offer = -1;
+    P.offer = P.other = -1;
     P.seek_to = (P.seek_to >= 0 ? P.seek_to : v->position) + by;
     if (P.seek_to > most) P.seek_to = most;
     if (P.seek_to < 0) P.seek_to = 0;
@@ -797,7 +801,7 @@ int player_media_key(SDL_Keycode k)
 static void seek_there(int x, int at_once)
 {
     int to = (int)(fmaxf(0, fminf(1, (float)(x - LEFT) / (W - 2 * LEFT))) * (float)P.length), most = P.length > 5000 ? P.length - 5000 : 0;
-    P.offer = -1;
+    P.offer = P.other = -1;
     P.seek_to = to < most ? to : most;
     P.seek_at = P.key_at - (at_once ? 501 : 0);
     if (at_once) say("play: a finger's jump to %d s", P.seek_to / 1000);
@@ -812,9 +816,10 @@ static void pass_over(void)
         play_next();
         return;
     }
-    P.seek_to = P.skip[P.offer].to;
+    P.seek_to = P.offer == SKIPS ? P.other : P.skip[P.offer].to;
+    if (P.offer == SKIPS) say("play: the other place to begin at, %d s", P.other / 1000);
     P.seek_at = P.key_at - 500; /* at once */
-    P.offer = -1;
+    P.offer = P.other = -1;
 }
 
 static void pause_or_go(const VideoInfo *v)
@@ -1089,6 +1094,9 @@ void player_tick(Uint32 now, const VideoInfo *v)
     int in = -1;
     for (int i = 0; i < SKIPS && v->shown && P.seek_to < 0; i++)
         if (v->position >= P.skip[i].from && v->position < P.skip[i].to - (i == CREDITS ? 2000 : PIECE) && (i != CREDITS || P.p.next_video)) in = i;
+    if (P.other >= 0 && P.offer == SKIPS && now - P.offer_at >= OFFER_FOR) P.other = -1; /* offered once, at the start */
+    if (in >= 0) P.other = -1; /* (a part to pass over comes first, and then it's late for this) */
+    if (in < 0 && P.other >= 0 && v->shown && P.seek_to < 0) in = SKIPS; /* (not one of the parts: the other place to begin at) */
     if (in != P.offer) P.offer = in, P.offer_at = now, moving = 1;
     if (P.seek_to >= 0 && P.seek_at && now - P.seek_at > 500) {
         video_seek(P.seek_to);
@@ -1357,7 +1365,10 @@ void player_draw(const VideoInfo *v)
         draw_subs(P.said[0] ? P.said : T("Так выглядят субтитры"), fmaxf(foot - up, 200));
     }
     if (offered()) {
-        const char *what = P.offer == CREDITS ? T("Следующая серия") : P.offer == INTRO ? T("Пропустить заставку") : T("Пропустить пересказ");
+        char from[60], at[24];
+        clock_text(at, sizeof at, P.other > 0 ? P.other : 0);
+        snprintf(from, sizeof from, T("Продолжить с %s"), at);
+        const char *what = P.offer == SKIPS ? (P.other > 0 ? from : T("Смотреть с начала")) : P.offer == CREDITS ? T("Следующая серия") : P.offer == INTRO ? T("Пропустить заставку") : T("Пропустить пересказ");
         float w = text_w(U.semi, 30, what) + 76.0f, x = W - LEFT - w, y = 930 + DOWN - 230 * a;
         r_shape(x, y, w, 72, 36, 255, 255, 255, 245, 0, 1, 1);
         put_grey(U.semi, 30, what, x + w / 2, y + 36, 0, 1, 1, 20);
