@@ -8,6 +8,7 @@
 - Subtitles' long lines are broken instead of running off the screen
 - The hints in the view for fingers speak of taps, not of the remote's keys
 - Posters come sooner while a list is scrolled fast, and less memory is held by pictures on Android
+- Android no longer copies the app's files to a Google backup
 
 ## 1.4.0
 

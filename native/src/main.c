@@ -26,8 +26,6 @@
 #include "words.h"
 
 enum { TAG_PICTURE = 1, TAG_CODE, TAG_POLL, TAG_NOTIFY }; /* (home.h, player.h and title.h have their own) */
-/* LG's own keys, which arrive as numbers in keysym.sym */
-enum { KEY_PLAY = 450, KEY_CHANNEL_UP = 480, KEY_CHANNEL_DOWN = 481, KEY_BACK = 482, KEY_RED = 486, KEY_GREEN = 487, KEY_YELLOW = 488 };
 
 /* The menu. */
 static const struct { const char *name; int rows; } parts[] = {
@@ -594,27 +592,16 @@ static void render(float dt, const VideoInfo *v)
 
 /* ---- keys ---- */
 
-static int is_back(SDL_Keycode k) { return k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == KEY_BACK; }
+static int is_back(SDL_Keycode k) { return k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE; }
 
 /* LG's SDL puts the scancode where the key's code should be. */
+/* A key as the screens know it. The system's own keys come from platform_key() by the names in platform.h; the rest is SDL's, the same everywhere. */
 static SDL_Keycode remote_key(SDL_Keycode k)
 {
-    switch (k) {
-    case SDL_SCANCODE_RIGHT: return SDLK_RIGHT;
-    case SDL_SCANCODE_LEFT: return SDLK_LEFT;
-    case SDL_SCANCODE_DOWN: return SDLK_DOWN;
-    case SDL_SCANCODE_UP: return SDLK_UP;
-    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDLK_KP_ENTER: return SDLK_RETURN;
-    case SDL_SCANCODE_0: return SDLK_0;
-    case SDL_SCANCODE_AC_BACK: return SDLK_AC_BACK;
-    case SDLK_SELECT: return SDLK_RETURN; /* the middle of Android's remote */
-    case KEY_PLAY: case SDL_SCANCODE_AUDIOPLAY: return SDLK_AUDIOPLAY;
-    case SDL_SCANCODE_PAUSE: return SDLK_PAUSE;
-    case SDL_SCANCODE_STOP: case SDL_SCANCODE_AUDIOSTOP: return SDLK_AUDIOSTOP;
-    case 285: case SDLK_AUDIOREWIND: return SDLK_AUDIOPREV; /* rewind */
-    case 286: case SDLK_AUDIOFASTFORWARD: return SDLK_AUDIONEXT; /* fast forward */
-    case KEY_CHANNEL_UP: return SDLK_PAGEUP;
-    case KEY_CHANNEL_DOWN: return SDLK_PAGEDOWN;
+    switch (k = platform_key(k)) {
+    case SDLK_KP_ENTER: case SDLK_SELECT: return SDLK_RETURN; /* (the middle of Android's remote) */
+    case SDLK_AUDIOREWIND: return SDLK_AUDIOPREV;
+    case SDLK_AUDIOFASTFORWARD: return SDLK_AUDIONEXT;
     default: return k;
     }
 }
@@ -622,8 +609,8 @@ static SDL_Keycode remote_key(SDL_Keycode k)
 /* While the TV's keyboard is up: 1, if the key is about the text. A letter comes as SDL_TEXTINPUT too. */
 static int typing_key(SDL_Keycode k)
 {
-    int erase = k == SDLK_BACKSPACE || k == SDL_SCANCODE_BACKSPACE, to = remote_key(k);
-    if (k == SDL_SCANCODE_CLEAR || k == SDLK_CLEAR) { /* its "Clear all" */
+    int to = remote_key(k), erase = to == SDLK_BACKSPACE;
+    if (to == SDLK_CLEAR) { /* its "Clear all" */
         say("the TV's keyboard: cleared");
         grid_type("");
         return 1;
@@ -662,21 +649,20 @@ static int key(SDL_Keycode sym, int scancode)
     SDL_Keycode k = remote_key(sym);
     S.dirty = S.touched = 1;
     if (S.screen == GRID && grid_typing() && typing_key(sym)) return 1;
-    if (k == SDLK_0 || ((k == KEY_YELLOW || k == SDLK_y) && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
+    if (k == SDLK_0 || (k == SDLK_y && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
         S.diagnostics = !S.diagnostics;
         return 1;
     }
-    if (k == KEY_YELLOW || k == SDLK_y) return 1;
+    if (k == SDLK_y) return 1;
     if (S.diagnostics && is_back(k)) {
         S.diagnostics = 0;
         return 1;
     }
-    if (S.screen == PLAYER && (k == KEY_RED || k == KEY_GREEN)) k = k == KEY_RED ? SDLK_v : SDLK_s;
     if (S.screen == PLAYER && (k == SDLK_v || k == SDLK_s || player_media_key(k))) {
         player_key(k);
         return 1;
     }
-    if (k == KEY_RED || k == SDLK_v) {
+    if (k == SDLK_v) {
         if (S.menu || S.diagnostics || player_asked() || title_menu()) return 1;
         if (S.screen == HOME) home_red();
         if (S.screen == GRID) grid_red();

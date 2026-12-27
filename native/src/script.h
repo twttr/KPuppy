@@ -50,13 +50,16 @@ static int script(Uint32 now)
     before = now;
     if (!looked || (!at && now - looked > 500)) {
         const char *s = looked ? NULL : getenv("KPUPPY_SCRIPT");
-        FILE *f = s ? NULL : fopen("/tmp/" KPUPPY_ID ".do", "r");
+        char file[300], taken[300];
+        snprintf(file, sizeof file, "%s/" KPUPPY_ID ".do", platform_tmp ? platform_tmp : "");
+        snprintf(taken, sizeof taken, "%s/" KPUPPY_ID ".done", platform_tmp ? platform_tmp : "");
+        FILE *f = s || !platform_tmp ? NULL : fopen(file, "r");
         looked = now ? now : 1;
         if (s) snprintf(text, sizeof text, "%s", s);
         if (f) {
             text[fread(text, 1, sizeof text - 1, f)] = 0;
             fclose(f);
-            if (rename("/tmp/" KPUPPY_ID ".do", "/tmp/" KPUPPY_ID ".done")) *text = 0; /* (or it would run forever) */
+            if (rename(file, taken)) *text = 0; /* (or it would run forever) */
         }
         if (s || f) {
             at = text;
