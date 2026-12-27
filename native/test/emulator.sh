@@ -10,7 +10,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
 echo no | avdmanager create avd --force -n kpuppy -k "$IMAGE" -d pixel_tablet
 emulator -avd kpuppy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >$OUT/emulator.log 2>&1 &
-trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; rm -rf $OUT/avd' EXIT
+trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; wait; rm -rf $OUT/avd || true' EXIT # (the emulator writes there till it has gone)
 mkdir -p $OUT/cinema/posters
 cp test/wide.webp $OUT/cinema/wide.jpg
 for i in $(seq 24); do
@@ -42,14 +42,19 @@ logged() { # waits till the app's log has it, below $2 if that's given
 keys() { for k; do adb shell input keyevent $k; sleep 0.3; done; }
 begin() {
     adb logcat -c
-    adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099
+    adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099 -e KPUPPY_SKIPS http://127.0.0.1:8099 # (else the real introdb.app is asked, and its intro ends the short film early)
     shot 0-sign-in 6
 }
 begin
 for _ in $(seq 60); do # on a slow runner the theme changes later still, and the app ends with its first activity
     adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
     if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
-    grep -q 'rows: ' $OUT/kpuppy.log && break
+    if grep -q 'rows: ' $OUT/kpuppy.log; then # and still there a while later: the theme may change just after them
+        sleep 5
+        adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
+        grep -q 'the end;' $OUT/kpuppy.log || break
+        begin
+    fi
     sleep 1
 done
 logged 'rows: as the cinema has them'
