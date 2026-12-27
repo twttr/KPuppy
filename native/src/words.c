@@ -321,6 +321,13 @@ static const struct { const char *is[3]; } all[] = {
         "Keine Verbindung zum Server" } },
     { { "OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал.", "OK tries again. The yellow button or 0 shows the log.",
         "OK versucht es noch einmal. Die gelbe Taste oder 0 zeigt das Protokoll." } },
+    /* the same for fingers, where there's no OK */
+    { { "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз.", "%s isn't answering. Tap the screen to try again.", "%s antwortet nicht. Tipp auf den Bildschirm, um es noch einmal zu versuchen." } },
+    { { "%s не ответил. Коснись экрана, чтобы попробовать ещё раз.", "%s didn't answer. Tap the screen to try again.", "%s hat nicht geantwortet. Tipp auf den Bildschirm, um es noch einmal zu versuchen." } },
+    { { "Коснись экрана, чтобы включить её сразу.", "Tap the screen to play it now.", "Tipp auf den Bildschirm, um sie sofort zu starten." } },
+    { { "Коснись экрана, чтобы попробовать ещё раз.", "Tap the screen to try again.", "Tipp auf den Bildschirm, um es noch einmal zu versuchen." } },
+    { { "Нажми ещё раз, чтобы выйти", "Tap once more to sign out", "Tipp noch einmal, um dich abzumelden" } },
+    { { "Отметки о просмотре тоже пропадут. Нажми ещё раз.", "It will no longer count as watched either. Tap once more.", "Es gilt dann auch nicht mehr als gesehen. Tipp noch einmal." } },
     { { "Язык озвучки", "Audio language",
         "Tonsprache" } },
     { { "С какой озвучкой начинать фильм или сериал. В плеере можно выбрать другую, и для этого названия она запомнится.", "The audio a film or series starts with. You can pick another one in the player, and it's remembered for that title.",

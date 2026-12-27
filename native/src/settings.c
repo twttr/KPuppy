@@ -15,7 +15,7 @@
 
 enum { TAG_DEVICE = TAG_SETTINGS, TAG_USER, TAG_SAVED };
 enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, VIEW, LANGUAGE, LEAVE, ROWS };
-enum { TOP = 176, ROW_H = 60, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
+enum { TOP = 176, ROW_H = 58, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
 
 static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Качество видео", NULL, "С каким качеством начинать фильм. Если такого у фильма нет, берётся ближайшее. В плеере можно выбрать другое, и для этого фильма оно запомнится." },
@@ -277,7 +277,7 @@ static void press(void)
         settings_save();
     } else if (P.row == LEAVE) {
         if (P.sure) sign_out();
-        else message(T("Нажми OK ещё раз, чтобы выйти"), 4000);
+        else message(U.touch ? T("Нажми ещё раз, чтобы выйти") : T("Нажми OK ещё раз, чтобы выйти"), 4000);
         P.sure = !P.sure;
     } else if (rows[P.row].key && P.row != SERVER) {
         P.on[P.row] = !P.on[P.row];
