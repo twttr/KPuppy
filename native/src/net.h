@@ -49,8 +49,10 @@ void job_file(const char *url, int tag, int a, int b);
 Result *net_poll(void);
 void result_free(Result *r);
 #include <sys/socket.h>
-#ifndef MSG_NOSIGNAL /* Apple's systems have neither: SIGPIPE is ignored (net_start), and nothing is ever run from here */
+#ifndef MSG_NOSIGNAL /* Apple's systems have only the one of late, and never the other: SIGPIPE is ignored (net_start), and nothing is ever run from here */
 #define MSG_NOSIGNAL 0
+#endif
+#ifndef SOCK_CLOEXEC
 #define SOCK_CLOEXEC 0
 #endif
 #endif

@@ -120,12 +120,20 @@ jobs:
           sudo xcode-select -s "$app"
           xcodebuild -version
 
-      - uses: actions/cache@v4
+      # (kept as soon as it's built: it takes most of the job)
+      - uses: actions/cache/restore@v4
+        id: deps
         with:
-          path: |
+          path: &deps |
             native/build/ios/SDL2-*
             native/build/ios/openssl
           key: ios-${{ hashFiles('native/ios/deps.sh', 'native/android/deps.sh') }}
+      - run: for sdk in iphoneos iphonesimulator; do native/ios/deps.sh $sdk; done
+      - uses: actions/cache/save@v4
+        if: steps.deps.outputs.cache-hit != 'true'
+        with:
+          path: *deps
+          key: ${{ steps.deps.outputs.cache-primary-key }}
 
       # not signed: whoever installs it does that with their own Apple account
       - name: Package
@@ -133,9 +141,9 @@ jobs:
           test -n "$KPUPPY_CLIENT_SECRET" || { echo "VITE_CLIENT_SECRET is not set: the app couldn't sign in"; exit 1; }
           cd native
           for sdk in iphoneos iphonesimulator; do
-            ios/deps.sh $sdk
             cmake -G Xcode -S ios -B build/ios/$sdk -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=$sdk -DCMAKE_OSX_ARCHITECTURES=arm64 >build/ios/$sdk.txt || { tail -60 build/ios/$sdk.txt; exit 1; }
-            xcodebuild -quiet -project build/ios/$sdk/KPuppy.xcodeproj -target KPuppy -configuration Release -sdk $sdk CODE_SIGNING_ALLOWED=NO
+            xcodebuild -quiet -project build/ios/$sdk/KPuppy.xcodeproj -target KPuppy -configuration Release -sdk $sdk CODE_SIGNING_ALLOWED=NO >build/ios/$sdk.txt 2>&1 || { grep -A5 'error:' build/ios/$sdk.txt || tail -40 build/ios/$sdk.txt; exit 1; }
+            grep -A3 'native/\(src\|homeplus\|platform\)/.*warning:' build/ios/$sdk.txt || true
           done
           mkdir -p build/ipa/Payload
           cp -R build/ios/iphoneos/Release-iphoneos/KPuppy.app build/ipa/Payload/
