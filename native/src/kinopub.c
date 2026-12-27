@@ -16,7 +16,8 @@
 
 static char base[200] = "https://api.service-kp.com";
 static char file[600];
-static SDL_mutex *lock; /* the tokens, and renewing them once */
+static SDL_mutex *lock; /* the tokens; never held over a request: the screen asks under it */
+static SDL_mutex *renewing; /* one renewal at a time */
 static SDL_mutex *one;  /* search for a server at a time */
 static char access_token[512], refresh_token[512], leaving[512]; /* leaving: of the sign-in just given up */
 static long long expires;
@@ -38,6 +39,7 @@ static void save(void)
 static void init(const char *data_dir)
 {
     lock = SDL_CreateMutex();
+    renewing = SDL_CreateMutex();
     one = SDL_CreateMutex();
     const char *other = getenv("KPUPPY_API"); /* (a stand-in, on a computer) */
     if (other) snprintf(base, sizeof base, "%s", other);
@@ -99,40 +101,78 @@ static int take_tokens(const char *json)
     return ok;
 }
 
-/* Under lock. 1: there's a good token; 0: no answer (the sign-in stays); -1: it's no longer valid. */
-static int renew(void)
+/* 1: there's a good token; 0: no answer (the sign-in stays); -1: it's no longer valid. Not under lock: it takes as long as a request. */
+static int renew(const char *refresh)
 {
     char url[260], coded[1600], body[2000];
-    encode(coded, sizeof coded, refresh_token);
+    encode(coded, sizeof coded, refresh);
     snprintf(url, sizeof url, "%s/oauth2/token", base);
     snprintf(body, sizeof body, "grant_type=refresh_token&" CLIENT "&refresh_token=%s", coded);
     Reply a = http(url, body, NULL);
-    int ok = a.status == 200 && take_tokens(a.body);
     say("sign-in renewed: status %d", a.status);
-    int refused = a.status == 400 || a.status == 401;
+    /* only KinoPub's own refusal ends the sign-in: a 400 of something on the way has no such body */
+    cJSON *o = a.body ? cJSON_Parse(a.body) : NULL;
+    int refused = (a.status == 400 || a.status == 401) && *str(o, "error");
+    cJSON_Delete(o);
+    SDL_LockMutex(lock);
+    int same = !strcmp(refresh, refresh_token); /* (not signed out meanwhile) */
+    int ok = same && a.status == 200 && take_tokens(a.body);
+    if (same && refused) say("sign-in: the token to renew with was refused");
+    SDL_UnlockMutex(lock);
     free(a.body);
-    return ok ? 1 : refused ? -1 : 0;
+    return ok ? 1 : !same || refused ? -1 : 0;
+}
+
+/* Under lock: what there is to ask with. 1: a good token; 0: it has to be renewed; -1: no sign-in. was: the token that got a 401, or NULL. */
+static int token_now(char *token, size_t cap, char *refresh, const char *was)
+{
+    /* 401 with the token another worker has renewed meanwhile: only try again */
+    int stale = time(NULL) >= expires || (was && !strcmp(was, access_token));
+    strcpy(refresh, refresh_token);
+    snprintf(token, cap, "%s", access_token);
+    return !refresh_token[0] ? -1 : stale ? 0 : 1;
+}
+
+/* The token to ask with, renewed if it has to be. As renew() answers. */
+static int token_for(char *token, size_t cap, const char *was)
+{
+    char refresh[sizeof refresh_token];
+    SDL_LockMutex(lock);
+    int state = token_now(token, cap, refresh, was);
+    SDL_UnlockMutex(lock);
+    if (state) return state;
+    SDL_LockMutex(renewing);
+    SDL_LockMutex(lock); /* once more: the one before may have done it */
+    state = token_now(token, cap, refresh, was);
+    SDL_UnlockMutex(lock);
+    if (!state) {
+        state = renew(refresh);
+        SDL_LockMutex(lock);
+        snprintf(token, cap, "%s", access_token);
+        SDL_UnlockMutex(lock);
+    }
+    SDL_UnlockMutex(renewing);
+    return state;
 }
 
 static Reply call(const char *path, const char *post)
 {
     Reply a = { 0 };
-    char url[1024], token[512];
+    char url[1024], token[512] = "", was[512];
     snprintf(url, sizeof url, "%s%s", base, path);
     for (int again = 0; again < 2; again++) {
-        SDL_LockMutex(lock);
-        /* 401 with the token another worker has renewed meanwhile: only try again */
-        int stale = time(NULL) >= expires || (again && !strcmp(token, access_token));
-        int state = !refresh_token[0] ? -1 : stale ? renew() : 1;
-        snprintf(token, sizeof token, "%s", access_token);
-        SDL_UnlockMutex(lock);
+        snprintf(was, sizeof was, "%s", token);
+        int state = token_for(token, sizeof token, again ? was : NULL);
         if (state <= 0) {
-            a.status = state < 0 ? 401 : 0;
+            free(a.body);
+            a = (Reply){ .status = state < 0 ? 401 : 0 };
             return a;
         }
         free(a.body);
         a = http(url, post, token);
         if (a.status != 401) break;
+        /* still 401 with a token just given: it isn't the sign-in that's refused, so the sign-in stays */
+        if (again) a.status = 403;
     }
     int n = (int)strcspn(path, "?");
     say("api %.*s: %d, %zu bytes", n, path, a.status, a.len);

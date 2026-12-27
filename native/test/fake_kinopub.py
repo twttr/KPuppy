@@ -108,6 +108,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         form = urllib.parse.parse_qs(body)
         if form.get("grant_type") == ["device_code"]:
             return self.answer(200, {"code": "c", "user_code": "K7PX2", "verification_uri": "https://kino.watch/device", "interval": 3})
+        if form.get("grant_type") == ["refresh_token"] and os.environ.get("KPUPPY_RENEW") == "proxy":  # something on the way, not KinoPub
+            return self.answer(400, b"<html>Bad Request</html>", "text/html")
+        if form.get("grant_type") == ["refresh_token"] and os.environ.get("KPUPPY_RENEW") == "refused":
+            return self.answer(400, {"error": "invalid_grant"})
         polls += 1
         if form.get("grant_type") == ["device_token"] and polls < 3:
             return self.answer(400, {"error": "authorization_pending"})
@@ -140,7 +144,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             cue = "%d\r\n%02d:%02d:%02d,000 --> %02d:%02d:%02d,500\r\n<i>Реплика номер %d,</i>\r\nа это её вторая строка\r\n\r\n"
             return self.answer(404 if "none" in p else 200, "".join(
                 cue % (k, k * 2 // 3600, k * 2 // 60 % 60, k * 2 % 60, k * 2 // 3600, k * 2 // 60 % 60, k * 2 % 60 + 1, k) for k in range(3000)).encode())
-        if not self.headers.get("Authorization"):
+        if not self.headers.get("Authorization") or p == os.environ.get("KPUPPY_DENIED"):  # (one address refused whatever the token)
             return self.answer(401, {})
         q = {k: int(v[0]) for k, v in urllib.parse.parse_qs(url.query).items() if v[0].isdigit()}
         if p == "/v1/watching/toggle":

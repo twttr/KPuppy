@@ -119,7 +119,7 @@ def walk(number, keys, wanted, more):
             open(d + "/vokino.json", "w").write('{"token":"t0k+en=","email":"kinoman","device":"7"}')
         first = more.pop("FIRST", None)
         # signed in already: the sign-in has its own test
-        open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":9999999999}')
+        open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":%s}' % more.pop("EXPIRES", "9999999999"))
         server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.asked" % (shots, number), **more))
         second = there and subprocess.Popen([sys.executable, here + "/fake_vokino.py", d, str(port + 100)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.vokino" % (shots, number)))
         try:
@@ -142,7 +142,7 @@ def walk(number, keys, wanted, more):
             server.kill()
             if second:
                 second.kill()
-    missing = [w for w in wanted if w not in run.stdout]
+    missing = [w for w in wanted if (w[1:] in run.stdout if w[0] == "!" else w not in run.stdout)]  # "!...": what mustn't be there
     if os.environ.get("KPUPPY_SHOTS"):
         open("%s/%02d.log" % (shots, number), "w").write(run.stdout)
     if run.returncode or missing:
@@ -161,6 +161,7 @@ GESTURES = """1200 drag 600,900,600,350;2300 tap 945,800;4500 shot /dev/null;460
 8400 tap 900,620;9400 shot /dev/null;9500 down 300,960;10200 move 302,961;10300 up 300,960;10900 tap 900,540;14000 tap 1500,500;14120 tap 1500,500;14300 tap 1500,500;14400 shot /dev/null;15800 tap 300,500;15920 tap 300,500;
 17500 drag 300,900,300,500;17600 shot /dev/null;19000 drag 1600,500,1600,900;19100 shot /dev/null;20500 tap 300,500;21100 shot /dev/null;24000 quit"""
 
+RENEW = "3000 Return;5000 quit"
 RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (FAILS, ["6 of 6", "look: its first stream: status 200", "look: its first piece: status 403", "the end;"], {"KPUPPY_FAIL": "http"}),
         (MENU, ["/v1/device/77/settings: 200", "settings: 4K 0", "settings: 4K 1", "the TV out of the account's list: status 200", "sign-in code: status 200", "the end;"], {}),
@@ -193,6 +194,11 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (SLOW, ["play: 2160p http HDR", "stood still for too long at 6 s", "play: 1080p http , 1 of 3", "the end;"], {"VOKINO": "in", "KPUPPY_SLOW": "2160p", "KPUPPY_SETTINGS": '{"cinema":"v","quality":"2160p"}'}),
         (TOUCH, ["page of title", "play: a finger's jump to", "the TV's keyboard: asked for", "/v1/items/search: 200", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}),
         (GESTURES, ["menu of episode", "/v1/watching/toggle: 200", "play: 10 s by taps", "play: 20 s by taps", "play: -10 s by taps", "level: light 1.00", "level: sound 0.00", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}))
+# the token is out of date. What's on the way answers the renewal with a 400 of its own: the sign-in stays. KinoPub refuses it: the code is asked for.
+# One address answers 401 whatever the token: the sign-in stays too
+RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
+         (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),
+         (RENEW, ["sign-in renewed: status 200", "/v1/user: 403", "!sign-in code", "the end;"], {"KPUPPY_DENIED": "/v1/user"}))
 if __name__ == "__main__":
     which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
