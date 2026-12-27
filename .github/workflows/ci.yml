@@ -162,15 +162,6 @@ jobs:
         run: |
           command -v ffmpeg || brew install -q ffmpeg
           native/test/simulator.sh native/build/ios/iphonesimulator/KPuppy.app
-      # for the time of the trial: small pictures in the log
-      - if: always()
-        run: |
-          cd native/build/simulator
-          for f in *.jpg; do
-            sips -Z 900 -s formatOptions 45 "$f" --out small.jpeg >/dev/null
-            echo "PICTURE $f $(base64 -i small.jpeg | tr -d '\n')"
-          done
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
