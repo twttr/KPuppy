@@ -53,9 +53,9 @@ PERSON = "200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Ret
 BREAKS = "1000 Return;2300 Return;6000 shot /dev/null;42500 quit"
 # only the third server has the films, and in the end KinoPub stays with it
 SERVERS = "1000 Return;2300 Return;5000 shot /dev/null;13000 quit"
-# an intro passed over, a season's list, how subtitles look, the credits
+# an intro passed over, a season's list, how subtitles look, the credits (Back from how they look is to their list, then out of it, then off the buttons)
 EXTRAS = """1000 Right;1400 Return;2600 Return;4500 shot /dev/null;4600 Return;6200 Down;6300 S;6400 Down;6450 Down;6500 Return;7500 S;7550 Down;7600 Down;7650 Down;7700 Return;
-7800 Return;7900 Down;7950 Right;8000 Down;8050 Return;8100 Down;8150 Right;8200 Right;8250 Left;8400 shot /dev/null;8500 Escape;8600 Escape;10500 shot /dev/null;10600 Return;
+7800 Return;7900 Down;7950 Right;8000 Down;8050 Return;8100 Down;8150 Right;8200 Right;8250 Left;8400 shot /dev/null;8500 Escape;8550 Escape;8600 Escape;10500 shot /dev/null;10600 Return;
 12500 Down;12600 Right;12700 Right;12800 Right;12900 Return;13000 Right;13100 Right;13200 Left;13250 Down;13400 shot /dev/null;13500 Return;15500 quit"""
 # OK held: a film watched, then out of the history; a series followed, its episode watched, in a folder; what it's about, whole
 HOLD = """500 hold;1500 shot /dev/null;1600 Down;1650 Down;1700 Return;2300 Down;2350 Return;2400 Return;3600 Right;3700 hold;4700 Down;4750 Down;4800 Return;5400 Down;

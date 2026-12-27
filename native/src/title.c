@@ -15,7 +15,7 @@ enum { TAG_THUMB = TAG_TITLE, TAG_LIKE_POSTER, TAG_PAGE, TAG_LIKE, TAG_FOLLOWED,
 typedef enum { BUTTONS, SEASONS, EPISODES, LIKE, ZONES } Zone;
 typedef enum { PLAY, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, GOOD, BAD, BUTTON_KINDS } Button;
 enum { EP_W = 370, EP_H = 208, EP_PITCH = EP_W + 34, EP_SEEN = 4, LIKE_SEEN = 7, CHIP_W = 152, CHIP_PITCH = CHIP_W + 14, CHIPS_SEEN = 10 };
-enum { MENU_PLAY, MENU_FOLDERS, MENU_FOLLOW, MENU_SEEN, MENU_REMOVE, MENU_LINES };
+enum { MENU_PLAY, MENU_FOLDERS, MENU_FOLLOW, MENU_SEEN, MENU_REMOVE, MENU_ANEW, MENU_LINES };
 enum { PLOT_LINES = 4 }; /* of draw_about()'s */
 enum { BUTTON_Y = 652, BUTTON_H = 72, NEXT_Y = 800, LINES_SEEN = 7, LINE_H = 72 };
 
@@ -183,7 +183,14 @@ static void close_page(void)
 
 void title_close(void) { while (top) close_page(); }
 const Item *title_item(void) { return shown() ? &shown()->t.it : NULL; }
-void title_refresh(void) { if (shown()) ask_page(shown()); }
+/* After a film: the page chooses the focus again, so it's on what's next now. */
+void title_refresh(void)
+{
+    Page *p = shown();
+    if (!p) return;
+    p->touched = 0;
+    ask_page(p);
+}
 int title_menu(void) { return top && top->menu; }
 
 /* ---- answers ---- */
@@ -483,6 +490,7 @@ static int menu_lines(const Page *p, int *line)
     if (cinema->tell_follow && p->t.it.serial) line[n++] = MENU_FOLLOW;
     if (cinema->tell_seen && (film || (k >= 0 && !p->t.ep[k].seen))) line[n++] = MENU_SEEN;
     if (cinema->tell_forget && film && (p->t.ep[0].seen || p->t.ep[0].time)) line[n++] = MENU_REMOVE;
+    if (k >= 0 && p->t.ep[k].time > 0 && !p->t.ep[k].seen) line[n++] = MENU_ANEW; /* (the first line goes on from where it was left) */
     return n;
 }
 
@@ -492,8 +500,10 @@ static void menu_press(Page *p)
     if (p->line >= n) return;
     int what = line[p->line];
     if (what != MENU_REMOVE) p->sure = 0;
-    if (what == MENU_PLAY) {
-        play(p);
+    if (what == MENU_PLAY || what == MENU_ANEW) {
+        int k = kp_next(&p->t);
+        if (what == MENU_ANEW) play_title_anew(&p->t.it, p->t.ep[k].season, p->t.ep[k].number);
+        else play(p);
         close_page();
     }
     else if (what == MENU_FOLDERS) ask_folders(p);
@@ -861,6 +871,7 @@ static void menu_text(const Page *p, int what, char *s, size_t cap)
     static const int buttons[] = { PLAY, FOLDERS, FOLLOW, SEEN };
     int k = kp_next(&p->t);
     if (what == MENU_REMOVE) snprintf(s, cap, T("Убрать из «Продолжить» и истории"));
+    else if (what == MENU_ANEW) snprintf(s, cap, T("Смотреть с начала"));
     else if (what == MENU_SEEN && p->t.ep[k].season) snprintf(s, cap, T("Отметить просмотренной: сезон %d, серия %d"), p->t.ep[k].season, p->t.ep[k].number);
     else button_text(p, buttons[what], s, cap);
 }

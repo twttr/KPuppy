@@ -7,7 +7,7 @@
 | Arrows | move | move | left and right seek by 15 seconds, faster when held; down goes to the buttons; in live TV, up and down change the channel |
 | OK | open; held on a title: its menu | press the button, play the episode; held on an episode: play, watched or not, the same for the whole season; held on a similar title: its menu | pause, or press the button; skips the intro while that button is shown |
 | Up from the first row | the menu | the whole description, when it's a long one | |
-| Back | one step back, from the home screen: quit | the page before | close the list, then the player |
+| Back | one step back, from the home screen: quit (in the view for fingers: twice) | the page before | close the list, then the player |
 | Red | in My list: delete a folder or take a title out of the history (press twice); in a folder: take the title out | | voices |
 | Green | | | subtitles |
 | Yellow | log | on an episode: watched or not; on a season: the same for all of it (press twice) | log |
@@ -46,7 +46,7 @@ A tap on the field in Search opens the device's keyboard. A bookmark folder can'
 ## Browsing
 
 - What you saw the last time is there at once, and changes as the cinema answers. It's kept on the device, 32 MB at most, and deleted when you sign out.
-- The menu of a title (OK or a finger held): play, bookmarks, the watchlist, watched. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history at the cinema, so it asks for a second OK.
+- The menu of a title (OK or a finger held): play, bookmarks, the watchlist, watched. One that you've begun has "Play from the start" too. "Take out of Continue watching" is there for films you've begun; it also deletes the film from your history at the cinema, so it asks for a second OK.
 - In the last 7 days of your KinoPub subscription the app says when it ends, once a day.
 
 ## VoKino

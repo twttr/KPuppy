@@ -46,6 +46,7 @@ static struct {
     int voice, subs, address; /* subs -1: off */
     int inside; /* the cinema told of no voices, and these were found in the stream by the TV */
     int seek_to, mark_at, length;
+    int anew; /* asked for from its start, wherever it was left */
     Uint32 seek_at, key_at, next_at, tried_at, again_at; /* tried_at: when the first address was; again_at: when a channel is */
     int marks; /* on their way to the cinema */
     int looked, look_serial, look_status; /* looked: at why it doesn't play */
@@ -430,7 +431,15 @@ void play_title(const Item *it, int season, int video)
     snprintf(P.title, sizeof P.title, "%s", it->title);
     recall();
     strcpy(P.source, P.c.source);
+    P.anew = 0;
     ask(season, video);
+}
+
+void play_title_anew(const Item *it, int season, int video)
+{
+    if (P.asked) return;
+    play_title(it, season, video);
+    P.anew = 1;
 }
 
 /* A stream that isn't of a title. */
@@ -555,6 +564,8 @@ void player_take(Result *r)
         }
         P.p = p;
         if (again) P.p.from = P.place;
+        else if (P.anew) P.p.from = 0;
+        P.anew = 0;
         drop_ahead();
         kp_title(r->body, &P.t);
         start();
@@ -865,7 +876,8 @@ void player_key(SDL_Keycode k)
         if (P.list == list) P.list = -1;
         else open_list(list);
     } else if (P.list >= 0) {
-        if (k == SDLK_ESCAPE) P.list = -1;
+        if (k == SDLK_ESCAPE && P.list == STYLE) open_list(SUBS); /* back to where it was opened from */
+        else if (k == SDLK_ESCAPE) P.list = -1;
         else if (k == SDLK_RETURN) choose();
         else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
             if (P.list == STYLE) restyle(k == SDLK_LEFT ? -1 : 1, 0);
