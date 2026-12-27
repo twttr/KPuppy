@@ -178,19 +178,22 @@ static int of_quality(const char *q)
 
 static struct Told { const Cinema *from; int id, season, video, s, length; } told; /* the last mark sent */
 
-/* 0: there was nothing new to tell. */
-static int mark(void)
+/* 0: there was nothing new to tell. whole: it's told as watched to the end (left in the credits for the next one). */
+static int mark_it(int whole)
 {
     VideoInfo v = video_info();
     int s = v.position / 1000;
     if (!P.id || !cinema->tell_time || s < 5 || abs(s - P.mark_at) < 3) return 0;
     P.mark_at = s;
+    if (whole) s = v.duration / 1000;
     say("mark: %d s of video %d, season %d", s, P.p.video, P.p.season);
     told = (struct Told){ cinema, P.id, P.p.season, P.p.video, s, v.duration / 1000 };
     cinema->tell_time(P.id, P.p.season, P.p.video, s, v.duration / 1000, TAG_MARK, 0, 0);
     P.marks++;
     return 1;
 }
+
+static int mark(void) { return mark_it(0); }
 
 /* A mark that got no answer is sent once more: it may be the last of a film that's been left. */
 static void mark_again(const Result *r)
@@ -471,7 +474,14 @@ static void play_episode(int season, int video)
     ask(season, video);
 }
 
-static void play_next(void) { play_episode(P.p.next_season, P.p.next_video); }
+/* From the credits on, the one that's left counts as watched: else it's offered again, to go on in its credits. */
+static void play_next(void)
+{
+    VideoInfo v = video_info();
+    int credits = P.skip[CREDITS].from;
+    if (P.p.next_video && !P.asked && v.duration > 0 && ((credits > 0 && v.position >= credits) || v.position >= v.duration / 20 * 19)) mark_it(1);
+    play_episode(P.p.next_season, P.p.next_video);
+}
 
 int player_saving(void) { return P.marks > 0; }
 int player_asked(void) { return P.asked; }
@@ -1142,12 +1152,20 @@ static void hit(float x, float y, float w, float h, int list, int k)
 /* White with a dark rim or on a dark ground, from the foot up. */
 static void draw_subs(const char *said, float foot)
 {
-    char s[sizeof P.said], *line[8];
+    char s[sizeof P.said], cut[8][300], *line[8];
     int n = 0, px = sizes[settings.subs_size], step = px * 13 / 10;
     snprintf(s, sizeof s, "%s", said);
     for (char *at = s, *next; at && n < 8; at = next) {
         if ((next = strchr(at, '\n'))) *next++ = 0;
-        line[n++] = at;
+        /* one too long for the screen goes on in the next line, rather than lose its end */
+        for (const char *rest = at; *rest && n < 8; n++) {
+            if (text_w(U.semi, px, rest) <= 1700) {
+                line[n++] = (char *)rest;
+                break;
+            }
+            rest = text_wrap(U.semi, (float)px, 1700, rest, cut[n], sizeof cut[n], 0);
+            line[n] = cut[n];
+        }
     }
     for (int i = 0; i < n; i++) {
         float y = foot - (n - 1 - i) * step;
@@ -1292,7 +1310,7 @@ void player_draw(const VideoInfo *v)
         put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
         snprintf(s, sizeof s, T("Следующая серия через %d"), left > 0 ? left : 1);
         put(U.semi, 36, s, W / 2.0f, 520, 0, 1, 0.9f);
-        put(U.medium, 28, T("OK включит её сразу, Назад закроет плеер."), W / 2.0f, 590, 0, 1, 0.6f);
+        put(U.medium, 28, U.touch ? T("Коснись экрана, чтобы включить её сразу.") : T("OK включит её сразу, Назад закроет плеер."), W / 2.0f, 590, 0, 1, 0.6f);
         return;
     }
     if (P.back_at || (P.asked && P.again)) {
@@ -1314,7 +1332,7 @@ void player_draw(const VideoInfo *v)
         else if (P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("Этого файла сейчас нет на сервере (%d)"), P.look_status);
         else snprintf(s, sizeof s, "%s", v->error[0] ? v->error : T("Нет связи с сервером"));
         put(U.medium, 30, s, W / 2.0f, 520, 1500, 1, 0.8f);
-        put(U.medium, 28, T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), W / 2.0f, 600, 0, 1, 0.6f);
+        put(U.medium, 28, U.touch ? T("Коснись экрана, чтобы попробовать ещё раз.") : T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), W / 2.0f, 600, 0, 1, 0.6f);
         return;
     }
     if (!v->shown || v->buffering) draw_spinner(W / 2.0f, H / 2.0f, 34, 1);
