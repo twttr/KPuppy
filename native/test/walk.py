@@ -163,7 +163,7 @@ GESTURES = """1200 drag 600,900,600,350;2300 tap 945,800;4500 shot /dev/null;460
 17500 drag 300,900,300,500;17600 shot /dev/null;19000 drag 1600,500,1600,900;19100 shot /dev/null;20500 tap 300,500;21100 shot /dev/null;21200 tap 1232,1123;21900 shot /dev/null;22000 drag 1232,900,1232,600;22800 tap 1232,1123;23500 shot /dev/null;26000 quit"""
 
 # a film sent to a TV by the button in the corner, and taken back
-CAST = "1500 drag 1400,900,500,900;3000 tap 200,900;5600 tap 200,688;10000 tap 900,300;10800 tap 1800,80;11500 shot /dev/null;17000 tap 1800,80;17600 shot /dev/null;18000 quit"
+CAST = "1500 drag 1400,900,500,900;3000 tap 200,900;5600 tap 200,688;10000 tap 900,300;10800 tap 1800,80;11500 shot /dev/null;12000 drag 1600,900,1600,500;12600 shot /dev/null;17000 tap 1800,80;17600 shot /dev/null;18000 quit"
 
 RENEW = "3000 Return;5000 quit"
 RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
@@ -202,7 +202,7 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
 # One address answers 401 whatever the token: the sign-in stays too
 # a film gone on with, then asked from its start by the player's offer; the same from the page's button, and back to where it was
 ANEW = "1000 Return;2300 Return;6000 Return;9000 Escape;10000 Right;10100 Return;14000 Return;17000 shot /dev/null;17500 quit"
-RUNS += ((CAST, ["video: shown on a TV", "video: shown here", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}),)
+RUNS += ((CAST, ["video: shown on a TV", "video: shown here", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200", "KPUPPY_AIRPLAY": "1"}),)
 RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {}),)
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),

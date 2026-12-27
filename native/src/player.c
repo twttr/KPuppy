@@ -932,6 +932,10 @@ static void tap_side(const VideoInfo *v, int side)
 /* A finger up or down the film: the light at the left, the sound at the right. */
 static void turn(int loud, float by, int end)
 {
+    if (loud && P.cast && video_casts() == CASTS_BY_AIRPLAY) { /* the system's level moves, but a TV needn't follow it: an LG doesn't */
+        if (end) message(T("Громкость меняется пультом телевизора"), 3000);
+        return;
+    }
     if (!P.level_at || P.loud != loud || SDL_GetTicks() - P.level_at > 600) P.level = platform_level(loud, -1);
     if (P.level < 0) return;
     P.loud = loud;

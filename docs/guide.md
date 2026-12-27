@@ -33,8 +33,8 @@ A tap on the field in Search opens the device's keyboard. A bookmark folder can'
 
 ### On a TV
 
-The button at the top right of the player sends the film to a TV that has no KPuppy, and the device becomes its remote: pause, the place in the film,
-the next episode and the sound work from there. The same button brings the film back.
+The button at the top right of the player sends the film to a TV that has no KPuppy, and the device becomes its remote: pause, the place in the film
+and the next episode work from there, and on Android the sound. With AirPlay the sound is changed by the TV's own remote. The same button brings the film back.
 
 | Device | Where to | |
 |---|---|---|
