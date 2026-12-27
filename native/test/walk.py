@@ -4,7 +4,7 @@ Needs xvfb-run and Mesa. KPUPPY_SHOTS=<folder> keeps the pictures of the screens
 import concurrent.futures, os, re, struct, subprocess, sys, tempfile, time, zlib
 
 here = os.path.dirname(os.path.abspath(__file__))
-KEYS = """1500 Return;2300 Right;2400 Return;3000 Down;3100 Return;3400 Down;3500 Return;3900 Escape;4000 Right;4100 Return;4400 Return;
+KEYS = """1500 Return;2300 Right;2350 Right;2400 Return;3000 Down;3100 Return;3400 Down;3500 Return;3900 Escape;4000 Right;4100 Return;4400 Return;
 4600 Left;4700 Left;4800 Return;5400 Right;5500 Return;6300 Escape;6500 Down;6600 Right;6700 Return;6750 Down;7200 Return;7500 Escape;
 7600 Escape;7650 Escape;8000 Down;8100 Return;8800 Down;8900 Right;8950 Right;9000 Down;9100 Right;9200 y;9500 y;9600 Right;
 9700 Return;10500 Escape;10700 Down;10800 Right;10900 Return;10950 Escape;11000 Return;11010 Return;11020 Escape;11030 Escape;11500 0;
@@ -42,7 +42,7 @@ CHANGES = """200 Up;250 Right;300 Right;350 Right;400 Right;450 Right;500 Return
 # a vote for the title, a second one that isn't counted
 VOTES = """500 Return;1500 shot /dev/null;1600 Left;%s2300 Return;2800 Left;2900 Return;3400 shot /dev/null;3600 quit""" % "".join("%d Right;" % t for t in range(1700, 2050, 50))
 # the title's people: an actor's films, a new choice while posters come, one of them opened, someone with none, similar ones again; a whole season
-PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2300 Return;2400 Down;2450 Down;2500 Return;2900 shot /dev/null;
+PEOPLE = """100 Down;500 Return;2000 Right;2050 Right;2100 Right;2150 Right;2200 Right;2300 Return;2400 Down;2450 Down;2500 Return;2900 shot /dev/null;
 3000 Up;3050 Up;3060 Up;3100 Return;3150 Down;3200 Return;3700 Return;5000 Escape;5100 Up;5150 Up;5160 Up;5200 Return;5250 Down;5300 Down;5350 Down;5400 Down;5450 Down;5460 Down;
 5500 Return;6000 Return;6100 Return;7000 Up;7050 Up;7100 y;7300 y;8500 shot /dev/null;9000 y;9200 Down;9300 y;9500 Escape;10500 quit"""
 # the remote's other keys: pause, play, forward, the next episode and the one before; a film left by closing the app; channels up and down, the one watched last first
@@ -53,17 +53,17 @@ PERSON = "200 Up;250 Left;300 Return;600 Down;650 Down;700 Down;750 Left;800 Ret
 BREAKS = "1000 Return;2300 Return;6000 shot /dev/null;42500 quit"
 # only the third server has the films, and in the end KinoPub stays with it
 SERVERS = "1000 Return;2300 Return;5000 shot /dev/null;13000 quit"
-# an intro passed over, a season's list, how subtitles look, the credits
+# an intro passed over, a season's list, how subtitles look, the credits (Back from how they look is to their list, then out of it, then off the buttons)
 EXTRAS = """1000 Right;1400 Return;2600 Return;4500 shot /dev/null;4600 Return;6200 Down;6300 S;6400 Down;6450 Down;6500 Return;7500 S;7550 Down;7600 Down;7650 Down;7700 Return;
-7800 Return;7900 Down;7950 Right;8000 Down;8050 Return;8100 Down;8150 Right;8200 Right;8250 Left;8400 shot /dev/null;8500 Escape;8600 Escape;10500 shot /dev/null;10600 Return;
+7800 Return;7900 Down;7950 Right;8000 Down;8050 Return;8100 Down;8150 Right;8200 Right;8250 Left;8400 shot /dev/null;8500 Escape;8550 Escape;8600 Escape;10500 shot /dev/null;10600 Return;
 12500 Down;12600 Right;12700 Right;12800 Right;12900 Return;13000 Right;13100 Right;13200 Left;13250 Down;13400 shot /dev/null;13500 Return;15500 quit"""
 # OK held: a film watched, then out of the history; a series followed, its episode watched, in a folder; what it's about, whole
-HOLD = """500 hold;1500 shot /dev/null;1600 Down;1650 Down;1700 Return;2300 Down;2350 Return;2400 Return;3600 Right;3700 hold;4700 Down;4750 Down;4800 Return;5400 Down;
+HOLD = """500 hold;1500 shot /dev/null;1600 Down;1650 Down;1670 Down;1700 Return;2300 Down;2350 Return;2400 Return;3600 Right;3700 hold;4700 Down;4750 Down;4770 Down;4800 Return;5400 Down;
 5450 Return;6000 Up;6050 Up;6100 Return;7000 shot /dev/null;7100 Return;7600 Escape;7700 Escape;7900 Return;9000 Up;9400 shot /dev/null;9500 Down;9700 Down;9750 Down;
 9800 Down;9850 hold;10800 shot /dev/null;10900 Escape;11000 Escape;11500 quit"""
 HOME = "2500 quit"
 # the pointer: a title's page, a folder, a season, an episode, the film paused; then the settings, the search, a channel, a catalogue's filter
-POINTER = """1000 click 452,800;2700 shot /dev/null;2750 click 740,688;3500 shot /dev/null;3550 click 960,505;4300 Escape;4400 hold 280,960;5500 shot /dev/null;5600 Escape;5700 Up;5800 Up;
+POINTER = """1000 click 452,800;2700 shot /dev/null;2750 click 1010,688;3500 shot /dev/null;3550 click 960,505;4300 Escape;4400 hold 280,960;5500 shot /dev/null;5600 Escape;5700 Up;5800 Up;
 6700 click 344,800;7300 shot /dev/null;7400 click 280,960;8800 click 960,400;9200 shot /dev/null;9300 click 260,1005;9800 click 300,700;10400 Escape;10600 Escape;11600 hold 452,800;13000 shot /dev/null;13100 Escape;13600 quit"""
 POINTED = """200 click 1260,80;1200 click 500,566;1400 click 500,206;1800 shot /dev/null;1900 click 1400,226;2300 click 160,80;3000 shot /dev/null;3100 click 230,300;3200 click 320,300;
 4600 click 200,680;5600 shot /dev/null;5700 Escape;6200 click 964,80;7200 click 200,300;8200 shot /dev/null;8300 Escape;8400 Escape;9000 click 500,80;10000 Down;10200 Down;
@@ -197,6 +197,9 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
         (GESTURES, ["menu of episode", "/v1/watching/toggle: 200", "play: 10 s by taps", "play: 20 s by taps", "play: -10 s by taps", "level: light 1.00", "level: sound 0.00", "play: season 1, episode 2", "!episode 1", "!episode 3", "!episode 4", "!episode 5", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200"}))
 # the token is out of date. What's on the way answers the renewal with a 400 of its own: the sign-in stays. KinoPub refuses it: the code is asked for.
 # One address answers 401 whatever the token: the sign-in stays too
+# a film gone on with, then asked from its start by the player's offer; the same from the page's button, and back to where it was
+ANEW = "1000 Return;2300 Return;6000 Return;9000 Escape;10000 Right;10100 Return;14000 Return;17000 shot /dev/null;17500 quit"
+RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {}),)
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),
          (RENEW, ["sign-in renewed: status 200", "/v1/user: 403", "!sign-in code", "the end;"], {"KPUPPY_DENIED": "/v1/user"}))

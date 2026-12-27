@@ -10,6 +10,7 @@ const char *const platform_name = "LG webOS TV";
 /* None of the usual ones can be written; this one can, and outlives a restart. Every app can write beside it, so the folder has to be
  * this app's own. */
 const char *const platform_tmp = "/tmp"; /* (inside the app's jail) */
+const int platform_colours = 1;
 const char *const platform_data = "/media/developer/" KPUPPY_ID;
 
 void platform_start(char *base, size_t cap)
@@ -73,6 +74,7 @@ int platform_key(int sym)
     case 486: return SDLK_v;         /* red */
     case 487: return SDLK_s;         /* green */
     case 488: return SDLK_y;         /* yellow */
+    case 489: return SDLK_b;         /* blue */
     default: return sym;
     }
 }

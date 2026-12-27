@@ -9,6 +9,10 @@
 - The hints in the view for fingers speak of taps, not of the remote's keys
 - Posters come sooner while a list is scrolled fast, and less memory is held by pictures on Android
 - Android no longer copies the app's files to a Google backup
+- "Play from the start" for a title that was begun: in its menu, on its page, and in the player for the first seconds; begun from the start, the player offers the place it was left at
+- In the view for fingers Back on the home screen quits at the second press
+- After a film the page's focus is on what's next; Back from how subtitles look returns to their list
+- In the player the yellow key opens the qualities, and the buttons for the voices, the subtitles and the qualities have the colour of their key. The blue key shows the log everywhere
 
 ## 1.4.0
 

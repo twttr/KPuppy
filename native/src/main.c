@@ -643,13 +643,27 @@ static void hold(void)
     S.message[0] = 0;
 }
 
+/* Back on the first screen. 0: the app ends. In the hand Back is a swipe from the screen's edge, made before one thinks: there it takes two. */
+static int leave_home(void)
+{
+    static Uint32 asked;
+    if (!U.touch || (asked && SDL_GetTicks() - asked < 3000)) return 0;
+    asked = SDL_GetTicks() | 1;
+    message(T("Ещё раз «Назад», чтобы выйти"), 3000);
+    return 1;
+}
+
 /* 0: the app ends. */
 static int key(SDL_Keycode sym, int scancode)
 {
     SDL_Keycode k = remote_key(sym);
     S.dirty = S.touched = 1;
     if (S.screen == GRID && grid_typing() && typing_key(sym)) return 1;
-    if (k == SDLK_0 || (k == SDLK_y && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
+    if (k == SDLK_y && S.screen == PLAYER && !S.diagnostics) { /* the qualities */
+        player_key(k);
+        return 1;
+    }
+    if (k == SDLK_0 || k == SDLK_b || (k == SDLK_y && !(S.screen == TITLE && !S.diagnostics && title_yellow()))) {
         S.diagnostics = !S.diagnostics;
         return 1;
     }
@@ -699,7 +713,7 @@ static int key(SDL_Keycode sym, int scancode)
         else if (k == SDLK_RIGHT && S.pill < PARTS - 1) do S.pill++; while (!has_part(S.pill));
         else if (k == SDLK_DOWN || (k == SDLK_RETURN && S.pill == S.part)) S.menu = 0, S.pill = S.part;
         else if (k == SDLK_RETURN) open_part(S.pill);
-        else if (is_back(k) && S.part == HOME_PART) return 0;
+        else if (is_back(k) && S.part == HOME_PART) return leave_home();
         else if (is_back(k)) open_part(HOME_PART);
         return 1;
     }
@@ -724,7 +738,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (is_back(k)) {
-        if (S.part == HOME_PART) return 0;
+        if (S.part == HOME_PART) return leave_home();
         open_part(HOME_PART);
         return 1;
     }

@@ -321,6 +321,8 @@ static const struct { const char *is[3]; } all[] = {
         "Keine Verbindung zum Server" } },
     { { "OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал.", "OK tries again. The yellow button or 0 shows the log.",
         "OK versucht es noch einmal. Die gelbe Taste oder 0 zeigt das Protokoll." } },
+    { { "Смотреть с начала", "Play from the start", "Von Anfang an ansehen" } },
+    { { "Ещё раз «Назад», чтобы выйти", "Back once more to leave", "Noch einmal Zurück zum Beenden" } },
     /* the same for fingers, where there's no OK */
     { { "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз.", "%s isn't answering. Tap the screen to try again.", "%s antwortet nicht. Tipp auf den Bildschirm, um es noch einmal zu versuchen." } },
     { { "%s не ответил. Коснись экрана, чтобы попробовать ещё раз.", "%s didn't answer. Tap the screen to try again.", "%s hat nicht geantwortet. Tipp auf den Bildschirm, um es noch einmal zu versuchen." } },
