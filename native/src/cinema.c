@@ -296,10 +296,20 @@ int kp_title(const char *json, Title *t)
     return ok;
 }
 
+/* Watched to the end, by the cinema's word or by where it was left: the credits aren't waited out. */
+static int over(const Episode *e) { return e->seen || (e->seconds > 0 && e->time >= e->seconds - 30); }
+
+/* It goes on from where the watching has got to, not from the first one without a mark: the seasons before may never have been marked. */
 int kp_next(const Title *t)
 {
-    for (int i = 0; i < t->n; i++) if (!t->ep[i].seen) return i;
-    return t->n ? 0 : -1;
+    int last = -1, first = -1;
+    for (int i = 0; i < t->n; i++) {
+        if (over(&t->ep[i])) last = i;
+        else if (first < 0) first = i;
+    }
+    for (int i = t->n - 1; i > last; i--) if (t->ep[i].time > 0) return i; /* one that's begun, past all that are watched */
+    if (last >= 0 && last + 1 < t->n) return last + 1;
+    return first >= 0 ? first : t->n ? 0 : -1;
 }
 
 const char *kp_language(const char *code)
@@ -424,7 +434,7 @@ int kp_play(const char *json, int season, int video, Play *p)
         cJSON_Delete(o);
         p->video = e->number;
         p->season = e->season;
-        p->from = e->time;
+        p->from = over(e) ? 0 : e->time; /* (left in its last seconds, it would end at once) */
         if (k + 1 < t.n) {
             p->next_video = e[1].number;
             p->next_season = e[1].season;

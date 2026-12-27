@@ -106,6 +106,20 @@ int main(void)
     Title t = { 0 };
     assert(kp_title(series, &t) && t.n == 3 && t.ep[0].seen && t.ep[1].time == 61 && !t.ep[1].seen && t.ep[2].season == 2 && kp_next(&t) == 1);
     assert(!t.trailer[0] && !strcmp(t.director, "Баран бо Одар") && t.ep[0].seconds == 3000);
+    /* what's next: on from where the watching has got to, whatever was never marked before it */
+    Episode five[5] = { { 0 } };
+    Title w = { .ep = five, .n = 5 };
+    assert(kp_next(&w) == 0);
+    five[3].time = 700, five[3].seconds = 3000;
+    assert(kp_next(&w) == 3);          /* begun, and nothing before it marked */
+    five[3].time = 2990;
+    assert(kp_next(&w) == 4);          /* left in its last seconds: it's over */
+    five[3].time = 0, five[2].seen = 1, five[0].time = 50;
+    assert(kp_next(&w) == 3);          /* after the last one watched, not the one given up long ago */
+    five[4].seen = 1;
+    assert(kp_next(&w) == 0);          /* the last is watched: the first that isn't */
+    for (int i = 0; i < 5; i++) five[i].seen = 1;
+    assert(kp_next(&w) == 0);
     assert(!kp_title("<html>", &t) && t.n == 3);
     assert(kp_play(series, 2, 1, &p) && !strcmp(p.from_where[0].url, "http://a/s2e1") && p.season == 2 && p.video == 1 && !strcmp(p.imdb, "tt0944947"));
     assert(!kp_play(series, 2, 9, &p) && !kp_play(series, 1, 2, &p));
