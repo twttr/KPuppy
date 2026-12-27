@@ -16,6 +16,7 @@ static jmethodID picture, level;
 
 const char *const platform_name = "Android";
 const char *const platform_data = NULL;
+const char *const platform_tmp = NULL; /* (logcat has the log) */
 
 void platform_start(char *base, size_t cap)
 {
@@ -48,6 +49,7 @@ void platform_locale(char *out, size_t cap)
 float platform_level(int loud, float to) { JNIEnv *env = SDL_AndroidGetJNIEnv(); return (*env)->CallStaticFloatMethod(env, activity, level, (jboolean)(loud != 0), to); }
 int platform_touch(void) { return !SDL_IsAndroidTV(); }
 void platform_log(const char *line) { __android_log_write(ANDROID_LOG_INFO, "KPuppy", line); } /* adb logcat -s KPuppy */
+int platform_key(int sym) { return sym; }
 const char *platform_typed(const char *text) { return text; }
 
 /* shortcut: the wide pictures stay on the disk as they came, a Bitmap.compress() here if reading them again is slow */

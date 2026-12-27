@@ -29,7 +29,8 @@ history up to the tag `v0.0.9`.
 ## Systems
 
 The app in `src/` asks nowhere which system it runs on. What differs is behind two headers: `platform.h` (the device's name, the language, the
-folders, the log, reading pictures) and `video.h` (the film). For another system, write both in `platform/<system>/` and give its build
+folders, the log, the remote's own keys, reading pictures) and `video.h` (the film). The screens know keys by SDL's names; `platform_key()` turns
+what a system's remote sends into those (LG's numbers and scancodes are in `platform/webos`). For another system, write both in `platform/<system>/` and give its build
 `src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
 
 ## Fingers

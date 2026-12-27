@@ -9,6 +9,7 @@
 const char *const platform_name = "LG webOS TV";
 /* None of the usual ones can be written; this one can, and outlives a restart. Every app can write beside it, so the folder has to be
  * this app's own. */
+const char *const platform_tmp = "/tmp"; /* (inside the app's jail) */
 const char *const platform_data = "/media/developer/" KPUPPY_ID;
 
 void platform_start(char *base, size_t cap)
@@ -49,6 +50,33 @@ float platform_level(int loud, float to) { return -1; }
 int platform_touch(void) { return -1; }
 void platform_log(const char *line) { (void)line; }
 
+/* LG's SDL gives a key's scancode where its code should be, and the remote's own keys as numbers of LG's. */
+int platform_key(int sym)
+{
+    switch (sym) {
+    case SDL_SCANCODE_RIGHT: return SDLK_RIGHT;
+    case SDL_SCANCODE_LEFT: return SDLK_LEFT;
+    case SDL_SCANCODE_DOWN: return SDLK_DOWN;
+    case SDL_SCANCODE_UP: return SDLK_UP;
+    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return SDLK_RETURN;
+    case SDL_SCANCODE_0: return SDLK_0;
+    case SDL_SCANCODE_AC_BACK: case 482: return SDLK_AC_BACK;
+    case SDL_SCANCODE_BACKSPACE: return SDLK_BACKSPACE; /* (the TV's keyboard) */
+    case SDL_SCANCODE_CLEAR: return SDLK_CLEAR;
+    case 450: case SDL_SCANCODE_AUDIOPLAY: return SDLK_AUDIOPLAY;
+    case SDL_SCANCODE_PAUSE: return SDLK_PAUSE;
+    case SDL_SCANCODE_STOP: case SDL_SCANCODE_AUDIOSTOP: return SDLK_AUDIOSTOP;
+    case 285: return SDLK_AUDIOPREV; /* rewind */
+    case 286: return SDLK_AUDIONEXT; /* fast forward */
+    case 480: return SDLK_PAGEUP;    /* the channels' keys */
+    case 481: return SDLK_PAGEDOWN;
+    case 486: return SDLK_v;         /* red */
+    case 487: return SDLK_s;         /* green */
+    case 488: return SDLK_y;         /* yellow */
+    default: return sym;
+    }
+}
+
 /* LG's SDL has one more number before the letters (the input's serial, which read as text gave a byte of 1), as it has in a key's event,
- * which is why remote_key() finds a scancode. */
+ * which is why platform_key() finds a scancode. */
 const char *platform_typed(const char *text) { return text + 4; }

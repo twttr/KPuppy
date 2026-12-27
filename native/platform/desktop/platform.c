@@ -7,6 +7,7 @@
 
 const char *const platform_name = "Computer";
 const char *const platform_data = NULL;
+const char *const platform_tmp = "/tmp";
 
 void platform_start(char *base, size_t cap)
 {
@@ -24,4 +25,5 @@ float platform_level(int loud, float to)
 }
 int platform_touch(void) { return getenv("KPUPPY_TOUCH") ? 1 : -1; }
 void platform_log(const char *line) { (void)line; }
+int platform_key(int sym) { return sym; }
 const char *platform_typed(const char *text) { return text; }
