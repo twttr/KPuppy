@@ -46,32 +46,34 @@ begin() {
     shot 0-sign-in 6
 }
 begin
-for _ in $(seq 60); do # on a slow runner the theme changes later still, and the app ends with its first activity
-    adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
-    if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
-    if grep -q 'rows: ' $OUT/kpuppy.log; then # and still there a while later: the theme may change just after them
-        sleep 5
+for _ in 1 2 3; do # the system's theme changes some time after its start, sooner or later, and the app ends with its first activity: then once more
+    for _ in $(seq 60); do
         adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
-        grep -q 'the end;' $OUT/kpuppy.log || break
-        begin
-    fi
-    sleep 1
+        if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
+        grep -q 'rows: ' $OUT/kpuppy.log && break
+        sleep 1
+    done
+    logged 'rows: as the cinema has them'
+    shot 1-home 5
+    keys DPAD_DOWN DPAD_RIGHT
+    shot 2-remote
+    read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
+    adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 400
+    shot 3-swipe
+    touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
+    touch 200 800
+    sleep 8
+    adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
+    grep -q 'the end;' $OUT/kpuppy.log || break
+    begin
 done
-logged 'rows: as the cinema has them'
-shot 1-home 5
-keys DPAD_DOWN DPAD_RIGHT
-shot 2-remote
-read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
-adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 400
-shot 3-swipe
-touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
-touch 200 800
 logged 'page of title'
 shot 4-title 5
 touch 300 960 # its first episode, from the start; by finger, as Android keeps the first key after one for itself
 logged 'video: playing, shown'
 shot 5-player 8 # its bar has gone
 adb shell input swipe $((300 * w / 1920)) $((500 * w / 1920)) $((300 * w / 1920)) $((900 * w / 1920)) 400 # darker
+sleep 1
 adb shell input swipe $((1600 * w / 1920)) $((900 * w / 1920)) $((1600 * w / 1920)) $((600 * w / 1920)) 400 # louder
 touch 900 300
 sleep 1
