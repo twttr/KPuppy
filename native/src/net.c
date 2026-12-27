@@ -233,7 +233,8 @@ static Reply http_with(const char *url, const char *post, const char *bearer, co
         n += snprintf(req + n, cap - n, "\r\n%s", post ? post : "");
 
         Conn *c = &conn;
-        int kept = c->fd >= 0 && c->tls == tls && !strcmp(c->host, host) && !strcmp(c->port, port), ok = 0;
+        /* a POST goes on a new one: sent again after a kept one had died, it could be taken twice (a token to renew with is good once) */
+        int kept = !post && c->fd >= 0 && c->tls == tls && !strcmp(c->host, host) && !strcmp(c->port, port), ok = 0;
         if (kept || conn_open(c, host, port, tls)) {
             ok = exchange(c, req, (size_t)n, &r, location, sizeof location);
             /* the server had closed the kept connection: once more on a new one */
