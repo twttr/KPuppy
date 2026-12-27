@@ -644,12 +644,16 @@ static const Item *to_hold(void)
     return it && it->id > 0 ? it : NULL;
 }
 
+static int holdable(void) { return to_hold() || (S.screen == TITLE && !S.menu && !S.diagnostics && !player_asked() && title_on_episode()); }
+
 static void hold(void)
 {
     const Item *it = to_hold();
     S.ok_at = 0;
     S.dirty = S.touched = 1;
-    if (it) title_menu_open(it), S.message[0] = 0;
+    if (it) title_menu_open(it);
+    else title_hold();
+    S.message[0] = 0;
 }
 
 /* 0: the app ends. */
@@ -833,7 +837,7 @@ static int tap(int x, int y)
     if (S.screen == LOGIN) return sign_in_to(tab_at(x, y));
     int leads_back = S.screen == TITLE || (S.screen == GRID && !grid_is_part());
     if (leads_back && !title_menu() && x < BACK_W && y < BACK_H) return key(SDLK_ESCAPE, 0);
-    return (S.screen == LOADING && S.message[0]) || point(x, y) ? key(SDLK_RETURN, 0) : 1;
+    return point(x, y) || (S.screen == LOADING && S.message[0]) ? key(SDLK_RETURN, 0) : 1;
 }
 
 /* In the view for fingers what's under one moves with it; in the TV's a drag moves the focus against it, a step at a time. 0: the app ends. */
@@ -906,8 +910,7 @@ static void finger_rests(void)
 {
     S.pressed = 0;
     if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || !point(S.pressed_x, S.pressed_y)) return;
-    if (to_hold()) hold(), S.ok_done = 1;
-    else if (S.screen == TITLE && title_hold()) S.ok_done = 1;
+    if (holdable()) hold(), S.ok_done = 1;
 }
 
 int main(int argc, char *argv[])
@@ -978,20 +981,23 @@ int main(int argc, char *argv[])
                 if (*letters) grid_type(letters); /* (an empty one comes too, for its own bookkeeping) */
                 S.dirty = 1;
                 break;
-            case SDL_KEYDOWN:
+            case SDL_KEYDOWN: {
                 if (U.finger && !(S.screen == GRID && grid_typing()) && by_keys(remote_key(e.key.keysym.sym))) U.finger = 0;
+                SDL_Keycode k = remote_key(e.key.keysym.sym);
+                if (e.key.repeat && !(S.screen == GRID && grid_typing()) && (k == SDLK_RETURN || !(by_keys(k) || player_media_key(k)))) break; /* only moves go on while held */
                 if (remote_key(e.key.keysym.sym) == SDLK_RETURN) {
                     int held = (S.ok_at || S.ok_done) && SDL_GetTicks() - S.ok_seen < 1000; /* (LG's SDL doesn't mark repeats as such) */
                     S.ok_seen = SDL_GetTicks();
                     if (held) break;
                     S.ok_done = 0;
-                    if (to_hold()) { /* its own work is done once it comes up */
+                    if (holdable()) { /* its own work is done once it comes up */
                         S.ok_at = SDL_GetTicks() | 1;
                         break;
                     }
                 }
                 if (!key(e.key.keysym.sym, (int)e.key.keysym.scancode)) running = 0;
                 break;
+            }
             case SDL_KEYUP:
                 if (remote_key(e.key.keysym.sym) != SDLK_RETURN) break;
                 if (S.ok_at) key(SDLK_RETURN, 0);
@@ -1000,8 +1006,8 @@ int main(int argc, char *argv[])
             case SDL_MOUSEMOTION: point(e.motion.x * W / w, e.motion.y * W / w); break;
             case SDL_MOUSEBUTTONDOWN:
                 if (S.screen == LOGIN) sign_in_to(tab_at(e.button.x * W / w, e.button.y * W / w));
-                else if ((S.screen == LOADING && S.message[0]) || point(e.button.x * W / w, e.button.y * W / w)) {
-                    if (to_hold()) S.ok_at = SDL_GetTicks() | 1;
+                else if (point(e.button.x * W / w, e.button.y * W / w) || (S.screen == LOADING && S.message[0])) {
+                    if (holdable()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
                 break;
