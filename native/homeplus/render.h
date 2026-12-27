@@ -21,6 +21,7 @@ typedef struct Tex {
 void r_gl_attributes(void);
 /* Creates the context, programs and render targets. 0 on failure. */
 int r_init(SDL_Window *win, int logical_w, int logical_h);
+void r_resize(int logical_h); /* KPuppy: the window has another form now */
 void r_shutdown(void);
 
 void r_frame_begin(Uint8 r, Uint8 g, Uint8 b); /* screen target, cleared */

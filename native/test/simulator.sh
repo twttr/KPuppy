@@ -1,0 +1,34 @@
+#!/bin/bash
+# The app on an iPad's simulator with a stand-in KinoPub: pictures of the screen in build/simulator. Needs ffmpeg. Fails when the app dies or the film doesn't play.
+#   simulator.sh <KPuppy.app>
+set -euo pipefail
+APP=$(cd "$1" && pwd) ID=com.kpuppy.app OUT=build/simulator
+cd "$(dirname "$0")/.."
+mkdir -p $OUT/cinema/posters $OUT/cinema/film
+cp test/wide.webp $OUT/cinema/wide.jpg
+for i in $(seq 24); do
+    printf 'p%d\t%d\tНазвание %d / Title %d\n' "$i" $((1950 + i)) "$i" "$i"
+    python3 -c "import colorsys, sys; sys.path.insert(0, 'test'); from walk import png
+sys.stdout.buffer.write(png(300, 450, [int(255 * c) for c in colorsys.hsv_to_rgb($i / 24, 0.6, 0.6)]))" >"$OUT/cinema/posters/p$i.jpg"
+done >$OUT/cinema/catalog.tsv
+ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x536:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -c:a aac \
+    -f hls -hls_time 6 -hls_playlist_type vod $OUT/cinema/film/index.m3u8
+python3 test/fake_kinopub.py $OUT/cinema >$OUT/kinopub.log 2>&1 &
+trap 'kill %1; tail -80 $OUT/kpuppy.log' EXIT
+xcrun simctl list devices available | grep iPad
+SIM=$(xcrun simctl list devices available | sed -n 's/.*iPad mini.*(\([0-9A-F-]\{36\}\)).*/\1/p' | tail -1)
+xcrun simctl bootstatus "$SIM" -b >/dev/null
+xcrun simctl install "$SIM" "$APP"
+export SIMCTL_CHILD_KPUPPY_API=http://127.0.0.1:8099 SIMCTL_CHILD_KPUPPY_SKIPS=http://127.0.0.1:8099
+# the home screen dragged; a title's page; its first episode, from the start; its bar shown, and a jump by it
+export SIMCTL_CHILD_KPUPPY_SCRIPT="20000 drag 1400,900,500,900;24000 tap 200,900;32000 tap 300,960;46000 tap 900,300;47000 tap 1240,988;56000 quit"
+xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
+from=$SECONDS
+for at in 8 18 22 30 42 54; do
+    sleep $((at - (SECONDS - from) > 0 ? at - (SECONDS - from) : 0))
+    xcrun simctl io "$SIM" screenshot --type=jpeg $OUT/$at.jpg
+done
+sleep 6
+grep -q 'video: playing, shown' $OUT/kpuppy.log
+grep -q "play: a finger's jump" $OUT/kpuppy.log
+grep -q 'the end;' $OUT/kpuppy.log

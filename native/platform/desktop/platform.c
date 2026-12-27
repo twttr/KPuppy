@@ -5,6 +5,7 @@
 
 #include "platform.h"
 
+const unsigned platform_window = 0;
 const char *const platform_name = "Computer";
 const char *const platform_data = NULL;
 const char *const platform_tmp = "/tmp";

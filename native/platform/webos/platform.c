@@ -6,6 +6,7 @@
 #include "cJSON.h"
 #include "platform.h"
 
+const unsigned platform_window = 0;
 const char *const platform_name = "LG webOS TV";
 /* None of the usual ones can be written; this one can, and outlives a restart. Every app can write beside it, so the folder has to be
  * this app's own. */
