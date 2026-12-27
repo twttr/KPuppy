@@ -781,7 +781,7 @@ void grid_draw(int focused)
     } else if (P.asked || P.changing) {
         draw_spinner(W / 2.0f, middle, 34, 1);
     } else if (P.failed) {
-        put(U.medium, 32, P.open != SEARCH ? named("%s не ответил. Нажми OK, чтобы попробовать ещё раз.") : named("%s не ответил. Измени запрос, чтобы попробовать ещё раз."), W / 2.0f, middle, 0, 1, 0.8f);
+        put(U.medium, 32, P.open != SEARCH ? named(U.touch ? "%s не ответил. Коснись экрана, чтобы попробовать ещё раз." : "%s не ответил. Нажми OK, чтобы попробовать ещё раз.") : named("%s не ответил. Измени запрос, чтобы попробовать ещё раз."), W / 2.0f, middle, 0, 1, 0.8f);
     } else if (P.open == NAMING) {
         put(U.medium, 32, T("Набери название и нажми «Готово»"), W / 2.0f, middle, 0, 1, 0.5f);
     } else if (P.open != SEARCH || P.looked_for) {

@@ -43,7 +43,7 @@ typedef struct Page {
     int low;               /* a finger has moved it below the buttons */
     float in, y, yv; /* y: 0 at the buttons, 1 below them */
     int touched; /* by the keys, so the page no longer chooses the focus */
-    int followed, in_folder, busy;
+    int followed, follow_known, in_folder, busy;
     int vote; /* 1 or -1. shortcut: only while the page is open, as KinoPub doesn't tell one's own vote; keep a file of them if it's missed */
     Folder *folders;
     int folders_n;
@@ -142,6 +142,7 @@ static Page *open_page(const Item *it, int menu)
     if (!menu) ask_like(p, 0);
     if (cinema->ask_folders_of) cinema->ask_folders_of(it->id, TAG_IN_FOLDERS, 0, p->serial);
     if (cinema->tell_follow && it->serial) cinema->ask_list(&(List){ KP_FOLLOWED }, 0, TAG_FOLLOWED, 0, p->serial);
+    else p->follow_known = 1; /* nothing to wait for */
     ask_page(p);
     return p;
 }
@@ -311,6 +312,7 @@ void title_take(Result *r)
         break;
     case TAG_FOLLOWED: {
         int n;
+        p->follow_known = 1;
         Item *l = kp_items(r->body, &n);
         for (int i = 0; i < n; i++) {
             if (l[i].id == p->t.it.id) p->followed = 1;
@@ -446,7 +448,7 @@ static void ask_folders(Page *p)
 
 static void toggle_follow(Page *p)
 {
-    if (p->busy) return;
+    if (p->busy || !p->follow_known) return; /* (before the list has come it would be turned the wrong way) */
     p->busy = 1;
     p->followed ^= 1;
     cinema->tell_follow(p->t.it.id, TAG_FOLLOW, 0, p->serial);
@@ -459,7 +461,7 @@ static void remove_from_history(Page *p)
     if (!p->sure || SDL_GetTicks() - p->sure_at > 5000) {
         p->sure = 1;
         p->sure_at = SDL_GetTicks();
-        message(T("Отметки о просмотре тоже пропадут. Нажми OK ещё раз."), 5000);
+        message(U.touch ? T("Отметки о просмотре тоже пропадут. Нажми ещё раз.") : T("Отметки о просмотре тоже пропадут. Нажми OK ещё раз."), 5000);
         return;
     }
     p->sure = 0;

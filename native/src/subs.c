@@ -67,7 +67,7 @@ Cue *subs_read(const char *s, int *n)
             len = strcspn(s, "\n");
             next = s + len + (s[len] == '\n');
             const char *a = strstr(s, "-->");
-            if (len == 0 || (len == 1 && *s == '\r') || (a && a < s + len)) break;
+            if (strspn(s, " \t\r") >= len || (a && a < s + len)) break; /* (a line of spaces ends a cue too: else the next one's number is shown) */
             char *more = realloc(text, at + len + 2);
             if (!more) break;
             text = more;

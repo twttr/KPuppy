@@ -78,6 +78,14 @@ public class KPuppyActivity extends SDLActivity {
 
     /** Of the screen's light or the sound, 0 to 1; to: below 0 only asks. Called from native code. The light is this window's own, the system's stays. */
     static float level(boolean loud, float to) {
+        try {
+            return levelOf(loud, to);
+        } catch (RuntimeException e) { // (the sound may not be changed while "do not disturb" is on); one left to the native code would end the app
+            return -1;
+        }
+    }
+
+    private static float levelOf(boolean loud, float to) {
         Activity a = (Activity) getContext();
         if (loud) {
             AudioManager sound = (AudioManager) a.getSystemService(AUDIO_SERVICE);
