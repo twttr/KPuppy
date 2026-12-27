@@ -10,7 +10,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
 echo no | avdmanager create avd --force -n kpuppy -k "$IMAGE" -d pixel_tablet
 emulator -avd kpuppy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >$OUT/emulator.log 2>&1 &
-trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; rm -rf $OUT/avd' EXIT
+trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; wait; rm -rf $OUT/avd || true' # (the emulator writes there till it has gone) EXIT
 mkdir -p $OUT/cinema/posters
 cp test/wide.webp $OUT/cinema/wide.jpg
 for i in $(seq 24); do
