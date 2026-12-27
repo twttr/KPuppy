@@ -4,6 +4,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import <UIKit/UIKit.h>
 #include <SDL.h>
+#include <os/log.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -13,7 +14,7 @@
 const unsigned platform_window = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS; /* all of the screen's pixels; no status bar */
 const char *const platform_name = "iPad";
 const char *const platform_data = NULL;
-const char *const platform_tmp = NULL; /* (the log goes to stderr, which Xcode and devicectl show) */
+const char *const platform_tmp = NULL; /* (the system has the log: Console on a Mac) */
 const int platform_colours = 0;
 
 static MPVolumeView *sound; /* the system's own slider, out of sight: the only way to the iPad's volume. While it's there the system shows no level of its own. */
@@ -66,7 +67,7 @@ float platform_level(int loud, float to)
 }
 
 int platform_touch(void) { return 1; }
-void platform_log(const char *line) { (void)line; }
+void platform_log(const char *line) { os_log(OS_LOG_DEFAULT, "KPuppy: %{public}s", line); }
 int platform_key(int sym) { return sym; }
 const char *platform_typed(const char *text) { return text; }
 
