@@ -616,6 +616,7 @@ int grid_point(int x, int y)
         }
         return 0;
     }
+    if (!P.n && P.failed && P.open != SEARCH && y >= top) return P.area = CARDS, 1; /* once more */
     if (y < top || x < LEFT) return 0;
     int row = (y - top) / ROW_H, col = (x - LEFT) / PITCH, k = ((U.finger ? P.top : P.focus / ACROSS) + row) * ACROSS + col;
     if (col >= ACROSS || (x - LEFT) % PITCH > CARD_W || (y - top) % ROW_H > CARD_H || k >= P.n) return 0;

@@ -5,7 +5,7 @@
 | Button | Browsing | Title page | Player |
 |---|---|---|---|
 | Arrows | move | move | left and right seek by 15 seconds, faster when held; down goes to the buttons; in live TV, up and down change the channel |
-| OK | open; held on a title: its menu | press the button, play the episode; held on a similar title: its menu | pause, or press the button; skips the intro while that button is shown |
+| OK | open; held on a title: its menu | press the button, play the episode; held on an episode: play, watched or not, the same for the whole season; held on a similar title: its menu | pause, or press the button; skips the intro while that button is shown |
 | Up from the first row | the menu | the whole description, when it's a long one | |
 | Back | one step back, from the home screen: quit | the page before | close the list, then the player |
 | Red | in My list: delete a folder or take a title out of the history (press twice); in a folder: take the title out | | voices |
