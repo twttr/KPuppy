@@ -181,7 +181,9 @@ VideoInfo video_info(void)
             snprintf(info.cast, sizeof info.cast, "%s", away ? AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portName.UTF8String ?: "TV" : "");
             say("video: shown %s", away ? "on a TV" : "here");
         }
-        info.buffering = info.shown && player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
+        int waits = info.shown && player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
+        if (waits != info.buffering) say("video: %s", waits ? player.reasonForWaitingToPlay.UTF8String ?: "waits" : "goes on");
+        info.buffering = waits;
         info.position = seek_to >= 0 ? seek_to : begun ? ms(item.currentTime) : from;
         info.duration = ms(item.duration);
         info.at = SDL_GetTicks();
