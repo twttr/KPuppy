@@ -1338,33 +1338,35 @@ static int dot(int k) { return platform_colours && !U.touch && (k == VOICE || k 
 static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
+    /* sideways a phone has five of them to show in one row */
+    const int tight = DOWN < 0, px = tight ? 24 : 27, pad = tight ? 44 : 60, gap = tight ? 12 : 18;
     int most = PILL_MOST, all = 0;
     do {
-        if (all) most -= DOWN < 0 ? 20 : 110;
+        if (all) most -= tight ? 20 : 110;
         all = 0;
         for (int k = 0; k < PILLS; k++) {
             char s[180];
             if (!has_pill(k)) continue;
             pill_text(k, s, sizeof s);
-            int w = text_w(U.semi, 27, s);
-            all += (w < most ? w : most) + 78 + dot(k);
+            int w = text_w(U.semi, px, s);
+            all += (w < most ? w : most) + pad + gap + dot(k);
         }
-    } while (all > ROOM && !TALL && most > (DOWN < 0 ? 100 : 240)); /* what's too long gives way: on a TV once */
+    } while (all > ROOM && !TALL && most > (tight ? 100 : 240)); /* what's too long gives way: on a TV once */
     float y = PILL_Y;
     for (int k = 0; k < PILLS; k++) {
         char s[180];
         if (!has_pill(k)) continue;
         pill_text(k, s, sizeof s);
-        int on = P.zone && P.pill == k, w = text_w(U.semi, 27, s);
+        int on = P.zone && P.pill == k, w = text_w(U.semi, px, s);
         if (w > most) w = most;
         w += dot(k);
-        if (TALL && x > LEFT && x + w + 60 > W - LEFT) x = LEFT, y += PILL_H + 14;
-        r_shape(x, y, w + 60, PILL_H, PILL_H / 2.0f, on ? 255 : 90, on ? 255 : 90, on ? 255 : 100, (Uint8)((on ? 245 : 120) * a), 0, 1, 1);
+        if (TALL && x > LEFT && x + w + pad > W - LEFT) x = LEFT, y += PILL_H + 14;
+        r_shape(x, y, w + pad, PILL_H, PILL_H / 2.0f, on ? 255 : 90, on ? 255 : 90, on ? 255 : 100, (Uint8)((on ? 245 : 120) * a), 0, 1, 1);
         if (dot(k)) r_shape(x + 26, y + PILL_H / 2.0f - 8, 16, 16, 8, k == SUBS ? 52 : 232, k == VOICE ? 60 : k == SUBS ? 180 : 190, k == SUBS ? 84 : k == VOICE ? 60 : 40, (Uint8)(255 * a), 0, 1, 1);
-        put_grey(U.semi, 27, s, x + 30 + dot(k) + (w - dot(k)) / 2.0f, y + PILL_H / 2.0f, most, 1, a, on ? 20 : 255);
-        if (P.bar > 0.5f) hit(x, y, w + 60, PILL_H, -1, k);
+        put_grey(U.semi, px, s, x + pad / 2.0f + dot(k) + (w - dot(k)) / 2.0f, y + PILL_H / 2.0f, most, 1, a, on ? 20 : 255);
+        if (P.bar > 0.5f) hit(x, y, w + pad, PILL_H, -1, k);
         if (P.pill == k) list_x = x;
-        x += w + 60 + 18;
+        x += w + pad + gap;
     }
     draw_list(list_x, P.list_in * a);
     int lift = (int)y - PILL_Y; /* what's over them makes room for their rows, from the next frame on */
