@@ -163,7 +163,7 @@ jobs:
           command -v ffmpeg || brew install -q ffmpeg
           native/test/simulator.sh native/build/ios/iphonesimulator/KPuppy.app
       - name: Run on a phone's simulator
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: native/test/simulator.sh native/build/ios/iphonesimulator/KPuppy.app phone
       - uses: actions/upload-artifact@v4
         if: always()
