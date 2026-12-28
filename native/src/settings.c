@@ -11,11 +11,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <time.h>
 
 enum { TAG_DEVICE = TAG_SETTINGS, TAG_USER, TAG_SAVED };
 enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, VIEW, LANGUAGE, LEAVE, ROWS };
-enum { TOP = 176, ROW_H = 58, LIST_W = 1000, SIDE_X = 1180, SIDE_W = 648, OPTION_H = 66, MOST = 12 };
+enum { TOP = 176, OPTION_H = 66, MOST = 12 };
+#define ROW_H (DOWN < 0 ? 84 : 58)
+#define SIDE_W (W < 1920 ? 520 : 648)
+#define LIST_W (W < 1920 ? W - 2 * LEFT - 88 - SIDE_W : 1000)
+#define SIDE_X (LEFT + LIST_W + 88)
 
 static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Качество видео", NULL, "С каким качеством начинать фильм. Если такого у фильма нет, берётся ближайшее. В плеере можно выбрать другое, и для этого фильма оно запомнится." },
@@ -55,6 +60,7 @@ static struct {
     int servers, server_now;
     char user[80], until[120];
     int row, open, option, first, sure;     /* open: the options of the row; sure: leaving was pressed once */
+    int top; float y, yv;                   /* the first of the rows in sight, where they don't all fit */
     float open_in;
 } P;
 
@@ -305,7 +311,17 @@ int settings_key(SDL_Keycode k)
     return 1;
 }
 
-void settings_drag(const Drag *d) { if (P.open && d->tall && !d->end) roll(&P.first, &P.option, options(P.row), 8, -d->by / OPTION_H); }
+/* How many of the rows are above that one; ROWS: how many there are. */
+static int above(int row) { int n = 0; for (int i = 0; i < row; i++) n += there(i); return n; }
+/* As many rows as are out of sight at the foot of the screen. */
+static int hidden(void) { int over = TOP + above(ROWS) * ROW_H + 30 - H; return over > 0 ? (over + ROW_H - 1) / ROW_H : 0; }
+
+void settings_drag(const Drag *d)
+{
+    if (!d->tall) return;
+    if (!P.open) P.top = drag(&P.y, &P.yv, -d->by / ROW_H, d->end, hidden());
+    else if (!d->end) roll(&P.first, &P.option, options(P.row), 8, -d->by / OPTION_H);
+}
 
 int settings_point(int x, int y)
 {
@@ -315,7 +331,7 @@ int settings_point(int x, int y)
         P.option = k;
         return 1;
     }
-    int k = -1, n = (y - TOP) / ROW_H;
+    int k = -1, n = (int)(((float)(y - TOP)) / ROW_H + P.y);
     if (P.open && U.finger) P.open = 0; /* a tap beside it */
     if (P.open || x < LEFT || x >= LEFT + LIST_W || y < TOP) return 0;
     while (n >= 0 && ++k < ROWS) n -= there(k);
@@ -325,7 +341,14 @@ int settings_point(int x, int y)
     return 1;
 }
 
-void settings_update(float dt) { fade(&P.open_in, (float)P.open, 0.15f, dt); }
+void settings_update(float dt)
+{
+    int at = above(P.row), most = hidden(), seen = above(ROWS) - most;
+    if (!U.finger) P.top = at < P.top ? at : at >= P.top + seen ? at - seen + 1 : P.top;
+    if (P.top > most) P.top = most;
+    spring(&P.y, &P.yv, (float)P.top, 0.45f, 1, dt);
+    fade(&P.open_in, (float)P.open, 0.15f, dt);
+}
 
 /* ---- drawing ---- */
 
@@ -338,12 +361,11 @@ static void draw_switch(float x, float y, int on, int lit)
 
 void settings_draw(int focused)
 {
-    int all = 0, above = 0;
-    for (int i = 0; i < ROWS; i++) all += there(i);
-    r_shape(LEFT, TOP - 12, LIST_W, all * ROW_H + 24, 36, 255, 255, 255, 20, 0, 1, 1);
+    r_shape(LEFT, TOP - 12, LIST_W, fminf(((float)above(ROWS) - P.y) * ROW_H + 24, (float)(H - TOP + 60)), 36, 255, 255, 255, 20, 0, 1, 1);
     for (int i = 0; i < ROWS; i++) {
         if (!there(i)) continue;
-        float y = TOP + above++ * ROW_H, mid = y + ROW_H / 2.0f;
+        float d = (float)above(i) - P.y, y = TOP + d * ROW_H, mid = y + ROW_H / 2.0f;
+        if (d < -0.5f || y > H) continue; /* under the menu, or below the screen */
         int lit = focused && i == P.row && (!U.finger || P.open), ink = lit ? 20 : 255;
         if (lit) r_shape(LEFT + 12, y + 2, LIST_W - 24, ROW_H - 4, 26, 255, 255, 255, P.open ? 150 : 245, 0, 1, 1);
         put_grey(U.semi, 30, T(rows[i].name), LEFT + 44, mid, 620, 0, 1, ink);
@@ -360,7 +382,7 @@ void settings_draw(int focused)
         }
     }
     float a = P.open_in;
-    if (a < 1 && focused) put_lines(U.medium, 30, T(rows[P.row].about), SIDE_X, TOP + 30, SIDE_W, 7, 44, (1 - a) * 0.8f, 0);
+    if (a < 1 && focused) put_lines(U.medium, 30, T(rows[P.row].about), SIDE_X, TOP + 30, SIDE_W, 10, 44, (1 - a) * 0.8f, 0);
     int n = options(P.row), shown = n < 8 ? n : 8;
     if (a > 0 && n) {
         r_shape(SIDE_X, TOP, SIDE_W, shown * OPTION_H + 40, 36, 255, 255, 255, (Uint8)(24 * a), 0, 1, 1);
@@ -373,7 +395,7 @@ void settings_draw(int focused)
         }
     }
     if (P.user[0]) {
-        put(U.bold, 36, P.user, SIDE_X, 890, SIDE_W, 0, 1);
-        put(U.medium, 28, P.until, SIDE_X, 938, SIDE_W, 0, 0.7f);
+        put(U.bold, 36, P.user, SIDE_X, 890 + (DOWN < 0 ? -80 : 0), SIDE_W, 0, 1);
+        put(U.medium, 28, P.until, SIDE_X, 938 + (DOWN < 0 ? -80 : 0), SIDE_W, 0, 0.7f);
     }
 }

@@ -1,6 +1,6 @@
 /* Keys and pictures of the screen by a script, for a look at the app from a computer: KPUPPY_SCRIPT, or on the TV the file
  * /tmp/<the app's id>.do (in the app's sandbox), taken once it's there. "1500 Right;2000 measure;2500 shot /tmp/home.ppm;3000 quit": what
- * happens when, ms from then. "hold" is OK held down for 0.7 s, its repeats not marked as such; "click 300,400" and "hold 300,400" are the pointer's, "tap 300,400" and "drag 300,400,500,400" a finger's, "down", "move" and "up" its parts. "type" is a text from the TV's keyboard. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
+ * happens when, ms from then. "hold" is OK held down for 0.7 s, its repeats not marked as such; "click 300,400" and "hold 300,400" are the pointer's, "tap 300,400" and "drag 300,400,500,400" a finger's, "down", "move" and "up" its parts. "type" is a text from the TV's keyboard. "said" waits till the log has its words. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
 static void shot(const char *to)
 {
     VideoInfo v = video_info();
@@ -88,11 +88,18 @@ static int script(Uint32 now)
             if (moving && now - from < when + 1500) return 1;
             from = now - when;
         }
+        if (!strcmp(what, "said")) { /* a simulator's network can take a minute */
+            char line[200] = "";
+            for (int i = 0; log_line(i, line, sizeof line) && !strstr(line, arg); i++) line[0] = 0;
+            if (!*line) return 1;
+            from = now - when;
+        }
         at = strchr(at, ';');
         if (at) at++;
         if (!strcmp(what, "quit")) return 0;
         if (!strcmp(what, "shot")) shot(arg);
         else if (!strcmp(what, "measure")) measure();
+        else if (!strcmp(what, "said")) continue;
         else if (!strcmp(what, "hold") || !strcmp(what, "click")) {
             x = 0;
             if (sscanf(arg, "%d,%d", &x, &y) == 2) {
@@ -107,13 +114,13 @@ static int script(Uint32 now)
             int to_x, to_y, n = (to_x = to_y = 0, sscanf(arg, "%d,%d,%d,%d", &x, &y, &to_x, &to_y));
             for (int i = 0; n >= 2 && i <= 10; i++) {
                 float part = n == 4 ? i / 10.0f : 0;
-                SDL_Event e = { .tfinger = { .type = !i ? SDL_FINGERDOWN : i < 10 ? SDL_FINGERMOTION : SDL_FINGERUP, .x = (x + (to_x - x) * part) / W, .y = (y + (to_y - y) * part) / H } };
+                SDL_Event e = { .tfinger = { .type = !i ? SDL_FINGERDOWN : i < 10 ? SDL_FINGERMOTION : SDL_FINGERUP, .x = along(x + (to_x - x) * part), .y = (y + (to_y - y) * part) / H } };
                 SDL_PushEvent(&e);
                 if (n == 4) SDL_Delay(10);
             }
         } else if (!strcmp(what, "down") || !strcmp(what, "move") || !strcmp(what, "up")) {
             if (sscanf(arg, "%d,%d", &x, &y) != 2) continue;
-            SDL_Event e = { .tfinger = { .type = *what == 'd' ? SDL_FINGERDOWN : *what == 'm' ? SDL_FINGERMOTION : SDL_FINGERUP, .x = (float)x / W, .y = (float)y / H } };
+            SDL_Event e = { .tfinger = { .type = *what == 'd' ? SDL_FINGERDOWN : *what == 'm' ? SDL_FINGERMOTION : SDL_FINGERUP, .x = along((float)x), .y = (float)y / H } };
             SDL_PushEvent(&e);
         } else if (!strcmp(what, "type")) {
             SDL_Event e = { .type = SDL_TEXTINPUT };

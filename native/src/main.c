@@ -48,6 +48,8 @@ static struct {
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
     int pic_soft, pic_old_soft, pic_id, pic_asked, pic_stood_in;
     float pic_in;
+    int side, wide; /* as SDL counts: what's left free at the left and at the right, and what's between */
+    int fits; /* the view the size was found for; -1: to be found anew */
     int pressed, pressed_x, pressed_y; /* a finger rests there */
     Uint32 pressed_at;
     int hidden, dirty, diagnostics;
@@ -410,8 +412,12 @@ static void draw_clock(void)
 /* The parts in one strip of glass; the open one is marked, the one in focus is white. */
 static void draw_menu(void)
 {
-    float x = LEFT;
-    for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += has_part(i) ? text_w(U.semi, 28, part_name(i)) + 56 : 0;
+    float x = LEFT, all = 0;
+    int n = 0;
+    for (int i = 0; i < PARTS; i++) if (has_part(i)) all += (float)text_w(U.semi, 28, part_name(i)), n++;
+    /* up to the clock at most, as the catalogue's filters */
+    float pad = DOWN < 0 ? fminf(56, (W - 240 - LEFT - all) / (float)n) : 56;
+    for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += has_part(i) ? (float)text_w(U.semi, 28, part_name(i)) + pad : 0;
     S.pill_x[PARTS] = x;
     glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
     for (int i = 0; i < PARTS; i++) {
@@ -426,7 +432,8 @@ static void draw_menu(void)
 
 /* The cinemas at the top of the sign-in, side by side: the one at x, or NULL. */
 enum { TAB_W = 300, TAB_H = 72 };
-#define TAB_Y (150 + DOWN) /* (what's here is in the middle then) */
+#define LOWER (DOWN < -60 ? -60 : DOWN)
+#define TAB_Y (150 + LOWER) /* (what's here is in the middle then) */
 static const Cinema *const tabs[] = { &kinopub, &vokino };
 
 static const Cinema *tab_at(int x, int y)
@@ -443,7 +450,7 @@ static int sign_in_to(const Cinema *c)
 
 static void draw_login(void)
 {
-    put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105 + DOWN, 0, 1, 0.75f);
+    put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105 + LOWER, 0, 1, 0.75f);
     glass(W / 2.0f - TAB_W, TAB_Y, 2 * TAB_W, TAB_H, TAB_H / 2.0f, 1, 1);
     for (int i = 0; i < 2; i++) {
         float x = W / 2.0f - TAB_W * (1 - i);
@@ -451,20 +458,20 @@ static void draw_login(void)
         if (on) r_shape(x, TAB_Y, TAB_W, TAB_H, TAB_H / 2.0f, 255, 255, 255, 245, 0, 1, 1);
         put_grey(U.semi, 30, T(tabs[i]->name), x + TAB_W / 2.0f, TAB_Y + TAB_H / 2.0f, 0, 1, on ? 1 : 0.8f, on ? 20 : 255);
     }
-    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 325 + DOWN, 0, 1, 1);
+    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 325 + LOWER, 0, 1, 1);
     if (S.code_failed) {
-        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 580 + DOWN, 0, 1, 0.8f);
+        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 580 + LOWER, 0, 1, 0.8f);
         return;
     }
     if (!S.code_shown) {
-        draw_spinner(W / 2.0f, 600 + DOWN, 30, 1);
+        draw_spinner(W / 2.0f, 600 + LOWER, 30, 1);
         return;
     }
-    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 425 + DOWN, 0, 1, 0.75f);
-    put(U.semi, 40, kp_code.address, W / 2.0f, 485 + DOWN, 1600, 1, 1);
-    glass(W / 2.0f - 420, 565 + DOWN, 840, 230, 60, 0.6f, 1);
-    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680 + DOWN, 780, 1, 1);
-    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 875 + DOWN, 0, 1, 0.75f);
+    put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 425 + LOWER, 0, 1, 0.75f);
+    put(U.semi, 40, kp_code.address, W / 2.0f, 485 + LOWER, 1600, 1, 1);
+    glass(W / 2.0f - 420, 565 + LOWER, 840, 230, 60, 0.6f, 1);
+    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680 + LOWER, 780, 1, 1);
+    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 875 + LOWER, 0, 1, 0.75f);
 }
 
 static struct Pace {
@@ -580,10 +587,10 @@ static void render(float dt, const VideoInfo *v)
         if ((Sint32)(S.message_until - SDL_GetTicks()) <= 0) {
             S.message[0] = 0;
         } else {
-            float half = fminf(1500, (float)text_w(U.semi, 30, S.message)) / 2 + 40;
-            float y = title_menu() ? 960 : 505; /* (the menu is in the middle) */
+            float half = fminf((float)W - 420, (float)text_w(U.semi, 30, S.message)) / 2 + 40;
+            float y = title_menu() ? H - 120 : 505; /* (the menu is in the middle) */
             r_shape(W / 2.0f - half, y, 2 * half, 74, 37, 20, 20, 24, 235, 0, 1, 1);
-            put(U.semi, 30, S.message, W / 2.0f, y + 37, 1500, 1, 1);
+            put(U.semi, 30, S.message, W / 2.0f, y + 37, W - 420, 1, 1);
         }
     }
     if (S.diagnostics) draw_diagnostics();
@@ -766,7 +773,7 @@ static int point(int x, int y)
         S.dirty = 1;
         return title_point(x, y);
     }
-    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || grid_is_part()) && !player_asked() && y >= 40 && y < 120) {
+    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || grid_is_part()) && !player_asked() && y >= (DOWN < 0 ? 0 : 40) && y < (DOWN < 0 ? 130 : 120)) {
         for (int i = 0; i < PARTS; i++) {
             if (x < S.pill_x[i] || x >= S.pill_x[i + 1]) continue;
             S.menu = S.dirty = 1;
@@ -831,6 +838,27 @@ static Font *font(const char *base, const char *name)
     return font_load(path);
 }
 
+/* The form of the screen: a tablet's is higher than a TV's, a phone's wider, and small, so there all is drawn larger. What's under a phone's
+ * camera stays free, as much on the other side. */
+static void fit(void)
+{
+    int w = 0, h = 0, high = U.touch && platform_small() ? 900 : 1080, wide = high * 16 / 9;
+    SDL_GetWindowSize(S.win, &w, &h);
+    S.side = platform_side();
+    w -= 2 * S.side;
+    if (w <= 0 || h <= 0) w = wide, h = high;
+    W = h * wide > w * high ? wide : w * high / h;
+    H = h * wide > w * high ? h * wide / w : high;
+    S.fits = U.touch;
+    S.wide = w;
+    say("the screen: %d x %d, drawn as %d x %d, %d free at the sides", w + 2 * S.side, h, W, H, S.side);
+}
+
+/* Where the pointer or a finger is, in the space that's drawn in. */
+static float across(float x) { return (x - (float)S.side) * W / S.wide; }
+/* The other way, as a part of the window's width. */
+static float along(float x) { return (x * (float)S.wide / W + (float)S.side) / (float)(S.wide + 2 * S.side); }
+
 #include "script.h"
 
 /* A tap: what's there is pressed at once. 0: the app ends. */
@@ -851,7 +879,7 @@ static int finger(const SDL_TouchFingerEvent *f)
     static Uint32 at;
     static int down, dragged;
     static Drag d;
-    float to_x = f->x * W, to_y = f->y * H;
+    float to_x = across(f->x * (float)(S.wide + 2 * S.side)), to_y = f->y * H;
     S.dirty = S.touched = 1;
     if (f->type == SDL_FINGERDOWN) {
         if (down) return 1; /* a second finger */
@@ -915,15 +943,6 @@ static void finger_rests(void)
     if (holdable()) hold(), S.ok_done = 1;
 }
 
-/* The window's width; a tablet's screen is higher than a TV's. */
-static int fit(void)
-{
-    int w = W, h = 0;
-    SDL_GetWindowSize(S.win, &w, &h);
-    H = h * W > w * 1080 ? h * W / w : 1080;
-    return w;
-}
-
 int main(int argc, char *argv[])
 {
     SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true"); /* Back comes to the app */
@@ -940,10 +959,10 @@ int main(int argc, char *argv[])
     SDL_GetVersion(&sdl);
     say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
-    S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
+    S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, getenv("KPUPPY_W") ? atoi(getenv("KPUPPY_W")) : 1920, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
                              SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
-    int w = S.win ? fit() : W;
-    if (!S.win || !r_init(S.win, W, H)) {
+    if (S.win) fit();
+    if (!S.win || !r_init(S.win, W, H, S.side / (float)(S.wide + 2 * S.side))) {
         say("window or OpenGL ES: %s", SDL_GetError());
         return 1;
     }
@@ -1012,10 +1031,10 @@ int main(int argc, char *argv[])
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = S.ok_done = 0;
                 break;
-            case SDL_MOUSEMOTION: point(e.motion.x * W / w, e.motion.y * W / w); break;
+            case SDL_MOUSEMOTION: point((int)across(e.motion.x), e.motion.y * W / S.wide); break;
             case SDL_MOUSEBUTTONDOWN:
-                if (S.screen == LOGIN) sign_in_to(tab_at(e.button.x * W / w, e.button.y * W / w));
-                else if (point(e.button.x * W / w, e.button.y * W / w) || (S.screen == LOADING && S.message[0])) {
+                if (S.screen == LOGIN) sign_in_to(tab_at((int)across(e.button.x), e.button.y * W / S.wide));
+                else if (point((int)across(e.button.x), e.button.y * W / S.wide) || (S.screen == LOADING && S.message[0])) {
                     if (holdable()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
@@ -1031,10 +1050,11 @@ int main(int argc, char *argv[])
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_HIDDEN || e.window.event == SDL_WINDOWEVENT_MINIMIZED) hide(1);
                 else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || e.window.event == SDL_WINDOWEVENT_SHOWN || e.window.event == SDL_WINDOWEVENT_RESTORED) hide(0);
-                else if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) w = fit(), r_resize(H), S.dirty = 1;
+                else if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) S.fits = -1;
                 break;
             }
         }
+        if (S.fits != U.touch || S.side != platform_side()) fit(), r_resize(W, H, S.side / (float)(S.wide + 2 * S.side)), S.dirty = 1; /* (the view for fingers has another size on a phone) */
         Uint32 now = SDL_GetTicks();
         if (S.ok_at && (Sint32)(now - S.ok_at) > 500) hold(), S.ok_done = 1;
         if (S.pressed && now - S.pressed_at > 500) finger_rests();

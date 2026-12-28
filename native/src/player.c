@@ -1196,21 +1196,21 @@ static void draw_subs(const char *said, float foot)
         if ((next = strchr(at, '\n'))) *next++ = 0;
         /* one too long for the screen goes on in the next line, rather than lose its end */
         for (const char *rest = at; *rest && n < 8; n++) {
-            if (text_w(U.semi, px, rest) <= 1700) {
+            if (text_w(U.semi, px, rest) <= W - 220) {
                 line[n++] = (char *)rest;
                 break;
             }
-            rest = text_wrap(U.semi, (float)px, 1700, rest, cut[n], sizeof cut[n], 0);
+            rest = text_wrap(U.semi, (float)px, W - 220, rest, cut[n], sizeof cut[n], 0);
             line[n] = cut[n];
         }
     }
     for (int i = 0; i < n; i++) {
         float y = foot - (n - 1 - i) * step;
         int w = settings.subs_back ? text_w(U.semi, px, line[i]) : 0;
-        if (w > 1700) w = 1700;
+        if (w > W - 220) w = W - 220;
         if (w) r_shape((W - w) / 2.0f - 18, y - step / 2.0f, w + 36, step, 8, 0, 0, 0, settings.subs_back == 1 ? 150 : 255, 0, 1, 1);
-        for (int k = 0; k < 8 && !w; k++) put_grey(U.semi, px, line[i], W / 2.0f + 3 * cosf(k * 0.7854f), y + 3 * sinf(k * 0.7854f), 1700, 1, 0.8f, 0);
-        put(U.semi, px, line[i], W / 2.0f, y, 1700, 1, 1);
+        for (int k = 0; k < 8 && !w; k++) put_grey(U.semi, px, line[i], W / 2.0f + 3 * cosf(k * 0.7854f), y + 3 * sinf(k * 0.7854f), W - 220, 1, 0.8f, 0);
+        put(U.semi, px, line[i], W / 2.0f, y, W - 220, 1, 1);
     }
 }
 
@@ -1367,7 +1367,7 @@ void player_draw(const VideoInfo *v)
     }
     if (P.next_at) {
         int left = (int)(P.next_at - SDL_GetTicks()) / 1000 + 1;
-        put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
+        put(U.bold, 48, P.title, W / 2.0f, 440, W - 420, 1, 1);
         snprintf(s, sizeof s, T("Следующая серия через %d"), left > 0 ? left : 1);
         put(U.semi, 36, s, W / 2.0f, 520, 0, 1, 0.9f);
         put(U.medium, 28, U.touch ? T("Коснись экрана, чтобы включить её сразу.") : T("OK включит её сразу, Назад закроет плеер."), W / 2.0f, 590, 0, 1, 0.6f);
@@ -1378,9 +1378,9 @@ void player_draw(const VideoInfo *v)
         if (P.searching) kp_finding(server, sizeof server);
         if (*server) snprintf(s, sizeof s, T("Сервер не отдаёт видео. Пробую «%s»"), server);
         else snprintf(s, sizeof s, "%s", P.searching ? T("Сервер не отдаёт видео. Ищу другой") : T("Видео прервалось. Продолжу с того же места"));
-        put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
+        put(U.bold, 48, P.title, W / 2.0f, 440, W - 420, 1, 1);
         draw_spinner(W / 2.0f, 540, 34, 1);
-        if (!P.by_choice) put(U.medium, 30, s, W / 2.0f, 640, 1500, 1, 0.8f);
+        if (!P.by_choice) put(U.medium, 30, s, W / 2.0f, 640, W - 420, 1, 0.8f);
         return;
     }
     if (P.live && !v->shown && SDL_GetTicks() - P.tried_at < CHANNEL_FOR) {
@@ -1391,7 +1391,7 @@ void player_draw(const VideoInfo *v)
         if (P.look_status == 403) snprintf(s, sizeof s, "%s", P.searched ? T("Ни один сервер Кинопаба не отдал видео (403). Если включён VPN, проверь его.") : T("Сервер не отдал видео (403). Если включён VPN, проверь его."));
         else if (P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("Этого файла сейчас нет на сервере (%d)"), P.look_status);
         else snprintf(s, sizeof s, "%s", v->error[0] ? v->error : T("Нет связи с сервером"));
-        put(U.medium, 30, s, W / 2.0f, 520, 1500, 1, 0.8f);
+        put(U.medium, 30, s, W / 2.0f, 520, W - 420, 1, 0.8f);
         put(U.medium, 28, U.touch ? T("Коснись экрана, чтобы попробовать ещё раз.") : T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), W / 2.0f, 600, 0, 1, 0.6f);
         return;
     }
@@ -1415,13 +1415,13 @@ void player_draw(const VideoInfo *v)
     draw_gestures();
     if (v->cast[0] && P.list < 0) {
         snprintf(s, sizeof s, T("Фильм идёт на экране «%s»"), v->cast);
-        put(U.semi, 34, s, W / 2.0f, H / 2.0f - 190, 1500, 1, 1);
-        if (P.subs >= 0) put(U.medium, 28, T("Субтитры видны только здесь"), W / 2.0f, H / 2.0f - 136, 1500, 1, 0.7f);
+        put(U.semi, 34, s, W / 2.0f, H / 2.0f - 190, W - 420, 1, 1);
+        if (P.subs >= 0) put(U.medium, 28, T("Субтитры видны только здесь"), W / 2.0f, H / 2.0f - 136, W - 420, 1, 0.7f);
     }
     if (a <= 0) return;
     if (U.finger && !P.asked) draw_buttons(v, a);
-    put(U.medium, 28, P.p.label, LEFT, 754 + DOWN, 1500, 0, a * 0.8f);
-    put(U.bold, 46, P.title, LEFT, 806 + DOWN, 1500, 0, a);
+    put(U.medium, 28, P.p.label, LEFT, 754 + DOWN, W - 420, 0, a * 0.8f);
+    put(U.bold, 46, P.title, LEFT, 806 + DOWN, W - 420, 0, a);
     if (P.asked) return;
     if (P.live) {
         if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), LEFT, 868 + DOWN, 0, 0, a);

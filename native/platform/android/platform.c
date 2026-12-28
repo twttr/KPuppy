@@ -15,7 +15,7 @@ static jclass activity; /* a worker's thread couldn't find the app's class by it
 static jmethodID picture, level;
 
 const unsigned platform_window = 0;
-const char *const platform_name = "Android";
+const char *platform_name = "Android";
 const char *const platform_data = NULL;
 const char *const platform_tmp = NULL; /* (logcat has the log) */
 const int platform_colours = 0;
@@ -49,6 +49,8 @@ void platform_locale(char *out, size_t cap)
 }
 
 float platform_level(int loud, float to) { JNIEnv *env = SDL_AndroidGetJNIEnv(); return (*env)->CallStaticFloatMethod(env, activity, level, (jboolean)(loud != 0), to); }
+int platform_small(void) { return !SDL_IsAndroidTV() && !SDL_IsTablet(); }
+int platform_side(void) { return 0; } /* (KPuppyActivity leaves it free) */
 int platform_touch(void) { return !SDL_IsAndroidTV(); }
 void platform_log(const char *line) { __android_log_write(ANDROID_LOG_INFO, "KPuppy", line); } /* adb logcat -s KPuppy */
 int platform_key(int sym) { return sym; }

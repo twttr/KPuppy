@@ -11,7 +11,7 @@ void platform_start(char *base, size_t cap);
 /* More of SDL's flags for the window. */
 extern const unsigned platform_window;
 /* What the device is called among the account's: "LG webOS TV", and its system: "webOS 05.30.25". No quotes in them. */
-extern const char *const platform_name;
+extern const char *platform_name;
 void platform_version(char *out, size_t cap);
 /* The language of the system's menu, as "en-GB"; empty: unknown. */
 void platform_locale(char *out, size_t cap);
@@ -23,6 +23,10 @@ extern const char *const platform_tmp;
 void platform_log(const char *line);
 /* How it's used when the settings leave that open: 1 in the hand, by fingers; 0 as a TV; -1: always as a TV, fingers don't come. */
 int platform_touch(void);
+/* 1: a phone, on which all is drawn larger. */
+int platform_small(void);
+/* How much of the window, as SDL counts, is under the camera or the corners at its left or right end, whichever is more. 0: nothing. */
+int platform_side(void);
 /* How bright the screen is (0) or how loud the sound (1), 0 to 1; to: set to that, below 0 only asked. -1: that's not for the app to do here. */
 float platform_level(int loud, float to);
 /* A key of the system's own, as SDL names it; any other as it came. The remote's coloured keys are the letters a keyboard has for them:

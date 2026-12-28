@@ -6,11 +6,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.view.DisplayCutout;
 import android.view.KeyEvent;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
 
@@ -56,14 +59,17 @@ public class KPuppyActivity extends SDLActivity {
         }
     }
 
-    /** The screens are drawn for 16:9 and higher, up to 4:3. Elsewhere there are bars. */
+    /** The screens are drawn for all that's wider than 4:3. What's under a camera stays free, and as much on the other side. */
     @Override
     protected SDLSurface createSDLSurface(Context context) {
         return new SDLSurface(context) {
             @Override
             protected void onMeasure(int width, int height) {
                 int w = MeasureSpec.getSize(width), h = MeasureSpec.getSize(height);
-                setMeasuredDimension(Math.min(w, h * 16 / 9), Math.min(h, w * 3 / 4));
+                WindowInsets around = getRootWindowInsets();
+                DisplayCutout camera = Build.VERSION.SDK_INT >= 28 && around != null ? around.getDisplayCutout() : null;
+                if (camera != null) w -= 2 * Math.max(camera.getSafeInsetLeft(), camera.getSafeInsetRight());
+                setMeasuredDimension(w, Math.min(h, w * 3 / 4));
             }
         };
     }

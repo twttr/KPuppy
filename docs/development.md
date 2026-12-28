@@ -1,6 +1,6 @@
 # Development
 
-KPuppy is a client for online cinemas, a native app in C (`native/`), for LG's webOS, Android and iPads, drawn by the GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
+KPuppy is a client for online cinemas, a native app in C (`native/`), for LG's webOS, Android, iPads and iPhones, drawn by the GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
 history up to the tag `v0.0.9`.
 
 | Folder | What's there |
@@ -11,7 +11,7 @@ history up to the tag `v0.0.9`.
 | `native/test` | the tests, and `fake_kinopub.py` and `fake_vokino.py`, stand-ins for the cinemas |
 | `native/webos` | the TV package's manifest and icons |
 | `native/android` | the Android project: its Java, manifest and build |
-| `native/ios` | the iPad's: a CMake project |
+| `native/ios` | the iPad's and the iPhone's: a CMake project |
 
 ## Building
 
@@ -39,9 +39,13 @@ what a system's remote sends into those (LG's numbers and scancodes are in `plat
 There's one set of screens with two ways to use them. `U.touch` is the view for fingers (the setting "View", or what the device is), `U.finger` says that
 the last to be used in it was a finger: then nothing is lit as in focus, what's in sight moves with the finger (`drag()` in `ui.c`, which hands over to the
 same springs), and the buttons for going back and for a pause are drawn. A key brings the focus back. In the player a finger up or down the
-left side is for the screen's light and at the right side for the sound (`platform_level()`), two taps at a side jump by 10 s. `H` is 1080, or more on a screen higher than 16:9.
+left side is for the screen's light and at the right side for the sound (`platform_level()`), two taps at a side jump by 10 s.
+
+The screens are drawn in a space of `W` by `H`, which `fit()` in `main.c` chooses: 1920 by 1080 on a TV, higher on a tablet. On a phone (`platform_small()`) in the view for
+fingers it's 900 high and as wide as the screen's shape asks for, so everything is larger there and there's room for less. `platform_side()` is what the camera takes at the sides: nothing is drawn there, so nothing of the app hides under it.
 
     KPUPPY_TOUCH=1 KPUPPY_H=1200 build/host/kpuppy                # a tablet's view on a computer; script.h has "tap" and "drag"
+    KPUPPY_TOUCH=1 KPUPPY_PHONE=1 KPUPPY_W=1688 KPUPPY_H=780 KPUPPY_SIDE=94 build/host/kpuppy    # a phone's
 
 ## Android
 
@@ -54,9 +58,9 @@ CI builds the APK too (the artifact `kpuppy-android`), for Android 7 and later: 
 CI signs the release APK with the key in the secrets `ANDROID_KEYSTORE` (a PKCS12 file in base64, alias `kpuppy`) and `ANDROID_KEYSTORE_PASSWORD`.
 Android takes an update only with the same key, so keep a copy: GitHub doesn't give a secret back. Without `KPUPPY_KEYSTORE` a build on a computer has the debug key.
 
-## iPad
+## iPad and iPhone
 
-CI builds an unsigned app (the artifact `kpuppy-ios`) and runs it on a simulator (`native/test/simulator.sh`). To install it, sign it with an Apple account; with a free one that
+CI builds an unsigned app (the artifact `kpuppy-ios`) and runs it on simulators of both (`native/test/simulator.sh`). To install it, sign it with an Apple account; with a free one that
 lasts for 7 days. It has to be built with Xcode 26: SDL2 has no scenes, and without them an app built with iOS 27's SDK doesn't start. `native/ios/deps.sh` and
 `native/ios/CMakeLists.txt` say how to build it on a Mac. Its log is in Console, the lines that begin with `KPuppy:`.
 
@@ -64,7 +68,7 @@ Films are played by AVPlayer, which can't read Matroska.
 
 ## A film on a TV
 
-`video_casts()`, `video_cast()` and the TV's name in `VideoInfo` (`video.h`) are all that the player knows of it. On the iPad AVPlayer hands the address to the TV
+`video_casts()`, `video_cast()` and the TV's name in `VideoInfo` (`video.h`) are all that the player knows of it. On iPads and iPhones AVPlayer hands the address to the TV
 (`platform/ios/video.m`); on Android `Cast.java` does it with Google's own receiver, and `Film.java` changes between that and ExoPlayer. The desktop's `video.c` pretends (`walk.py`).
 
 ## Cinemas

@@ -10,7 +10,7 @@
   <img src="https://github.com/twttr/KPuppy/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI">
   <img src="https://img.shields.io/badge/webOS-3.0%2B-blue" alt="webOS 3.0 or later">
   <img src="https://img.shields.io/badge/Android-7%2B-3ddc84" alt="Android 7 or later">
-  <img src="https://img.shields.io/badge/iPadOS-16%2B-lightgrey" alt="iPadOS 16 or later">
+  <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-16%2B-lightgrey" alt="iOS and iPadOS 16 or later">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
@@ -48,7 +48,7 @@ You need your own account with a subscription at one of them. KPuppy has no vide
 
 ## What it runs on
 
-LG TVs with webOS 3.0 or later, Android 7 or later, and iPads with iPadOS 16 or later.
+LG TVs with webOS 3.0 or later, Android 7 or later, and iPhones and iPads with iOS or iPadOS 16 or later.
 
 | System | Devices | State |
 |---|---|---|
@@ -56,8 +56,9 @@ LG TVs with webOS 3.0 or later, Android 7 or later, and iPads with iPadOS 16 or 
 | webOS 3.x, 4.0 | LG TVs of 2016–2018 | Should work the same way, not tested |
 | webOS 5 and later | LG TVs from 2020 on | The app is ready for it, but nobody has tested video there yet |
 | Android | tablets | Tested on a Galaxy Tab S9: films, series, gestures |
-| Android | phones | Should work the same way, not tested |
-| iPadOS | iPads | Tested on an iPad mini (A17 Pro): films, channels, gestures. No download yet, see [Development](docs/development.md#ipad) |
+| Android | phones | Laid out for a phone held sideways, not tested on one yet |
+| iPadOS | iPads | Tested on an iPad mini (A17 Pro): films, channels, gestures. No download yet, see [Development](docs/development.md#ipad-and-iphone) |
+| iOS | iPhones | The same app, laid out for a phone held sideways. Run on a simulator only. No download yet either |
 | Android TV, Google TV | TVs and boxes | The app is made for the remote there too, but nobody has tested it yet |
 
 If you have one of the untested devices, please [tell us how it went](https://github.com/twttr/KPuppy/issues).
