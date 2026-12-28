@@ -540,7 +540,7 @@ int home_point(int x, int y)
     Row *r = &rows[P.row];
     float at = (x - CARD_X) / (float)PITCH + AT(r, (float)r->first);
     int k = (int)floorf(at);
-    if (r->state != 1 || k < r->first || k >= r->first + SEEN + PHONE || k >= r->n || (at - k) * PITCH > CARD_W) return 0;
+    if (r->state != 1 || k < 0 || k < r->first - PHONE || k >= r->first + SEEN + PHONE || k >= r->n || (at - k) * PITCH > CARD_W) return 0;
     if (k != r->focus) {
         r->focus = k; /* (the row stays put, or it would run away under the pointer) */
         focus_moved = SDL_GetTicks();
