@@ -72,8 +72,19 @@ Android takes an update only with the same key, so keep a copy: GitHub doesn't g
 ## iPad and iPhone
 
 CI builds an unsigned app (the artifact `kpuppy-ios`) and runs it on simulators of both (`native/test/simulator.sh`). To install it, sign it with an Apple account; with a free one that
-lasts for 7 days. It has to be built with Xcode 26: SDL2 has no scenes, and without them an app built with iOS 27's SDK doesn't start. `native/ios/deps.sh` and
-`native/ios/CMakeLists.txt` say how to build it on a Mac. Its log is in Console, the lines that begin with `KPuppy:`.
+lasts for 7 days. Its log is in Console, the lines that begin with `KPuppy:`.
+
+On a Mac, with CMake and Ninja, `KPUPPY_CLIENT_SECRET` in the environment and no `KPuppy.app` left from the last time:
+
+    native/ios/deps.sh iphoneos                                   # once
+    cmake -G Ninja -S native/ios -B native/build/ios/iphoneos -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64
+    ninja -C native/build/ios/iphoneos KPuppy
+
+SDL2 has no scenes, and without them an app built with iOS 27's SDK doesn't start there. So after Xcode 27, and before it's signed, the app has to say it's of
+iOS 26's (Xcode 26 needs none of this; for a simulator it's `iossim`, and `codesign --force --sign -` after it):
+
+    cd native/build/ios/iphoneos/KPuppy.app
+    xcrun vtool -set-build-version ios 16.0 26.0 -replace -output KPuppy.new KPuppy && mv -f KPuppy.new KPuppy && chmod +x KPuppy
 
 Films are played by AVPlayer, which can't read Matroska.
 
