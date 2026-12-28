@@ -32,6 +32,7 @@ final class Film {
     private static SurfaceView picture;
     private static ExoPlayer player;
     private static int number, voice; // the film's, as platform/android/video.c counts them; the track to take once they're known, or -1
+    private static float form; // the picture's width by its height, 0: not known yet
     private static boolean shown, away; // away: it's on a TV, and Cast has it
     private static String address; // the film's; null: there's none
     private static int chosen; // the track that was asked for
@@ -49,6 +50,9 @@ final class Film {
         activity = a;
         under = new FrameLayout(a);
         under.setBackgroundColor(Color.BLACK);
+        under.addOnLayoutChangeListener((v, l, t, r, b, wasL, wasT, wasR, wasB) -> {
+            if (r - l != wasR - wasL || b - t != wasB - wasT) main.post(Film::fit); // a phone was turned
+        });
         Cast.start(a);
         return under;
     }
@@ -155,6 +159,7 @@ final class Film {
         player.release();
         player = null;
         shown = false;
+        form = 0;
         under.removeView(picture);
         picture = null;
     }
@@ -214,16 +219,21 @@ final class Film {
             take(tracks);
         }
 
-        /** The whole picture, with bars where its form isn't the screen's. */
         @Override
         public void onVideoSizeChanged(VideoSize size) {
-            if (size.width == 0 || size.height == 0 || picture == null) return;
-            float form = size.width * size.pixelWidthHeightRatio / size.height;
-            int w = under.getWidth(), h = under.getHeight();
-            ViewGroup.LayoutParams to = picture.getLayoutParams();
-            to.width = Math.min(w, Math.round(h * form));
-            to.height = Math.min(h, Math.round(w / form));
-            picture.setLayoutParams(to);
+            if (size.width == 0 || size.height == 0) return;
+            form = size.width * size.pixelWidthHeightRatio / size.height;
+            fit();
         }
+    }
+
+    /** The whole picture, with bars where its form isn't the screen's. */
+    private static void fit() {
+        if (picture == null || form == 0) return;
+        int w = under.getWidth(), h = under.getHeight();
+        ViewGroup.LayoutParams to = picture.getLayoutParams();
+        to.width = Math.min(w, Math.round(h * form));
+        to.height = Math.min(h, Math.round(w / form));
+        picture.setLayoutParams(to);
     }
 }

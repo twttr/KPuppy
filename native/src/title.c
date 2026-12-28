@@ -618,7 +618,7 @@ static int lines(const Page *p)
 }
 
 /* The page shows only the beginning of what it's about. */
-static int long_plot(const Page *p) { return put_lines(U.medium, 27, p->t.it.plot, 0, 0, 1000, PLOT_LINES + 1, 0, 0, 1) > PLOT_LINES; }
+static int long_plot(const Page *p) { return put_lines(U.medium, 27, p->t.it.plot, 0, 0, FIT(1000), PLOT_LINES + 1, 0, 0, 1) > PLOT_LINES; }
 
 static void list_key(Page *p, SDL_Keycode k)
 {
@@ -852,10 +852,10 @@ static float button_sizes(const Page *p, char s[][100], float *w)
     }
     /* all in one row: what's around the words gives way. On a phone there may be more rows */
     float pad = fminf(72, (W - 2 * LEFT - all - (float)(n - 1) * 16) / (float)n);
-    return DOWN < 0 && pad < 36 ? 56 : pad;
+    return PHONE && pad < 36 ? 56 : pad;
 }
 
-static int past_the_end(float x, float w) { return DOWN < 0 && x > LEFT && x + w > W - LEFT + 1; }
+static int past_the_end(float x, float w) { return PHONE && x > LEFT && x + w > W - LEFT + 1; }
 
 static int button_rows(const Page *p)
 {
@@ -932,11 +932,12 @@ static void menu_text(const Page *p, int what, char *s, size_t cap)
 /* All of what a title is about, and its people. */
 static void draw_plot(const Page *p, float a)
 {
-    enum { PLOT_W = 1400, INSIDE = PLOT_W - 112, STEP = 44, SMALL = 35 };
+    enum { STEP = 44, SMALL = 35 };
+    const int PLOT_W = FIT(1400), INSIDE = PLOT_W - 112;
     char who[240], cast[700];
     snprintf(who, sizeof who, p->t.director[0] ? T("Режиссёр: %s") : "", p->t.director);
     snprintf(cast, sizeof cast, p->t.cast[0] ? T("В ролях: %s") : "", p->t.cast);
-    int most = DOWN < 0 ? 10 : 14, n = put_lines(U.medium, 29, p->t.it.plot, 0, 0, INSIDE, most, 0, 0, 1), by = put_lines(U.medium, 24, who, 0, 0, INSIDE, 1, 0, 0, 1), in = put_lines(U.medium, 24, cast, 0, 0, INSIDE, 4, 0, 0, 1);
+    int most = DOWN < 0 ? 10 : TALL ? 16 : 14, n = put_lines(U.medium, 29, p->t.it.plot, 0, 0, INSIDE, most, 0, 0, 1), by = put_lines(U.medium, 24, who, 0, 0, INSIDE, 1, 0, 0, 1), in = put_lines(U.medium, 24, cast, 0, 0, INSIDE, 4, 0, 0, 1);
     float h = 132 + n * STEP + (by + in ? 30 + (by + in) * SMALL : 0) + 20, x = (W - PLOT_W) / 2.0f, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, PLOT_W, h, 48, 1, a);
@@ -960,7 +961,7 @@ static void draw_list(const Page *p, float a)
     const Episode *e = p->drawn == EPISODE_LIST ? &p->t.ep[season_begin(p) + p->episode.focus] : NULL;
     char name[220];
     if (e) snprintf(name, sizeof name, e->title[0] ? "%d. %s" : T("Серия %d"), e->number, e->title);
-    float w = p->drawn == MENU_LIST || e ? 860 : 720, h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
+    float w = FIT(p->drawn == MENU_LIST || e ? 860 : 720), h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
     r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
@@ -1016,14 +1017,14 @@ void title_draw(void)
     char s[500];
     if (hero > 0) {
         draw_about(&t->it, 500 + y, hero);
-        if (U.finger && long_plot(p)) hit(LEFT, 330 + y, 1100, 290, BUTTONS, BUTTON_KINDS);
+        if (U.finger && long_plot(p)) hit(LEFT, 330 + y, FIT(1100), 290, BUTTONS, BUTTON_KINDS);
         if (!U.finger && p->zone == BUTTONS && long_plot(p)) {
             const char *hint = T("Вверх: описание целиком");
             r_shape(LEFT + 1030, 478 + y, (float)text_w(U.semi, 24, hint) + 44, 44, 22, 20, 20, 24, (Uint8)(170 * hero), 0, 1, 1); /* (the picture may be a bright one) */
             put(U.semi, 24, hint, LEFT + 1052, 500 + y, 0, 0, hero * 0.9f);
         }
-        if (t->director[0]) snprintf(s, sizeof s, T("Режиссёр: %s"), t->director), put(U.medium, 24, s, LEFT, 556 + y, 1000, 0, hero * 0.66f);
-        if (t->cast[0]) snprintf(s, sizeof s, T("В ролях: %s"), t->cast), put(U.medium, 24, s, LEFT, 594 + y, 1000, 0, hero * 0.66f);
+        if (t->director[0]) snprintf(s, sizeof s, T("Режиссёр: %s"), t->director), put(U.medium, 24, s, LEFT, 556 + y, FIT(1000), 0, hero * 0.66f);
+        if (t->cast[0]) snprintf(s, sizeof s, T("В ролях: %s"), t->cast), put(U.medium, 24, s, LEFT, 594 + y, FIT(1000), 0, hero * 0.66f);
         part("words");
         draw_buttons(p, BUTTON_Y + y, hero * (1 - p->list_in)); /* (a list lies over them) */
         part("buttons");

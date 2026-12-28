@@ -113,6 +113,16 @@ int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lin
     return w->n;
 }
 
+float put_middle(Font *f, int px, const char *s, float y, int max, float alpha)
+{
+    if (!TALL) return put(f, px, s, W / 2.0f, y, max, 1, alpha), 0;
+    if (!s || !*s) return 0;
+    const Wrapped *w = wrap(f, px, s, ROOM, 4);
+    float step = (float)px * 1.35f;
+    for (int i = 0; i < w->n; i++) put(f, px, w->line[i], W / 2.0f, y + (float)i * step, ROOM, 1, alpha);
+    return (float)(w->n - 1) * step;
+}
+
 /* Lets go of the words nobody draws any more. */
 void ui_words_clean(void)
 {
@@ -274,10 +284,16 @@ void clock_text(char *s, size_t cap, int ms)
     else snprintf(s, cap, "%d:%02d", t / 60, t % 60);
 }
 
+/* A line doesn't break inside it. */
+static void keep_together(char *s, size_t cap)
+{
+    for (char *c = s; (c = strchr(c, ' ')) && strlen(s) + 1 < cap; c += 2) memmove(c + 2, c + 1, strlen(c)), memcpy(c, "\u00a0", 2);
+}
+
 void draw_about(const Item *it, float foot, float a)
 {
     char meta[420] = "", part[60];
-#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
+#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (TALL) keep_together(part, sizeof part); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
     if (it->year) ADD("%d", it->year);
     /* before what can be long: the end of a long line is cut */
     if (it->likes + it->dislikes > 0) ADD(T("Кинопаб %d%%"), (int)(100LL * it->likes / (it->likes + it->dislikes)));
@@ -291,16 +307,18 @@ void draw_about(const Item *it, float foot, float a)
     if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
 #undef ADD
     /* from the bottom up, so its foot stays where it is */
-    int plot = put_lines(U.medium, 27, it->plot, 0, 0, 1000, PLOT_LINES, 0, 0, 1);
+    int plot = put_lines(U.medium, 27, it->plot, 0, 0, FIT(1000), PLOT_LINES, 0, 0, 1);
     float y = foot - (plot - 1) * 38;
-    if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, 1000, PLOT_LINES, 38, a * 0.86f, 0);
+    if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, FIT(1000), PLOT_LINES, 38, a * 0.86f, 0);
     else y += 38;
-    put(U.semi, 28, meta, LEFT, y - 52, W - 320, 0, a);
-    int tight = foot < 450, most = tight ? 1 : 2; /* a phone's home screen */
-    int lines = put_lines(U.bold, 68, it->title, 0, 0, 1150, most, 0, 0, 1), original = it->original[0] && !tight;
-    float top = y - 122 - (original ? 48 : 0) - (lines - 1) * 78;
-    if (original) put(U.medium, 29, it->original, LEFT, y - 104, 1100, 0, a * 0.66f);
-    put_lines(U.bold, 68, it->title, LEFT, top, 1150, most, 78, a, 0);
+    int more = TALL ? put_lines(U.semi, 28, meta, 0, 0, ROOM, 2, 0, 0, 1) - 1 : 0;
+    if (more > 0) y -= (float)more * 38, put_lines(U.semi, 28, meta, LEFT, y - 52, ROOM, 2, 38, a, 0);
+    else put(U.semi, 28, meta, LEFT, y - 52, TALL ? ROOM : W - 320, 0, a);
+    int tight = foot < 450, most = tight ? 1 : 2, px = TALL ? 54 : 68, step = TALL ? 62 : 78; /* a phone's home screen */
+    int lines = put_lines(U.bold, px, it->title, 0, 0, FIT(1150), most, 0, 0, 1), original = it->original[0] && !tight;
+    float top = y - 122 - (original ? 48 : 0) - (lines - 1) * step;
+    if (original) put(U.medium, 29, it->original, LEFT, y - 104, FIT(1100), 0, a * 0.66f);
+    put_lines(U.bold, px, it->title, LEFT, top, FIT(1150), most, step, a, 0);
 }
 
 void draw_picture(const Tex *t, const char *title, float x, float y, float cw, float ch, float most, float s, float in, float alpha)

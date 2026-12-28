@@ -14,11 +14,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { PANEL_X = 48, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44 };
+enum { PANEL_H = CARD_H + 72 };
+#define PANEL_X (TALL ? 20 : 48)
+#define CARD_X LEFT
 #define PANEL_Y (616 + RAISED)
 #define PANEL_W (W - 2 * PANEL_X)
 #define CARD_Y (PANEL_Y + 36)
-#define SEEN ((PANEL_W - 2) / PITCH) /* 7 on a TV */
+#define SEEN (TALL ? CARDS_ACROSS : (PANEL_W - 2) / PITCH) /* 7 on a TV */
 enum { ROW_PITCH = PANEL_H + 68 };
 enum { TAG_ROW = TAG_HOME, TAG_POSTER, TAG_DETAILS, TAG_CHANGED };
 
@@ -607,7 +609,7 @@ static void draw_rows(void)
                 float x = CARD_X + k * PITCH - r->x * PITCH;
                 if (x < -CARD_W || x > W) continue;
                 /* the panel's ends: a card passes out of sight there */
-                float edge = fminf((x - PANEL_X + 60) / 90, (PANEL_X + PANEL_W + 60 - x - CARD_W) / 90);
+                float edge = fminf((x - PANEL_X + 60) / 90, (PANEL_X + PANEL_W + (TALL ? 75 : 60) - x - CARD_W) / 90);
                 float a = alpha * fmaxf(0, fminf(1, edge));
                 if (a <= 0) continue;
                 if (!r->state) {

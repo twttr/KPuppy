@@ -316,14 +316,14 @@ static struct {
     SDL_GLContext ctx;
     int lw, lh;         /* logical size */
     int dw, dh;         /* drawable size, */
-    int side;           /* KPuppy: without what's left free at either side, */
+    int side, low;      /* KPuppy: without what's left free at either side, or above and below, */
     float free;         /* which is this part of the whole */
     float orbit_x, orbit_y; /* OLED pixel orbit, screen only */
     float tx, ty;           /* r_translate(), on every target */
     float ox, oy;       /* offset for the current target */
     Prog tex, logo, shape, shadow, rim, down, up, glass, sheen;
     Prog *cur;
-    int active_unit, vp_x, vp_w, vp_h;
+    int active_unit, vp_x, vp_y, vp_w, vp_h;
     GLuint bound_tex[2], cur_fbo;
     GLuint quad;
     Tex white;          /* 1x1, for untextured image draws */
@@ -541,8 +541,9 @@ static void bind_target(const Target *t)
         gl.BindFramebuffer(GL_FRAMEBUFFER, fbo ? fbo : R.screen);
         R.cur_fbo = fbo;
     }
-    if (R.vp_w != vw || R.vp_h != vh || R.vp_x != (t ? 0 : R.side)) {
-        gl.Viewport(t ? 0 : R.side, 0, vw, vh);
+    if (R.vp_w != vw || R.vp_h != vh || R.vp_x != (t ? 0 : R.side) || R.vp_y != (t ? 0 : R.low)) {
+        gl.Viewport(t ? 0 : R.side, t ? 0 : R.low, vw, vh);
+        R.vp_y = t ? 0 : R.low;
         R.vp_x = t ? 0 : R.side;
         R.vp_w = vw;
         R.vp_h = vh;
@@ -596,8 +597,11 @@ void r_gl_attributes(void)
 static void size_found(void)
 {
     SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
-    R.side = (int)ceilf((float)R.dw * R.free);
+    int tall = R.dh > R.dw, free = (int)ceilf((float)(tall ? R.dh : R.dw) * R.free);
+    R.side = tall ? 0 : free;
+    R.low = tall ? free : 0;
     R.dw -= 2 * R.side;
+    R.dh -= 2 * R.low;
 }
 
 int r_init(SDL_Window *win, int logical_w, int logical_h, float free)
@@ -837,7 +841,8 @@ Tex *r_tex_bake(const Tex *t, const Tex *over, int w, int h)
     bind_target(&to);
     gl.ClearColor(0, 0, 0, 1);
     gl.Clear(GL_COLOR_BUFFER_BIT);
-    float s = fmaxf((float)R.lw / t->w, (float)R.lh / t->h), u = R.lw / s / t->w, v = R.lh / s / t->h, u0 = (1 - u) / 2, v0 = (1 - v) / 4;
+    float high = R.lh > R.lw ? (float)R.lw * h / w : (float)R.lh; /* (KPuppy: on a phone held upright it isn't for the whole screen) */
+    float s = fmaxf((float)R.lw / t->w, high / t->h), u = R.lw / s / t->w, v = high / s / t->h, u0 = (1 - u) / 2, v0 = (1 - v) / 4;
     /* upside down, as a target's rows go up and a picture's down */
     image_uv(t, 0, 0, (float)R.lw, (float)R.lh, u0, v0 + v, u0 + u, v0, 255, 255, 255, 255, 0);
     image_uv(over, 0, 0, (float)R.lw, (float)R.lh, 0, 1, 1, 0, 255, 255, 255, 255, 0);
@@ -871,7 +876,7 @@ void r_cover(const Tex *t, float x, float y, float w, float h, Uint8 a, float ra
     const int part[5][4] = { { x0, y0, x1, y1 }, { left, top, right, y0 }, { left, y1, right, bottom }, { left, y0, x0, y1 }, { x1, y0, right, y1 } };
     gl.Enable(GL_SCISSOR_TEST);
     for (int i = 0; i < 5; i++) {
-        gl.Scissor(R.side + part[i][0], R.dh - part[i][3], part[i][2] - part[i][0], part[i][3] - part[i][1]);
+        gl.Scissor(R.side + part[i][0], R.low + R.dh - part[i][3], part[i][2] - part[i][0], part[i][3] - part[i][1]);
         if (i) cover(t, x, y, w, h, 255, 255, radius);
         else solid(t, x, y, w, h, 255);
     }
@@ -1069,7 +1074,7 @@ void r_glass_edge(const Glass *g, float edge)
     for (int i = 0; i < 8; i++) {
         int x0 = (int)floorf(part[i][0] * kx), x1 = (int)floorf((part[i][0] + part[i][2]) * kx);
         int y0 = (int)floorf(part[i][1] * ky), y1 = (int)floorf((part[i][1] + part[i][3]) * ky);
-        gl.Scissor(R.side + x0, R.dh - y1, x1 - x0, y1 - y0);
+        gl.Scissor(R.side + x0, R.low + R.dh - y1, x1 - x0, y1 - y0);
         r_glass(&edge_only);
     }
     gl.Disable(GL_SCISSOR_TEST);
@@ -1164,7 +1169,7 @@ int r_read_pixels(unsigned char *buf, int *w, int *h)
     *h = R.dh;
     if (!buf) return 0;
     bind_target(NULL);
-    gl.ReadPixels(R.side, 0, R.dw, R.dh, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+    gl.ReadPixels(R.side, R.low, R.dw, R.dh, GL_RGBA, GL_UNSIGNED_BYTE, buf);
     size_t row = (size_t)R.dw * 4;
     unsigned char *tmp = malloc(row);
     if (!tmp) return 0;

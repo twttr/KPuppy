@@ -207,6 +207,10 @@ RUNS += ((CAST, ["video: shown on a TV", "video: shown here", "the end;"], {"KPU
 PHONE = """1500 drag 1300,700,500,700;2600 tap 200,700;5000 shot /dev/null;5100 tap 200,688;6000 said play: 1080p;9500 tap 800,300;10300 tap 1000,688;11300 shot /dev/null;11400 tap 200,825;12300 shot /dev/null;12400 Escape;13000 Escape;
 13600 Escape;15000 Escape;17000 tap 1225,80;18500 drag 500,800,500,300;20000 shot /dev/null;20500 quit"""
 RUNS += ((PHONE, ["drawn as 1730 x 900", "page of title", "play: a finger's jump to", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "1688", "KPUPPY_H": "780", "KPUPPY_SIDE": "94"}),)
+# upright: the menu moves sideways; an episode, the bar, the list of qualities, sent to a TV, turned
+UPRIGHT = """1500 drag 700,80,200,80;2300 drag 200,80,700,80;3000 shot /dev/null;3100 tap 200,1200;5000 shot /dev/null;5100 tap 200,690;6000 said play: 1080p;10500 tap 400,300;11200 tap 600,1178;12000 tap 330,1386;12800 shot /dev/null;
+12900 tap 400,200;13400 tap 650,80;14500 shot /dev/null;14600 turn;15600 shot /dev/null;15700 turn;16700 Escape;17700 Escape;19500 shot /dev/null;20000 quit"""
+RUNS += ((UPRIGHT, ["drawn as 800 x 1538", "page of title", "play: a finger's jump to", "video: shown on a TV", "drawn as 1730 x 900", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
 RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {}),)
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),

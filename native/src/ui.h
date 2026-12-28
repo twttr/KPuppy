@@ -1,16 +1,20 @@
 /* What the screens share: words, motion, and the pieces they're drawn from. The space is 1920 wide and 1080 high, or
- * wider or higher where the screen is; on a phone from 1600 x 900 on, so all is larger there. */
+ * wider or higher where the screen is; on a phone from 1600 x 900 on, so all is larger there, and 800 wide when it's held upright. */
 #ifndef KP_UI_H
 #define KP_UI_H
 #include "gfx.h"
 #include "cinema.h"
 
-enum { LEFT = 92 };
 #define W U.w
 #define H U.h
-#define DOWN (H - 1080) /* how much lower the foot of the screen is than a TV's; below 0 on a phone */
+#define TALL (H > W) /* a phone held upright */
+#define LEFT (TALL ? 44 : 92)
+#define ROOM (W - 2 * LEFT)
+#define FIT(w) (ROOM < (w) ? ROOM : (w))
+#define DOWN (H - 1080) /* how much lower the foot of the screen is than a TV's; below 0 on a phone held sideways */
 #define RAISED (DOWN < 0 ? DOWN : 0)
 enum { CARD_W = 212, CARD_H = 318, PITCH = CARD_W + 42 };
+#define PHONE (DOWN < 0 || TALL)
 #define CARDS_ACROSS ((W - LEFT - 20 + PITCH - CARD_W) / PITCH) /* 7 on a TV */
 #define PLOT_LINES (DOWN < 0 ? 2 : 4) /* of draw_about()'s */
 
@@ -32,6 +36,8 @@ int put(Font *f, int px, const char *s, float x, float y, int max, int align, fl
 /* The same in a grey, 0 to 255. */
 int put_grey(Font *f, int px, const char *s, float x, float y, int max, int align, float alpha, int grey);
 int text_w(Font *f, int px, const char *s);
+/* About the screen's middle, in more lines when it's upright and there's no room for one, the first at y. Returns how much lower the last is. */
+float put_middle(Font *f, int px, const char *s, float y, int max, float alpha);
 /* Up to that many lines, step apart. measure: only counts them. */
 int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lines, float step, float alpha, int measure);
 void ui_words_clean(void);

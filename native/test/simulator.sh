@@ -44,8 +44,11 @@ xcrun simctl terminate "$SIM" $ID
 mv $OUT/kpuppy.log $OUT/first.log
 # the home screen dragged; a film's page; the film from its start; its bar shown, and a jump by it; the list of TVs
 script="30000 drag 1400,900,500,900;45000 tap 200,900;46000 said items/similar;75000 tap 568,689;80000 said playing, shown;120000 tap 900,300;122000 tap 1240,1048;134000 tap 900,300;136000 tap 1800,80;160000 quit"
-# the same on a phone, which has 900 lines and what's under the camera left free
-[ -z "${2:-}" ] || script="30000 drag 1200,700,500,700;45000 tap 200,700;46000 said items/similar;75000 tap 200,688;80000 said playing, shown;120000 tap 800,250;122000 tap 1000,688;134000 tap 800,250;136000 tap 1540,80;160000 quit"
+# the same on a phone, which stands upright: 800 wide, and the film's bar is so far from the foot
+if [ -n "${2:-}" ]; then
+    high=$(sed -n 's/.*drawn as 800 x \([0-9]*\),.*/\1/p' $OUT/first.log | tail -1)
+    script="30000 drag 700,900,200,900;45000 tap 150,800;46000 said items/similar;75000 tap 200,776;80000 said playing, shown;120000 tap 400,300;122000 tap 500,$((high - 360));134000 tap 400,300;136000 tap 650,80;160000 quit"
+fi
 export SIMCTL_CHILD_KPUPPY_SCRIPT=$script
 xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
 shot 2-title 'page of title' 5
