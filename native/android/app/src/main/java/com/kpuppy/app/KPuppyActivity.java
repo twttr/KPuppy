@@ -88,6 +88,8 @@ public class KPuppyActivity extends SDLActivity {
     private static float levelOf(boolean loud, float to) {
         Activity a = (Activity) getContext();
         if (loud) {
+            float tv = Cast.level(to);
+            if (tv >= 0) return tv;
             AudioManager sound = (AudioManager) a.getSystemService(AUDIO_SERVICE);
             int most = sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
             if (to >= 0) sound.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(to * most), 0);

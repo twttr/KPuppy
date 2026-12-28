@@ -18,6 +18,8 @@
     <key>CFBundleSupportedPlatforms</key><array><string>${PLATFORM}</string></array>
     <key>MinimumOSVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
     <key>UIDeviceFamily</key><array><integer>2</integer></array>
+    <!-- a film on a TV goes on while the iPad is locked or does something else -->
+    <key>UIBackgroundModes</key><array><string>audio</string></array>
     <key>UILaunchScreen</key><dict/>
     <key>UIRequiresFullScreen</key><true/>
     <key>UIStatusBarHidden</key><true/>

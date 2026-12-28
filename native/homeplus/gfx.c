@@ -282,6 +282,14 @@ static int icon_inside(int kind, float x, float y)
         float el = sqrtf((x * 1.95f) * (x * 1.95f) + y * y);
         return fabsf(el - 0.40f) < T * 0.55f || fabsf(fabsf(y) - 0.20f) < T * 0.38f;
     }
+    case ICON_AIRPLAY: /* a screen, open below, and a triangle that rises into it */
+        if (y > 0.06f && y < 0.4f && fabsf(x) < (y - 0.06f) * 0.85f) return 1;
+        return in_ring_rrect(x, y, 0, -0.08f, 0.42f, 0.28f, 0.07f, T) && fabsf(x) > (y + 0.04f) * 0.85f;
+    case ICON_CAST: { /* a screen with waves from its lower left corner */
+        float cx = x + 0.42f, cy = y - 0.33f, rr = sqrtf(cx * cx + cy * cy);
+        if (cx >= 0 && cy <= 0 && rr < 0.42f) return rr < 0.1f || fabsf(rr - 0.2f) < T / 2 || fabsf(rr - 0.34f) < T / 2;
+        return in_ring_rrect(x, y, 0, 0, 0.42f, 0.33f, 0.06f, T);
+    }
     case ICON_DISLIKE: y = -y; /* fall through */
     case ICON_LIKE: /* a thumb: the cuff, the fist, the thumb leaning over it */
         return in_rrect(x, y, -0.32f, 0.14f, 0.075f, 0.23f, 0.04f) || in_rrect(x, y, 0.10f, 0.14f, 0.28f, 0.23f, 0.10f) ||

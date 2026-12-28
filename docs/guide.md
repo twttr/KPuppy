@@ -31,6 +31,19 @@ On a tablet or a phone the app has a view for fingers. "View" in the settings ch
 
 A tap on the field in Search opens the device's keyboard. A bookmark folder can't be deleted with fingers yet, nor a title taken out of one.
 
+### On a TV
+
+The button at the top right of the player sends the film to a TV that has no KPuppy, and the device becomes its remote: pause, the place in the film
+and the next episode work from there, and on Android the sound. With AirPlay the sound is changed by the TV's own remote. The same button brings the film back.
+
+| Device | Where to | |
+|---|---|---|
+| iPad | AirPlay: an Apple TV and many TVs | goes on while the iPad is locked |
+| Android | Chromecast and TVs with Google Cast; needs Google's services on the device | goes on while the device is locked, but the next episode begins once it's opened again |
+
+Both have to be in the same network, and one that keeps its guests apart, as in many hotels, won't let them find each other. The TV gets the film from the cinema by itself.
+The app's subtitles stay on the device. With the iPad's screen mirrored to the TV they're seen there too.
+
 ## Playing
 
 - A film or an episode goes on from where it was left, on any of your devices.

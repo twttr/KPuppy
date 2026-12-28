@@ -76,6 +76,8 @@ static struct {
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
     int pill;
     float list_in;
+    int cast; /* it's on another screen */
+    float cast_x; /* where the button for another screen begins */
     Uint32 tap_at, jump_at, level_at; /* a tap that may be the first of two; the last of those that jumped; when a level was changed */
     int tap_side, jumped;     /* by how much in all, s */
     int loud;                 /* which level: 0 the screen's light, 1 the sound */
@@ -930,6 +932,10 @@ static void tap_side(const VideoInfo *v, int side)
 /* A finger up or down the film: the light at the left, the sound at the right. */
 static void turn(int loud, float by, int end)
 {
+    if (loud && P.cast && video_casts() == CASTS_BY_AIRPLAY) { /* the system's level moves, but a TV needn't follow it: an LG doesn't */
+        if (end) message(T("Громкость меняется пультом телевизора"), 3000);
+        return;
+    }
     if (!P.level_at || P.loud != loud || SDL_GetTicks() - P.level_at > 600) P.level = platform_level(loud, -1);
     if (P.level < 0) return;
     P.loud = loud;
@@ -974,6 +980,9 @@ void player_finger(Uint32 type, int x, int y)
     if (!up || moved) return;
     if (x < BACK_W && y < BACK_H && (was || busy)) {
         player_key(SDLK_ESCAPE);
+    } else if ((was || busy) && video_casts() && x > P.cast_x - 20 && y < BACK_H) {
+        P.key_at = now;
+        video_cast();
     } else if (busy) {
         player_key(SDLK_RETURN);
     } else if (P.list >= 0) {
@@ -1061,6 +1070,13 @@ void player_tick(Uint32 now, const VideoInfo *v)
         return;
     }
     if (P.failed) return;
+    if (v->cast[0] && !P.cast) { /* what plays here may not play there: all addresses are tried anew */
+        P.tried_at = now;
+        P.first_address = P.address;
+        look_anew();
+    }
+    P.cast = v->cast[0] != 0;
+    if (P.cast && !v->shown && v->position > 0) P.p.from = v->position / 1000; /* where it was sent there from */
     /* a stream may stop coming and say nothing, at its very end too */
     int still = (int)(now - P.moved_at);
     if (v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || v->position != P.position) {
@@ -1154,7 +1170,7 @@ void player_update(float dt, const VideoInfo *v)
 {
     Uint32 quiet = SDL_GetTicks() - P.key_at;
     if (P.zone && P.list < 0 && quiet > 8000) P.zone = 0;
-    int bar = v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || P.list >= 0 || quiet < (P.zone ? 8000 : 4000);
+    int bar = v->state != VIDEO_PLAYING || !v->shown || P.seek_to >= 0 || P.list >= 0 || v->cast[0] || quiet < (P.zone ? 8000 : 4000);
     if (offered()) moving = 1; /* till it goes */
     fade(&P.bar, (float)bar, 0.25f, dt);
     fade(&P.list_in, (float)(P.list >= 0), 0.15f, dt);
@@ -1256,11 +1272,26 @@ static void draw_list(float x, float a)
     if (P.first + shown < n) put(U.bold, 24, "⌄", x + LIST_W / 2.0f, y + h - 12, 0, 1, a * 0.6f);
 }
 
+/* Leads to the list of other screens, and says which one the film is on. */
+static void draw_cast(const VideoInfo *v, float a)
+{
+    const char *s = v->cast[0] ? v->cast : T("На телевизор");
+    int w = text_w(U.semi, 27, s), on = v->cast[0] != 0;
+    if (w > 500) w = 500;
+    static Tex *icon;
+    if (!icon) icon = gfx_icon(video_casts() == CASTS_BY_AIRPLAY ? ICON_AIRPLAY : ICON_CAST, 40);
+    P.cast_x = W - 48 - w - 104;
+    r_shape(P.cast_x, 48, w + 104, 64, 32, on ? 255 : 40, on ? 255 : 40, on ? 255 : 46, (Uint8)((on ? 245 : 190) * a), 0, 1, 1);
+    put_grey(U.semi, 27, s, P.cast_x + 76 + w / 2.0f, 80, 500, 1, a, on ? 20 : 255);
+    if (icon) r_image(icon, P.cast_x + 24, 60, 40, 40, on ? 20 : 255, on ? 20 : 255, on ? 20 : 255, (Uint8)(255 * a), 0);
+}
+
 /* What a finger has in place of keys. */
 static void draw_buttons(const VideoInfo *v, float a)
 {
     float x = W / 2.0f, y = H / 2.0f;
     draw_back(a);
+    if (video_casts()) draw_cast(v, a);
     if (!v->shown || v->buffering || P.list >= 0) return;
     r_shape(x - PAUSE_R, y - PAUSE_R, 2 * PAUSE_R, 2 * PAUSE_R, PAUSE_R, 20, 20, 24, (Uint8)(170 * a), 0, 1, 1);
     if (v->state == VIDEO_PAUSED) put(U.bold, 76, "▶", x + 5, y, 0, 1, a);
@@ -1330,7 +1361,10 @@ void player_draw(const VideoInfo *v)
     float a = P.bar;
     char s[200];
     P.hits = 0;
-    if (U.finger && (P.next_at || P.asked || P.back_at || P.failed)) draw_back(1);
+    if (U.finger && (P.next_at || P.asked || P.back_at || P.failed)) {
+        draw_back(1);
+        if (video_casts()) draw_cast(v, 1);
+    }
     if (P.next_at) {
         int left = (int)(P.next_at - SDL_GetTicks()) / 1000 + 1;
         put(U.bold, 48, P.title, W / 2.0f, 440, 1500, 1, 1);
@@ -1379,6 +1413,11 @@ void player_draw(const VideoInfo *v)
         put_grey(U.semi, 30, what, x + w / 2, y + 36, 0, 1, 1, 20);
     }
     draw_gestures();
+    if (v->cast[0] && P.list < 0) {
+        snprintf(s, sizeof s, T("Фильм идёт на экране «%s»"), v->cast);
+        put(U.semi, 34, s, W / 2.0f, H / 2.0f - 190, 1500, 1, 1);
+        if (P.subs >= 0) put(U.medium, 28, T("Субтитры видны только здесь"), W / 2.0f, H / 2.0f - 136, 1500, 1, 0.7f);
+    }
     if (a <= 0) return;
     if (U.finger && !P.asked) draw_buttons(v, a);
     put(U.medium, 28, P.p.label, LEFT, 754 + DOWN, 1500, 0, a * 0.8f);

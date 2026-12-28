@@ -1,6 +1,7 @@
 /* See video.h: AVPlayer, in a view under SDL's, which is clear where nothing is drawn. All of it on the main thread, where SDL's loop runs too;
  * video_info(), asked for every frame, also does what waits for the film to be ready. */
 #import <AVFoundation/AVFoundation.h>
+#import <AVKit/AVKit.h>
 #import <UIKit/UIKit.h>
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -17,15 +18,18 @@
 @end
 
 static Film *under;
-static AVPlayer *player;
+static AVPlayer *player; /* one for all the films: a TV they're shown on stays with it */
+static AVRoutePickerView *screens;
 static AVPlayerItem *item;
 static AVMediaSelectionGroup *voices;
 static NSString *wrong; /* why it broke off, told by a notification */
 static VideoInfo info;
+static NSUInteger told; /* of the film's errors, how many are in the log */
 static int from, track, begun, paused, ended;
 static int seek_to = -1, seeks; /* the player tells the place before until it's there */
 
 const int video_alone = 0;
+int video_casts(void) { return CASTS_BY_AIRPLAY; }
 
 void video_see_through(SDL_Window *win)
 {
@@ -40,6 +44,12 @@ void video_see_through(SDL_Window *win)
     under.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     under.backgroundColor = UIColor.blackColor;
     [window insertSubview:under atIndex:0];
+    /* Apple lets only a button of its own open the list. It's clear, under the one the app draws, where the list then points */
+    screens = [[AVRoutePickerView alloc] initWithFrame:CGRectMake(window.bounds.size.width - 100, 24, 44, 32)];
+    screens.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleBottomMargin;
+    screens.tintColor = screens.activeTintColor = UIColor.clearColor;
+    screens.prioritizesVideoDevices = YES;
+    [under addSubview:screens];
 }
 
 void video_start(void)
@@ -52,6 +62,17 @@ void video_start(void)
         NSError *e = n.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];
         if (n.object == item) wrong = e.localizedDescription ?: @"it broke off";
     }];
+}
+
+void video_cast(void)
+{
+    for (UIView *v in screens.subviews) {
+        if (![v isKindOfClass:UIButton.class]) continue;
+        [(UIButton *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
+        say("video: the list of screens");
+        return;
+    }
+    say("video: no list of screens");
 }
 
 static void seek(int ms)
@@ -72,7 +93,6 @@ void video_stop(void)
         [player pause];
         [player replaceCurrentItemWithPlayerItem:nil];
         ((AVPlayerLayer *)under.layer).player = nil;
-        player = nil;
         item = nil;
         voices = nil;
         wrong = nil;
@@ -84,12 +104,13 @@ void video_play(const char *url, int from_ms, int voice)
 {
     video_stop();
     @autoreleasepool {
-        [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMoviePlayback options:0 error:NULL];
+        [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMoviePlayback routeSharingPolicy:AVAudioSessionRouteSharingPolicyLongFormVideo options:0 error:NULL];
         [AVAudioSession.sharedInstance setActive:YES error:NULL];
         memset(&info, 0, sizeof info);
         info.state = VIDEO_LOADING;
         from = from_ms, track = voice;
         begun = paused = ended = 0;
+        told = 0;
         NSURL *address = [NSURL URLWithString:@(url)];
         if (!address) {
             wrong = @"not an address";
@@ -97,7 +118,8 @@ void video_play(const char *url, int from_ms, int voice)
         }
         AVURLAsset *asset = [AVURLAsset URLAssetWithURL:address options:@{ AVURLAssetHTTPUserAgentKey: @"KPuppy/" KPUPPY_VERSION }];
         item = [AVPlayerItem playerItemWithAsset:asset];
-        player = [AVPlayer playerWithPlayerItem:item];
+        if (!player) player = [[AVPlayer alloc] init];
+        [player replaceCurrentItemWithPlayerItem:item];
         player.appliesMediaSelectionCriteriaAutomatically = NO; /* the app chooses the voice, and draws the subtitles */
         ((AVPlayerLayer *)under.layer).player = player;
         AVPlayerItem *its = item;
@@ -147,12 +169,21 @@ VideoInfo video_info(void)
             AVPlayerItemErrorLogEvent *last = item.errorLog.events.lastObject;
             wrong = [NSString stringWithFormat:@"%@ %ld %@", item.error.domain, (long)item.error.code, last.errorComment ?: item.error.localizedDescription];
         }
+        NSArray<AVPlayerItemErrorLogEvent *> *errors = item.errorLog.events; /* those that don't end it, too: a TV tells why it loads no further */
+        for (; told < errors.count; told++) say("video: %s %ld %s", errors[told].errorDomain.UTF8String, (long)errors[told].errorStatusCode, errors[told].errorComment.UTF8String ?: "");
         if (item.status == AVPlayerItemStatusReadyToPlay && !begun) {
             begun = 1;
             if (from > 0) seek(from); /* a channel begins where it is now */
         }
-        if (begun && seek_to < 0 && ((AVPlayerLayer *)under.layer).readyForDisplay) info.shown = 1;
-        info.buffering = info.shown && player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
+        int away = player.externalPlaybackActive, was_away = info.cast[0] != 0;
+        if (begun && seek_to < 0 && (away || ((AVPlayerLayer *)under.layer).readyForDisplay)) info.shown = 1;
+        if (away != was_away) {
+            snprintf(info.cast, sizeof info.cast, "%s", away ? AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portName.UTF8String ?: "TV" : "");
+            say("video: shown %s", away ? "on a TV" : "here");
+        }
+        int waits = info.shown && player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
+        if (waits != info.buffering) say("video: %s", waits ? player.reasonForWaitingToPlay.UTF8String ?: "waits" : "goes on");
+        info.buffering = waits;
         info.position = seek_to >= 0 ? seek_to : begun ? ms(item.currentTime) : from;
         info.duration = ms(item.duration);
         info.at = SDL_GetTicks();

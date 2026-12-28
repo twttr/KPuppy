@@ -19,6 +19,9 @@ const int platform_colours = 0;
 
 static MPVolumeView *sound; /* the system's own slider, out of sight: the only way to the iPad's volume. While it's there the system shows no level of its own. */
 
+/* SDL calls the window minimized as soon as something of the system's lies over it, Control Center or the list of TVs: the app is still seen then */
+static int heard(void *data, SDL_Event *e) { return e->type != SDL_WINDOWEVENT || e->window.event != SDL_WINDOWEVENT_MINIMIZED; }
+
 void platform_start(char *base, size_t cap)
 {
     sound = [[MPVolumeView alloc] initWithFrame:CGRectMake(-2000, -2000, 200, 40)];
@@ -26,6 +29,7 @@ void platform_start(char *base, size_t cap)
     char *found = SDL_GetBasePath();
     snprintf(base, cap, "%s", found ? found : "./");
     SDL_free(found);
+    SDL_SetEventFilter(heard, NULL);
     SDL_EnableScreenSaver(); /* (the film keeps the screen on by itself) */
 }
 

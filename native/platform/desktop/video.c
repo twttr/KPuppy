@@ -1,12 +1,15 @@
 /* A film that never was: the player's screen on a computer. */
 #include "video.h"
 #include "log.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 static VideoInfo v;
 static Uint32 since;
 static int from, plays, breaks, fails, slow;
 const int video_alone = 0;
+int video_casts(void) { return getenv("KPUPPY_AIRPLAY") ? CASTS_BY_AIRPLAY : CASTS_BY_GOOGLE; }
+void video_cast(void) { snprintf(v.cast, sizeof v.cast, "%s", v.cast[0] ? "" : "TV"); say("video: shown %s", v.cast[0] ? "on a TV" : "here"); }
 void video_see_through(SDL_Window *win) { (void)win; }
 void video_start(void) { }
 void video_play(const char *url, int ms, int voice)

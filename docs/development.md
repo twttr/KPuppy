@@ -1,16 +1,17 @@
 # Development
 
-KPuppy is a client for online cinemas, a native app in C (`native/`), for LG's webOS and for Android, drawn by the GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
+KPuppy is a client for online cinemas, a native app in C (`native/`), for LG's webOS, Android and iPads, drawn by the GPU with SDL2 and OpenGL ES. Before 1.0.0 it was a web app; it's in the
 history up to the tag `v0.0.9`.
 
 | Folder | What's there |
 |---|---|
 | `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
-| `native/platform` | what each system does its own way, in a folder of its own: `webos`, `android`, and `desktop` for a computer. `video.c` there plays the film, `platform.c` has the rest. `pictures.c` is for the systems with libwebp and libjpeg-turbo |
+| `native/platform` | what each system does its own way, in a folder of its own: `webos`, `android`, `ios`, and `desktop` for a computer. `video.c` there plays the film, `platform.c` has the rest. `pictures.c` is for the systems with libwebp and libjpeg-turbo |
 | `native/homeplus` | the renderer |
 | `native/test` | the tests, and `fake_kinopub.py` and `fake_vokino.py`, stand-ins for the cinemas |
 | `native/webos` | the TV package's manifest and icons |
 | `native/android` | the Android project: its Java, manifest and build |
+| `native/ios` | the iPad's: a CMake project |
 
 ## Building
 
@@ -52,6 +53,19 @@ CI builds the APK too (the artifact `kpuppy-android`), for Android 7 and later: 
 
 CI signs the release APK with the key in the secrets `ANDROID_KEYSTORE` (a PKCS12 file in base64, alias `kpuppy`) and `ANDROID_KEYSTORE_PASSWORD`.
 Android takes an update only with the same key, so keep a copy: GitHub doesn't give a secret back. Without `KPUPPY_KEYSTORE` a build on a computer has the debug key.
+
+## iPad
+
+CI builds an unsigned app (the artifact `kpuppy-ios`) and runs it on a simulator (`native/test/simulator.sh`). To install it, sign it with an Apple account; with a free one that
+lasts for 7 days. It has to be built with Xcode 26: SDL2 has no scenes, and without them an app built with iOS 27's SDK doesn't start. `native/ios/deps.sh` and
+`native/ios/CMakeLists.txt` say how to build it on a Mac. Its log is in Console, the lines that begin with `KPuppy:`.
+
+Films are played by AVPlayer, which can't read Matroska.
+
+## A film on a TV
+
+`video_casts()`, `video_cast()` and the TV's name in `VideoInfo` (`video.h`) are all that the player knows of it. On the iPad AVPlayer hands the address to the TV
+(`platform/ios/video.m`); on Android `Cast.java` does it with Google's own receiver, and `Film.java` changes between that and ExoPlayer. The desktop's `video.c` pretends (`walk.py`).
 
 ## Cinemas
 
