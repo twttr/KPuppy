@@ -34,11 +34,14 @@ typedef struct {
     int times;               /* how often its titles were changed under it */
     int old;                 /* what it had the last time, till the cinema answers */
     float x, xv;
+    int part;                /* NEWS, REST: only the series with new episodes, or without: two rows of one list, one after the other */
 } Row;
+enum { NEWS = 1, REST };
 
 static Row home_rows[] = {
     { "Продолжить просмотр", { KP_BEGUN } },
-    { "Мои сериалы", { KP_FOLLOWED } },
+    { "Новые серии", { KP_FOLLOWED }, .part = NEWS },
+    { "Мои сериалы", { KP_FOLLOWED }, .part = REST },
     { "Популярные фильмы", { KP_LATELY, "movie", 20 } },
     { "Новые фильмы", { KP_NEW, "movie", 20 } },
     { "Популярные сериалы", { KP_LATELY, "serial", 20 } },
@@ -178,6 +181,14 @@ static void fill_row(Row *r, const char *json)
     else if (r->list.what == KP_FOLDERS) folders(r, json);
     else r->items = kp_items(json, &r->n);
     for (int i = 0; i < r->n && r->list.what == KP_COLLECTIONS; i++) r->items[i].id = -1 - r->items[i].id;
+    if (r->part) {
+        int all = r->n;
+        r->n = 0;
+        for (int i = 0; i < all; i++) {
+            if (!r->items[i].fresh == (r->part == REST)) r->items[r->n++] = r->items[i];
+            else kp_item_free(&r->items[i]);
+        }
+    }
     /* series with new episodes come first */
     for (int i = 1, to = 0; i <= r->n && has_titles(r); i++) {
         Item it = r->items[i - 1];
@@ -279,7 +290,7 @@ void home_open(int which, const char *name)
         }
         free(r->items);
         free(r->cards);
-        *r = (Row){ .title = r->title, .list = r->list };
+        *r = (Row){ .title = r->title, .list = r->list, .part = r->part };
     }
     P.name = name;
     P.sure = NULL;
@@ -288,7 +299,7 @@ void home_open(int which, const char *name)
     if (!rows_n) return;
     rows = sets[which].rows;
     int from = 0;
-    if (which == HOME_ROWS && !settings.watching) while (from < 2) rows[from++].state = 2; /* as though they were empty */
+    if (which == HOME_ROWS && !settings.watching) while (from < 3) rows[from++].state = 2; /* as though they were empty */
     /* the last asked goes first (net.c), so from the bottom up */
     net_hold(1);
     for (int i = rows_n - 1; i >= from; i--) {
@@ -311,7 +322,7 @@ void home_open(int which, const char *name)
             r->old = 1;
             free(was);
         }
-        cinema->ask_list(&r->list, 0, TAG_ROW, i, P.gen);
+        if (r->part != REST) cinema->ask_list(&r->list, 0, TAG_ROW, i, P.gen);
     }
     net_hold(0);
     P.row = 0;
@@ -352,7 +363,7 @@ static void rows_again(void)
     P.stale = 0;
     if (rows == home_rows && !settings.watching) return;
     for (int i = rows_n - 1; i >= 0; i--)
-        if (rows[i].list.what >= KP_BEGUN && cinema->list_address(&rows[i].list, 0)) cinema->ask_list(&rows[i].list, 0, TAG_ROW, i, P.gen);
+        if (rows[i].list.what >= KP_BEGUN && rows[i].part != REST && cinema->list_address(&rows[i].list, 0)) cinema->ask_list(&rows[i].list, 0, TAG_ROW, i, P.gen);
 }
 
 void home_tick(void)
@@ -362,32 +373,39 @@ void home_tick(void)
 
 int home_asked(const Result *r) { return r->tag >= TAG_HOME && r->tag <= TAG_CHANGED && r->tag != TAG_POSTER && r->b == P.gen; }
 
+/* The answer for a row; same: it's what the disk had. */
+static void take_row(int i, const Result *r, int same, int touched)
+{
+    Row *w = &rows[i];
+    int old = w->old;
+    w->old = 0;
+    if (w->state) {
+        int id = focused() ? focused()->id : 0;
+        if (r->status == 200 && !same) row_anew(w, r->body, touched);
+        else if (old && r->status != 200) message(named("%s не отвечает"), 4000);
+        if (!touched) { /* as though it had been there from the first */
+            to_first();
+            P.y = (float)place(P.row);
+            if (!focused() || focused()->id != id) focus_moved = SDL_GetTicks();
+        }
+    } else {
+        if (r->status == 200) fill_row(w, r->body);
+        else P.failed = 1;
+        w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
+        w->state = w->n ? 1 : 2;
+        if (!w->n) say("row %d: nothing (status %d)", i, r->status);
+    }
+    if (P.known) keep_posters();
+}
+
 void home_take(Result *r, int touched)
 {
     if (r->b != P.gen) return;
     switch (r->tag) {
     case TAG_ROW: {
-        Row *w = &rows[r->a];
-        int same = r->status == 200 && !disk_put(cinema->list_address(&w->list, 0), r->body, strlen(r->body)), old = w->old;
-        w->old = 0;
-        if (w->state) {
-            int id = focused() ? focused()->id : 0;
-            if (r->status == 200 && !same) row_anew(w, r->body, touched);
-            else if (old && r->status != 200) message(named("%s не отвечает"), 4000);
-            if (!touched) { /* as though it had been there from the first */
-                to_first();
-                P.y = (float)place(P.row);
-                if (!focused() || focused()->id != id) focus_moved = SDL_GetTicks();
-            }
-            if (P.known) keep_posters();
-            break;
-        }
-        if (r->status == 200) fill_row(w, r->body);
-        else P.failed = 1;
-        w->cards = calloc((size_t)(w->n ? w->n : 1), sizeof *w->cards);
-        w->state = w->n ? 1 : 2;
-        if (!w->n) say("row %d: nothing (status %d)", r->a, r->status);
-        if (P.known) keep_posters();
+        int same = r->status == 200 && !disk_put(cinema->list_address(&rows[r->a].list, 0), r->body, strlen(r->body));
+        take_row(r->a, r, same, touched);
+        if (rows[r->a].part == NEWS) take_row(r->a + 1, r, same, touched);
         break;
     }
     case TAG_POSTER: {
@@ -608,7 +626,7 @@ static void draw_rows(void)
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
                 float x = CARD_X + ((float)k - AT(r, r->x)) * PITCH;
-                if (x < -CARD_W || x > W) continue;
+                if (x < -CARD_W - U.side || x > W + U.side) continue;
                 /* the panel's ends: a card passes out of sight there */
                 float edge = fminf((x - PANEL_X + 60) / 90, (PANEL_X + PANEL_W + 60 - x - CARD_W) / 90);
                 float a = PHONE ? alpha : alpha * fmaxf(0, fminf(1, edge));

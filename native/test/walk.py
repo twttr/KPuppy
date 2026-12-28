@@ -214,6 +214,10 @@ UPRIGHT = """1500 tap 567,1261;2300 shot /dev/null;2400 tap 450,945;4300 drag 30
 RUNS += ((UPRIGHT, ["drawn as 660 x 1348", "/v1/items?type=", "page of title", "play: a finger's jump to", "video: shown on a TV", "drawn as 1500 x 780", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
 # at the end of a row its first card in sight, a part of which is out of it, opens too
 RUNS += (("1500 drag 600,750,100,750;3500 tap 100,750;6000 quit", ["page of title", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
+# a new folder with fingers: the window for its name, put away by a tap beside it, then by "Cancel", then made; an empty name isn't taken
+FOLDER = """1500 tap 567,1261;2300 tap 450,800;4000 drag 300,1100,300,300;5500 drag 300,1100,300,700;7000 drag 600,700,100,700;8500 tap 540,700;9300 tap 300,900;10000 tap 540,700;10800 tap 150,430;
+11500 tap 540,700;12300 tap 500,430;12800 shot /dev/null;12900 type Кино;13500 tap 500,430;15000 shot /dev/null;15500 quit"""
+RUNS += ((FOLDER, ["/v1/bookmarks/create: 200", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
 RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {}),)
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),

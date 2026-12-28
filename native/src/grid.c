@@ -71,6 +71,10 @@ int grid_is_open(void) { return P.open; }
 int grid_is_part(void) { return P.open == SEARCH || P.open == CHANNELS; }
 int grid_asked(const Result *r) { return (r->tag == TAG_PAGE || r->tag == TAG_CHANGE) && P.open && r->b == P.gen; }
 
+int grid_asks_name(void) { return P.open == NAMING && U.finger; }
+
+static void tv_keyboard(int on);
+
 /* ---- what's asked for ---- */
 
 static void drop_items(void)
@@ -185,6 +189,7 @@ void grid_name(void)
     P.key_row = P.key_i = 0;
     P.down = 0;
     P.q[0] = 0;
+    if (U.finger) tv_keyboard(1);
 }
 
 void grid_close(void)
@@ -206,8 +211,6 @@ void grid_red(void)
     P.changing = 1;
     cinema->tell_folder(folder_shown(), P.items[P.focus].id, 0, TAG_CHANGE, 0, P.gen);
 }
-
-static void tv_keyboard(int on);
 
 static void create_folder(void)
 {
@@ -570,7 +573,7 @@ int grid_key(SDL_Keycode k)
 }
 
 /* With fingers there's a field to type into, not the letters. */
-static int field(void) { return U.finger && (P.open == SEARCH || P.open == NAMING); }
+static int field(void) { return U.finger && P.open == SEARCH; }
 /* How much lower the posters begin than in a catalogue. */
 static float lowered(void) { return field() ? 60 : (1 - P.down) * KEYS_TALL + (P.open == CATALOGUE ? BAR_LOW : 0); }
 
@@ -595,8 +598,35 @@ int grid_drag(const Drag *d)
     return 1;
 }
 
+/* The window for a new folder's name: high enough to stay clear of the keyboard. */
+enum { ASK_H = 292, ASK_FIELD = 84, ASK_BUTTONS = 196 }; /* from its top */
+#define ASK_W FIT(620)
+#define ASK_X ((W - ASK_W) / 2)
+#define ASK_Y (TALL ? 190 : DOWN < 0 ? 28 : 150)
+
+static int named_so_far(void) { return P.q[strspn(P.q, " ")] != 0; }
+
+static void point_ask(int x, int y)
+{
+    x -= ASK_X, y -= ASK_Y;
+    if (x < 0 || x >= ASK_W || y < 0 || y >= ASK_H || (y >= ASK_BUTTONS && x < ASK_W / 2)) {
+        grid_close();
+    } else if (y >= ASK_BUTTONS) {
+        if (!named_so_far()) return;
+        tv_keyboard(0);
+        create_folder();
+    } else if (y >= ASK_FIELD && y < ASK_FIELD + FIELD_H) {
+        if (P.q[0] && x > ASK_W - 100) grid_type("");
+        tv_keyboard(1);
+    }
+}
+
 int grid_point(int x, int y)
 {
+    if (grid_asks_name()) {
+        point_ask(x, y);
+        return 0;
+    }
     if (P.list) {
         int k = P.first + (y - (LIST_Y + BAR_LOW) - 14) / LIST_ROW;
         if (x < list_x() || x > list_x() + LIST_W || y < (LIST_Y + BAR_LOW) + 14 || k >= options(P.pill) || k >= P.first + LIST_SEEN) {
@@ -718,13 +748,27 @@ static void draw_list(void)
     }
 }
 
-static void draw_field(void)
+static void draw_field(float x, float y, float w, const char *hint)
 {
-    float mid = FIELD_Y + FIELD_H / 2.0f;
-    r_shape(LEFT, FIELD_Y, FIELD_W, FIELD_H, 28, 255, 255, 255, P.tv ? 56 : 30, 0, 1, 1);
-    int n = put(U.semi, 36, P.q[0] ? P.q : P.open == NAMING ? T("Название папки") : T("Название фильма или сериала"), LEFT + 32, mid, FIELD_W - 140, 0, P.q[0] ? 1 : 0.5f);
-    if (P.tv) r_shape(LEFT + 32 + (P.q[0] ? (float)n + 5 : -6), mid - 22, 3, 44, 1.5f, 255, 255, 255, 220, 0, 1, 1);
-    if (P.q[0]) put(U.semi, 44, "×", LEFT + FIELD_W - 46, mid - 2, 0, 1, 0.7f);
+    float mid = y + FIELD_H / 2.0f;
+    r_shape(x, y, w, FIELD_H, 28, 255, 255, 255, P.tv ? 56 : 30, 0, 1, 1);
+    int n = put(U.semi, 36, P.q[0] ? P.q : hint, x + 32, mid, (int)w - 140, 0, P.q[0] ? 1 : 0.5f);
+    if (P.tv) r_shape(x + 32 + (P.q[0] ? (float)n + 5 : -6), mid - 22, 3, 44, 1.5f, 255, 255, 255, 220, 0, 1, 1);
+    if (P.q[0]) put(U.semi, 44, "×", x + w - 46, mid - 2, 0, 1, 0.7f);
+}
+
+static void draw_ask(void)
+{
+    float x = ASK_X, y = ASK_Y, half = ASK_W / 2.0f, foot = y + (ASK_BUTTONS + ASK_H) / 2.0f;
+    r_fill(0, 0, 0, 150);
+    r_shape(x, y, ASK_W, ASK_H, 40, 40, 40, 47, 255, 0, 1, 1);
+    put(U.bold, 32, T("Новая папка"), x + half, y + 46, ASK_W - 60, 1, 1);
+    draw_field(x + 28, y + ASK_FIELD, ASK_W - 56, T("Название папки"));
+    r_shape(x, y + ASK_BUTTONS, ASK_W, 2, 0, 255, 255, 255, 34, 0, 1, 1);
+    r_shape(x + half - 1, y + ASK_BUTTONS, 2, ASK_H - ASK_BUTTONS, 0, 255, 255, 255, 34, 0, 1, 1);
+    put(U.medium, 32, T("Отмена"), x + half / 2, foot, (int)half - 30, 1, 1);
+    if (P.changing) draw_spinner(x + half * 1.5f, foot, 22, 1);
+    else put(U.bold, 32, T("Создать"), x + half * 1.5f, foot, (int)half - 30, 1, named_so_far() ? 1 : 0.35f);
 }
 
 static void draw_keyboard(int focused, float a, float up)
@@ -782,6 +826,10 @@ static void draw_channel(int i, float y, float a)
 
 void grid_draw(int focused)
 {
+    if (grid_asks_name()) {
+        draw_ask();
+        return;
+    }
     float lower = lowered();
     for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
         for (int i = pass ? P.focus : 0; i < (pass ? P.focus + 1 : P.n) && i < P.n; i++) {
@@ -798,7 +846,7 @@ void grid_draw(int focused)
     part("posters");
     if (P.open == CATALOGUE) draw_bar(focused);
     else if (P.open == LIST) put(U.bold, 38, P.name, NAME_X, 80, TALL ? W - NAME_X - LEFT : folder_shown() ? 900 : W - 420, 0, 1);
-    else if (field()) draw_field();
+    else if (field()) draw_field(LEFT, FIELD_Y, FIELD_W, T("Название фильма или сериала"));
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
     if (P.open == NAMING) put(U.bold, 38, T("Новая папка закладок"), NAME_X, 80, TALL ? W - NAME_X - LEFT : W - 420, 0, 1);
     if (folder_shown() && P.n && !U.finger) put(U.medium, 26, T("Красная кнопка уберёт название из папки"), W - 240, 80, 0, 2, 0.6f);

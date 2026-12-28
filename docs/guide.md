@@ -29,7 +29,7 @@ On a tablet or a phone the app has a view for fingers. "View" in the settings ch
 | Up or down | move the page or the list | on the left side: the brightness, in this app only; on the right side: the volume |
 | Hold | a title's menu; on an episode: play, watched or not, the same for the whole season | |
 
-A tap on the field in Search opens the device's keyboard. A bookmark folder can't be deleted with fingers yet, nor a title taken out of one.
+A tap on the field in Search opens the device's keyboard, and so does "+ New folder" in My list. A bookmark folder can't be deleted with fingers yet, nor a title taken out of one.
 
 ### On a TV
 

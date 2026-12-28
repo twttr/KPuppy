@@ -3,7 +3,9 @@
 ## Next
 
 - KPuppy runs on an iPad and an iPhone. There's no package for it to download yet: it's built and signed with an Apple account of your own
-- On a phone everything is drawn larger, over the whole screen but the part with the camera, and the menu is a bar at the foot. It can be held upright or sideways, and turned while a film plays
+- On a phone everything is drawn larger, the menu is a bar at the foot, and on an iPhone the picture behind it all goes to the screen's edges, under the camera too. It can be held upright or sideways, and turned while a film plays
+- Series you follow that have new episodes are in a row of their own on the home screen
+- In the view for fingers a new bookmark folder is named in a small window with the device's keyboard
 - In the view for fingers a film can be sent to a TV by the button in the player's corner: from an iPad or an iPhone by AirPlay, from Android to a Chromecast. The subtitles aren't shown there yet
 - You're no longer signed out of KinoPub when its server answers wrongly for a moment or the token is renewed twice at once
 - The place in a film is sent once more when the cinema didn't take it, and the settings can't be lost when the TV is switched off while they're written

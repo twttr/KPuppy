@@ -1042,7 +1042,7 @@ void title_draw(void)
         if (p->season.n && t->ep[0].season) {
             for (int k = 0; k < p->season.n; k++) {
                 float x = LEFT + ((float)k - strip_x(p->season.x, p->season.n, CHIPS_SEEN, CHIP_PITCH, CHIP_W)) * CHIP_PITCH;
-                if (x < -CHIP_W || x > W) continue;
+                if (x < -CHIP_W - U.side || x > W + U.side) continue;
                 snprintf(s, sizeof s, T("Сезон %d"), p->seasons[k]);
                 float chosen = k == p->season.focus ? 1 : 0.55f;
                 if (k == p->season.focus && p->chip[k] < 0.99f) r_shape(x, next - 28, CHIP_W, 56, 28, 255, 255, 255, (Uint8)(60 * a), 0, 1, 1);
@@ -1055,7 +1055,7 @@ void title_draw(void)
         for (int pass = 0; pass < 2; pass++)
             for (int k = 0; k < p->episode.n; k++) {
                 float x = LEFT + ((float)k - strip_x(p->episode.x, p->episode.n, EP_SEEN, EP_PITCH, EP_W)) * EP_PITCH;
-                if (x < -EP_W - 30 || x > W || (k == p->episode.focus) != pass) continue;
+                if (x < -EP_W - 30 - U.side || x > W + U.side || (k == p->episode.focus) != pass) continue;
                 draw_episode(p, season_begin(p) + k, x, next + 56, a);
                 hit(x, next + 56, EP_W, EP_H, EPISODES, k);
             }
@@ -1073,7 +1073,7 @@ void title_draw(void)
             for (int k = 0; k < p->likes.n; k++) {
                 float x = LEFT + ((float)k - strip_x(p->likes.x, p->likes.n, LIKE_SEEN, PITCH, CARD_W)) * PITCH;
                 const Card *c = &p->like_cards[k];
-                if (x < -CARD_W - 30 || x > W || (k == p->likes.focus) != pass || next > H) continue;
+                if (x < -CARD_W - 30 - U.side || x > W + U.side || (k == p->likes.focus) != pass || next > H) continue;
                 draw_picture(c->poster, c->failed || !p->like[k].poster[0] ? p->like[k].title : NULL, x, next + 44, CARD_W, CARD_H, 0.12f, c->s, c->in, a);
                 hit(x, next + 44, CARD_W, CARD_H, LIKE, k);
             }

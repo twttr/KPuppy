@@ -28,6 +28,7 @@ extern struct Ui {
     int measure; /* part() counts */
     int w, h;
     int top, foot; /* upright: how high what's left free over it is (the camera's), and what's under the system's line at its foot */
+    int side, over; /* the picture behind everything goes so far past the space that's drawn in: at either side, or upright at the top */
     int touch;  /* the view for fingers: there are buttons for what a remote has keys for */
     int finger; /* in it, the last to be used was a finger, not a key: nothing is lit as in focus, and what's in sight doesn't follow the focus */
     const float *held; /* what a finger is moving now, which spring() leaves alone */

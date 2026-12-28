@@ -203,9 +203,11 @@ static float soft_step(float t)
     return t * t * (3 - 2 * t);
 }
 
-#define PIC_H (TALL ? W * 4 / 5 : H) /* how high the picture behind everything is */
+/* The picture behind everything: it goes to the screen's edges, under the camera too. */
+#define PIC_W (W + 2 * U.side)
+#define PIC_H (TALL ? W * 4 / 5 + U.over : H)
 
-/* How much of a picture is kept at a place on the screen: less where the words go, from the left, the foot and the top. */
+/* How much of the picture is kept at a place in it: less where the words go, from the left, the foot and the top. */
 static float kept(float x, float y)
 {
     if (TALL) return 0.75f * (1 - soft_step((y - 0.3f * PIC_H) / (0.7f * PIC_H))) * (1 - 0.4f * soft_step(1 - y / 200)); /* it ends before the screen does */
@@ -219,7 +221,7 @@ static const Tex *veil(void)
     static unsigned char px[96 * 54 * 4];
     Tex **t = &both[TALL];
     if (*t) return *t;
-    float sx = TALL ? W / 96.0f : 20, sy = TALL ? PIC_H / 54.0f : 20;
+    float sx = TALL ? PIC_W / 96.0f : 20, sy = TALL ? PIC_H / 54.0f : 20;
     for (int y = 0; y < 54; y++)
         for (int x = 0; x < 96; x++) px[(y * 96 + x) * 4 + 3] = (unsigned char)(255 * (1 - kept((x + 0.5f) * sx, (y + 0.5f) * sy)) + 0.5f);
     return *t = r_tex(px, 96, 54);
@@ -249,7 +251,7 @@ static void want_picture(Uint32 now)
     if (!it || (S.screen != HOME && S.screen != TITLE) || now - focus_moved < 280) return;
     if (S.pic_asked > 0 && S.pic_asked != it->id && job_drop(TAG_PICTURE, S.pic_asked, 0)) S.pic_asked = 0; /* passed by before its turn came */
     Tex *card = title_item() ? NULL : home_poster();
-    if (card && it->id != S.pic_id) show_picture(r_tex_bake(card, veil(), 480, TALL ? 384 : 270), 1, it->id); /* till the wide one is here */
+    if (card && it->id != S.pic_id) show_picture(r_tex_bake(card, veil(), 480, TALL ? 480 * PIC_H / PIC_W : 270), 1, it->id); /* till the wide one is here */
     if (picture_late(now)) {
         if (S.pic && S.pic_in > 0) S.dirty = 1;
         if (it->poster[0] && S.pic_stood_in != it->id) { /* the poster, blurred, till the wide one is here */
@@ -357,13 +359,13 @@ static void take(Result *r)
 static void darken(Result *r)
 {
     if (r->tag != TAG_PICTURE) return;
-    float s = fmaxf((float)W / r->w, (float)PIC_H / r->h); /* where r_cover() puts it */
-    float x0 = (r->w - W / s) / 2, y0 = (r->h - PIC_H / s) / 4;
+    float s = fmaxf((float)PIC_W / r->w, (float)PIC_H / r->h); /* where r_cover() puts it */
+    float x0 = (r->w - PIC_W / s) / 2, y0 = (r->h - PIC_H / s) / 4;
     float *left = malloc((size_t)r->w * sizeof *left);
     if (!left) return;
-    for (int x = 0; x < r->w; x++) left[x] = kept((x - x0) * s, 200) / kept(W, 200);
+    for (int x = 0; x < r->w; x++) left[x] = kept((x - x0) * s, 200) / kept(PIC_W, 200);
     for (int y = 0; y < r->h; y++) {
-        float keep = kept(W, (y - y0) * s);
+        float keep = kept(PIC_W, (y - y0) * s);
         unsigned char *p = r->rgba + (size_t)y * r->w * 4;
         for (int x = 0; x < r->w; x++, p += 4)
             for (int k = 0; k < 3; k++) p[k] = (unsigned char)(p[k] * keep * left[x] + (TALL ? (1 - keep) * (k == 2 ? 15 : 12) : 0) + 0.5f);
@@ -374,15 +376,15 @@ static void darken(Result *r)
 /* What glass refracts, and what's shown of a blurred picture. */
 static void draw_behind(float in)
 {
-    int plain = S.screen == LOGIN || S.screen == SETTINGS || S.screen == GRID;
+    int plain = S.screen == LOGIN || S.screen == SETTINGS || (S.screen == GRID && !grid_asks_name());
     if (!S.pic || plain || TALL || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
     if (plain || !S.pic) {
         r_image(S.glow, -500, -700, 1700, 1500, 176, 34, 46, 120, 0);
         r_image(S.glow, TALL ? -100 : 900, TALL ? H - 1000 : 300, 1500, 1300, 40, 60, 150, 110, 0);
     }
     if (plain) return;
-    if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, PIC_H, 255, 255);
-    if (S.pic) r_cover_shaded(S.pic, 0, 0, W, PIC_H, 255, (Uint8)(255 * in));
+    if (S.pic_old) r_cover_shaded(S.pic_old, -U.side, -U.over, PIC_W, PIC_H, 255, 255);
+    if (S.pic) r_cover_shaded(S.pic, -U.side, -U.over, PIC_W, PIC_H, 255, (Uint8)(255 * in));
 }
 
 /* How blurred the screen's picture is: between a blurred one and a sharp one, a third of the fade is spent on it, and the
@@ -403,9 +405,9 @@ static void draw_behind_words(float shade)
         r_backdrop_image(S.pic != NULL, 255, dim);
         return;
     }
-    if (S.pic_old && !S.pic_old_soft) r_cover_shaded(S.pic_old, 0, 0, W, PIC_H, lit, 255);
-    if (!S.pic_old) r_cover_shaded(S.pic, 0, 0, W, PIC_H, lit, (Uint8)(255 * S.pic_in)); /* over the same dark as in the backdrop */
-    else if (!S.pic_soft) r_cover_shaded(S.pic, 0, 0, W, PIC_H, lit, S.pic_old_soft ? 255 : (Uint8)(255 * S.pic_in));
+    if (S.pic_old && !S.pic_old_soft) r_cover_shaded(S.pic_old, -U.side, -U.over, PIC_W, PIC_H, lit, 255);
+    if (!S.pic_old) r_cover_shaded(S.pic, -U.side, -U.over, PIC_W, PIC_H, lit, (Uint8)(255 * S.pic_in)); /* over the same dark as in the backdrop */
+    else if (!S.pic_soft) r_cover_shaded(S.pic, -U.side, -U.over, PIC_W, PIC_H, lit, S.pic_old_soft ? 255 : (Uint8)(255 * S.pic_in));
     r_backdrop_image(1, (Uint8)(255 * blurred), dim);
 }
 
@@ -447,7 +449,7 @@ enum { MORE_W = 420 };
 #define MORE_ROW (TALL ? 84 : 72)
 #define MORE_X (TABS_X + (TABS + 1) * TAB_WIDE - MORE_W)
 
-static int has_tabs(void) { return PHONE && (S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || (S.screen == GRID && grid_is_part())); }
+static int has_tabs(void) { return PHONE && (S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || (S.screen == GRID && (grid_is_part() || grid_asks_name()))); }
 static int is_other(int part) { for (int i = 0; i < OTHERS; i++) if (others[i] == part) return 1; return 0; }
 static int more_open(void) { return S.more || (S.menu && !U.finger && is_other(S.pill)); }
 static int more_rows(void) { int n = 0; for (int i = 0; i < OTHERS; i++) n += has_part(others[i]); return n; }
@@ -477,10 +479,10 @@ static void draw_tabs(void)
 {
     float a = S.more_in, y = (float)more_y();
     int on = S.menu && !U.finger, now = on ? S.pill : S.part;
-    if (S.screen == SETTINGS || S.screen == GRID) put(U.bold, 44, part_name(S.part), LEFT, 80, 0, 0, 1);
+    if (S.screen == SETTINGS || (S.screen == GRID && grid_is_part())) put(U.bold, 44, part_name(S.part), LEFT, 80, 0, 0, 1);
     static Tex *dark; /* what's under the bar is dimmed */
     if (!dark) dark = gfx_gradient(1, 0, 0.9f);
-    r_image(dark, 0, (float)TABS_Y - 50, W, (float)(H - TABS_Y + 50), 255, 255, 255, 255, 0);
+    r_image(dark, (float)-U.side, (float)TABS_Y - 50, PIC_W, (float)(H - TABS_Y + 50), 255, 255, 255, 255, 0);
     if (a > 0) {
         r_shape(MORE_X, y, MORE_W, (float)(more_rows() * MORE_ROW + 24), 40, 34, 34, 40, (Uint8)(252 * a), 0, 1, 1);
         y += 12;
@@ -630,11 +632,12 @@ static void render(float dt, const VideoInfo *v)
         part("backdrop (only when it changes)");
         r_frame_begin(12, 12, 15);
         /* a poster in place of a wide frame is shown blurred */
-        U.blurred = S.screen == HOME || S.screen == TITLE ? blurred_now() : 0;
+        int asks = S.screen == GRID && grid_asks_name(); /* over the home screen */
+        U.blurred = S.screen == HOME || S.screen == TITLE || asks ? blurred_now() : 0;
         if (S.screen == PLAYER) {
             r_backdrop_image(1, 255, 90);
             player_draw(v);
-        } else if (S.screen == HOME || S.screen == TITLE) {
+        } else if (S.screen == HOME || S.screen == TITLE || asks) {
             /* a title's page has more to read over the picture, and more yet further down */
             float shade = S.screen == TITLE ? 0.72f - 0.32f * title_down() : 1;
             draw_behind_words(shade);
@@ -666,6 +669,7 @@ static void render(float dt, const VideoInfo *v)
         }
     }
     if (has_tabs()) draw_tabs();
+    if (S.screen == GRID && grid_asks_name()) grid_draw(1);
     if (title_menu()) title_menu_draw();
     if (S.message[0]) {
         if ((Sint32)(S.message_until - SDL_GetTicks()) <= 0) {
@@ -865,6 +869,12 @@ static int point(int x, int y)
         S.dirty = 1;
         return title_point(x, y);
     }
+    if (S.screen == GRID && grid_asks_name()) {
+        grid_point(x, y);
+        if (!grid_is_open()) S.screen = HOME;
+        S.dirty = 1;
+        return 0;
+    }
     if (has_tabs() && !player_asked()) {
         int part = tab_under(x, y), was = S.more;
         if (U.finger) S.more = part == PARTS && !was;
@@ -951,6 +961,8 @@ static void fit(void)
     int was = TALL;
     U.top = upright ? S.side * wide / w : 0;
     U.foot = U.top * 34 / 47; /* the line's place on an iPhone, which has both or none */
+    U.side = upright || !S.side ? 0 : S.side * high / h + 1; /* (rounded up) */
+    U.over = U.top ? U.top + 1 : 0;
     W = upright || h * wide > w * high ? wide : w * high / h;
     H = upright || h * wide > w * high ? h * wide / w : high;
     if (was != TALL && S.pic_id) { /* its shade is of the other form */
@@ -978,7 +990,7 @@ static float free_part(void) { return (float)S.side / (TALL ? whole_h() : whole_
 static int tap(int x, int y)
 {
     if (S.screen == LOGIN) return sign_in_to(tab_at(x, y));
-    int leads_back = S.screen == TITLE || (S.screen == GRID && !grid_is_part());
+    int leads_back = S.screen == TITLE || (S.screen == GRID && !grid_is_part() && !grid_asks_name());
     if (leads_back && !title_menu() && x < BACK_W && y < BACK_H) return key(SDLK_ESCAPE, 0);
     return point(x, y) || (S.screen == LOADING && S.message[0]) ? key(SDLK_RETURN, 0) : 1;
 }
@@ -1053,7 +1065,7 @@ static int finger(const SDL_TouchFingerEvent *f)
 static void finger_rests(void)
 {
     S.pressed = 0;
-    if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || S.more || (has_tabs() && S.pressed_y >= TABS_Y) || !point(S.pressed_x, S.pressed_y)) return;
+    if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || S.more || (S.screen == GRID && grid_asks_name()) || (has_tabs() && S.pressed_y >= TABS_Y) || !point(S.pressed_x, S.pressed_y)) return;
     if (holdable()) hold(), S.ok_done = 1;
 }
 

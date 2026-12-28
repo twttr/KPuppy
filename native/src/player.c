@@ -1417,7 +1417,7 @@ void player_draw(const VideoInfo *v)
     if (!v->shown || v->buffering) draw_spinner(W / 2.0f, CENTRE, 34, 1);
     static Tex *scrim;
     if (!scrim) scrim = gfx_gradient(1, 0, 0.86f);
-    if (a > 0) r_image(scrim, 0, 520 + LOW, W, H - 520 - LOW, 255, 255, 255, (Uint8)(255 * a), 0);
+    if (a > 0) r_image(scrim, (float)-U.side, 520 + LOW, W + 2 * U.side, H - 520 - LOW, 255, 255, 255, (Uint8)(255 * a), 0);
     if (v->shown && (P.said[0] || P.list == STYLE)) { /* with a line to look at while they're being changed */
         float foot = 990 + LOW - (P.list == STYLE ? 390 : 310) * a, up = places[settings.subs_place];
         if (TALL) foot = CENTRE + W * 9 / 32.0f + 160, up = 0; /* right below the film, which has bars there */
