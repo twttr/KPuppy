@@ -1,53 +1,21 @@
 /* What the rows of the home screen hold and what's done with them, with no screen, no network and no focus: rows.c alone. */
-#undef NDEBUG
-#include "disk.h"
+#include "alone.h"
 #include "grid.h"
 #include "rows.h"
-#include "settings.h"
-#include "title.h"
-#include <assert.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
-/* What the rows ask of others: kept, to be looked at. */
-static struct { char path[300], post[100]; int tag, a, b; } jobs[60];
-static int jobs_n;
-static char done[200];
-Settings settings = { .watching = 1 };
-void job_api(const char *path, const char *post, int tag, int a, int b)
-{
-    snprintf(jobs[jobs_n].path, sizeof jobs->path, "%s", path);
-    snprintf(jobs[jobs_n].post, sizeof jobs->post, "%s", post ? post : "");
-    jobs[jobs_n].tag = tag, jobs[jobs_n].a = a, jobs[jobs_n++].b = b;
-}
-void net_hold(int on) { (void)on; }
-Reply http(const char *url, const char *post, const char *bearer) { (void)url; (void)post; (void)bearer; return (Reply){ 0 }; }
-Reply http_piece(const char *url, int n) { (void)url; (void)n; return (Reply){ 0 }; }
-int stream_status(const char *url) { (void)url; return 0; }
-void message(const char *s, Uint32 ms) { (void)ms; snprintf(done, sizeof done, "says %s", s); }
-void title_open(const Item *it) { snprintf(done, sizeof done, "title %d", it->id); }
 void grid_open(const char *type, const char *name, int genre) { snprintf(done, sizeof done, "catalogue %s %s %d", type, name, genre); }
 void grid_list(int what, int id, const char *name) { snprintf(done, sizeof done, "list %d %d %s", what, id, name); }
 void grid_name(void) { snprintf(done, sizeof done, "new folder"); }
 
-/* The cinema answers the last question about a row. */
 static unsigned answer(int tag, int a, int status, const char *body)
 {
-    for (int i = jobs_n - 1; i >= 0; i--) {
-        if (jobs[i].tag != tag || jobs[i].a != a) continue;
-        Result r = { .tag = tag, .a = a, .b = jobs[i].b, .status = status, .body = (char *)body };
-        return rows_take(&r);
-    }
-    assert(!"it wasn't asked for");
-    return 0;
+    Result r = answer_of(tag, a, status, body);
+    return rows_take(&r);
 }
 
 int main(void)
 {
-    char dir[] = "/tmp/kpuppy-rows-XXXXXX";
-    assert(mkdtemp(dir));
-    disk_init(dir);
+    alone();
 
     /* one answer makes two rows: series with new episodes, and the others */
     rows_open(HOME_ROWS, "Главная");
