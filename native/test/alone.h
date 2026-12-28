@@ -11,7 +11,9 @@
 static struct { char path[300], post[100]; int tag, a, b; } jobs[60];
 static int jobs_n;
 static char done[200];
+#ifndef ITS_OWN_SETTINGS
 Settings settings = { .watching = 1 };
+#endif
 void job_api(const char *path, const char *post, int tag, int a, int b)
 {
     snprintf(jobs[jobs_n].path, sizeof jobs->path, "%s", path);
@@ -38,10 +40,10 @@ static Result answer_of(int tag, int a, int status, const char *body)
     return (Result){ .tag = tag, .a = a, .b = jobs[asked(tag, a)].b, .status = status, .body = (char *)body };
 }
 
+static char dir[] = "/tmp/kpuppy-test-XXXXXX";
 /* The disk begins empty. */
 static void alone(void)
 {
-    static char dir[] = "/tmp/kpuppy-test-XXXXXX";
     assert(mkdtemp(dir));
     disk_init(dir);
 }

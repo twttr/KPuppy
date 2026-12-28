@@ -19,6 +19,7 @@
 #include "net.h"
 #include "platform.h"
 #include "player.h"
+#include "settings_screen.h"
 #include "settings.h"
 #include "title.h"
 #include "ui.h"
@@ -1112,6 +1113,7 @@ int main(int argc, char *argv[])
     disk_init(data);
     player_init(data);
     settings_init(data); /* (it knows which cinema it was) */
+    U.touch = U.finger = settings_touch();
     net_decoded = darken;
     net_start(ca);
     video_see_through(S.win);

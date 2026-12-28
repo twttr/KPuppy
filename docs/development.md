@@ -5,7 +5,7 @@ history up to the tag `v0.0.9`.
 
 | Folder | What's there |
 |---|---|
-| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen and `rows.c` what it holds, `title.c` a title's page, `player.c` the player, `grid.c` the catalogue and the search and `catalogue.c` what they hold, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
+| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen and `rows.c` what it holds, `title.c` a title's page, `player.c` the player, `grid.c` the catalogue and the search and `catalogue.c` what they hold, `settings_screen.c` the settings and `settings.c` what's kept of them, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
 | `native/platform` | what each system does its own way, in a folder of its own: `webos`, `android`, `ios`, and `desktop` for a computer. `video.c` there plays the film, `platform.c` has the rest. `pictures.c` is for the systems with libwebp and libjpeg-turbo |
 | `native/homeplus` | the renderer |
 | `native/test` | the tests, and `fake_kinopub.py` and `fake_vokino.py`, stand-ins for the cinemas |
@@ -37,8 +37,8 @@ what a system's remote sends into those (LG's numbers and scancodes are in `plat
 ## Screens
 
 A screen is to be two files: what it holds and what can be done with it, and how that's drawn, moved and pointed at. The first knows no focus, no finger
-and no place on the screen, so keys, fingers and a system's own controls all call the same, and it's tested by itself (`test/rows_test.c`, `test/catalogue_test.c`).
-`rows.c` with `home.c` and `catalogue.c` with `grid.c` are such pairs; the other screens still have both in one file.
+and no place on the screen, so keys, fingers and a system's own controls all call the same, and it's tested by itself (`test/rows_test.c`, `test/catalogue_test.c`,
+`test/settings_test.c`). `rows.c` with `home.c`, `catalogue.c` with `grid.c` and `settings.c` with `settings_screen.c` are such pairs; the other screens still have both in one file.
 
 ## Fingers
 
