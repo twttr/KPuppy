@@ -26,6 +26,6 @@ void player_tick(Uint32 now, const VideoInfo *v);
 void player_update(float dt, const VideoInfo *v);
 void player_draw(const VideoInfo *v);
 
-/* main.c's: the film's screen comes or goes. told: what's watched is still on its way to the cinema (TAG_MARK) */
+/* app.c's: the film's screen comes or goes. told: what's watched is still on its way to the cinema (TAG_MARK) */
 void player_screen(int on, int told);
 #endif

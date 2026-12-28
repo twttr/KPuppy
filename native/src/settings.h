@@ -24,5 +24,5 @@ void settings_channel(int id); /* it's being watched */
 int settings_touch(void);       /* the view is the one for fingers */
 void settings_remind(void); /* says so when the subscription is about to end, once a day */
 void settings_take(Result *r);
-void sign_out(void); /* main.c's */
+void sign_out(void); /* app.c's */
 #endif
