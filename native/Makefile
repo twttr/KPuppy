@@ -7,7 +7,7 @@
 # The TV's build needs WEBOS_SDK, the toolchain of openlgtv/buildroot-nc4, and KPUPPY_CLIENT_SECRET (CI has it as
 # the secret VITE_CLIENT_SECRET) in the environment to sign in.
 
-COMMON := src/mkv.c src/main.c src/rows.c src/home.c src/ui.c src/title.c src/player.c src/settings.c src/grid.c src/subs.c src/net.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
+COMMON := src/mkv.c src/main.c src/rows.c src/home.c src/ui.c src/title.c src/player.c src/settings.c src/catalogue.c src/grid.c src/subs.c src/net.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
 WEBOS := platform/webos/platform.c platform/webos/video.c platform/pictures.c
 DESKTOP := platform/desktop/platform.c platform/desktop/video.c platform/pictures.c
 HEADERS := $(wildcard src/*.h homeplus/*.h)
@@ -33,6 +33,8 @@ test:
 	build/host/test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/rows_test test/rows_test.c src/rows.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/rows_test
+	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/catalogue_test test/catalogue_test.c src/catalogue.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
+	build/host/catalogue_test
 	$(CC) -shared -fPIC -o build/host/libluna-service2.so.3 test/fake_bus.c
 	ln -sf libluna-service2.so.3 build/host/libglib-2.0.so.0 # the same file, so one copy of what it keeps
 	$(CC) $(CFLAGS) $(SANITIZE) -rdynamic -o build/host/video_test test/video_test.c platform/webos/platform.c platform/webos/video.c src/log.c src/words.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread -ldl

@@ -5,7 +5,7 @@
 #include "cinema.h"
 #include "ui.h"
 
-enum { TAG_GRID = 60 }; /* its answers' tags begin here, and end before settings.h's */
+enum { TAG_GRID = 60 /* catalogue.h's first */ }; /* its answers' tags begin here, and end before settings.h's */
 
 /* type: a List's, and it's to stay; name: how it's called; genre 0: all. */
 void grid_open(const char *type, const char *name, int genre);
