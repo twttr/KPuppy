@@ -25,7 +25,7 @@ data="$(xcrun simctl get_app_container "$SIM" $ID data)/Library/Application Supp
 mkdir -p "$data" # signed in already: a runner has no GPU, and all takes its time
 echo '{"access":"a","refresh":"r","expires":9999999999}' >"$data/tokens.json"
 shot() { # once the log has it: a name, what's waited for, how much longer
-    for _ in $(seq 150); do
+    for _ in $(seq 240); do
         if grep -q "$2" $OUT/kpuppy.log; then
             sleep "$3"
             xcrun simctl io "$SIM" screenshot --type=jpeg "$OUT/$1.jpg"
@@ -43,9 +43,9 @@ shot 1-home 'rows: as the cinema has them' 5
 xcrun simctl terminate "$SIM" $ID
 mv $OUT/kpuppy.log $OUT/first.log
 # the home screen dragged; a film's page; the film from its start; its bar shown, and a jump by it; the list of TVs
-script="30000 drag 1400,900,500,900;45000 tap 200,900;75000 tap 568,689;80000 play;120000 tap 900,300;122000 tap 1240,1048;134000 tap 900,300;136000 tap 1800,80;160000 quit"
+script="30000 drag 1400,900,500,900;45000 tap 200,900;46000 said items/similar;75000 tap 568,689;80000 said playing, shown;120000 tap 900,300;122000 tap 1240,1048;134000 tap 900,300;136000 tap 1800,80;160000 quit"
 # the same on a phone, which has 900 lines and what's under the camera left free
-[ -z "${2:-}" ] || script="30000 drag 1200,700,500,700;45000 tap 200,700;75000 tap 200,688;80000 play;120000 tap 800,250;122000 tap 1000,688;134000 tap 800,250;136000 tap 1540,80;160000 quit"
+[ -z "${2:-}" ] || script="30000 drag 1200,700,500,700;45000 tap 200,700;46000 said items/similar;75000 tap 200,688;80000 said playing, shown;120000 tap 800,250;122000 tap 1000,688;134000 tap 800,250;136000 tap 1540,80;160000 quit"
 export SIMCTL_CHILD_KPUPPY_SCRIPT=$script
 xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
 shot 2-title 'page of title' 5

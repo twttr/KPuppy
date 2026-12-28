@@ -204,7 +204,7 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
 ANEW = "1000 Return;2300 Return;6000 Return;9000 Escape;10000 Right;10100 Return;14000 Return;17000 shot /dev/null;17500 quit"
 RUNS += ((CAST, ["video: shown on a TV", "video: shown here", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200", "KPUPPY_AIRPLAY": "1"}),)
 # a phone with a camera in its screen: a film, a jump, the voices; the settings, longer than the screen
-PHONE = """1500 drag 1300,700,500,700;2600 tap 200,700;5000 shot /dev/null;5100 tap 200,688;6000 play;9500 tap 800,300;10300 tap 1000,688;11300 shot /dev/null;11400 tap 200,825;12300 shot /dev/null;12400 Escape;13000 Escape;
+PHONE = """1500 drag 1300,700,500,700;2600 tap 200,700;5000 shot /dev/null;5100 tap 200,688;6000 said play: 1080p;9500 tap 800,300;10300 tap 1000,688;11300 shot /dev/null;11400 tap 200,825;12300 shot /dev/null;12400 Escape;13000 Escape;
 13600 Escape;15000 Escape;17000 tap 1225,80;18500 drag 500,800,500,300;20000 shot /dev/null;20500 quit"""
 RUNS += ((PHONE, ["drawn as 1730 x 900", "page of title", "play: a finger's jump to", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "1688", "KPUPPY_H": "780", "KPUPPY_SIDE": "94"}),)
 RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {}),)
