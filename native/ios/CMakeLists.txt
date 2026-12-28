@@ -1,6 +1,6 @@
 # The iPad's and the iPhone's app, made into an Xcode project:
 #   native/ios/deps.sh iphoneos && cmake -G Xcode -S native/ios -B native/build/ios/app -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64
-# SDL2 has no scenes, without which an app built with iOS 27's SDK doesn't start: Xcode 26 it is.
+# SDL2 has no scenes, without which an app built with iOS 27's SDK doesn't start: docs/development.md says what to do after Xcode 27.
 cmake_minimum_required(VERSION 3.24)
 project(KPuppy C OBJC)
 set(NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/..)
