@@ -289,7 +289,7 @@ static void take(Result *r)
     S.dirty = 1;
     /* what the cinema left behind answers is of no use, but for the places that are being saved */
     if (r->from != cinema && !(r->tag >= TAG_PLAYER && r->tag < TAG_GRID)) return;
-    if (r->status == 401 && (home_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
+    if (r->status == 401 && (rows_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (S.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         cinema->sign_out();
         player_forget();
         player_leave();
@@ -1195,7 +1195,7 @@ int main(int argc, char *argv[])
             if (S.code_shown) job_call(cinema->poll_code, NULL, TAG_POLL, 0);
             else ask_code();
         }
-        if (S.screen == HOME) home_tick();
+        if (S.screen == HOME) rows_tick();
         if (!S.hidden) want_picture(now); /* (iOS lets nobody draw in the background) */
         if (S.screen == GRID && grid_tick(now)) S.dirty = 1;
         VideoInfo v = video_info();
