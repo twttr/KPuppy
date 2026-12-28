@@ -47,7 +47,7 @@ script="30000 drag 1400,900,500,900;45000 tap 200,900;46000 said items/similar;7
 # the same on a phone, which stands upright: 800 wide, and the film's bar is so far from the foot
 if [ -n "${2:-}" ]; then
     high=$(sed -n 's/.*drawn as 800 x \([0-9]*\),.*/\1/p' $OUT/first.log | tail -1)
-    script="30000 drag 700,900,200,900;45000 tap 150,800;46000 said items/similar;75000 tap 200,776;80000 said playing, shown;120000 tap 400,300;122000 tap 500,$((high - 360));134000 tap 400,300;136000 tap 650,80;160000 quit"
+    script="30000 drag 700,900,200,900;45000 tap 150,800;46000 said items/similar;75000 tap 200,776;80000 said playing, shown;120000 tap 400,300;122000 tap 500,$((high - 284));134000 tap 400,300;136000 tap 650,80;160000 quit"
 fi
 export SIMCTL_CHILD_KPUPPY_SCRIPT=$script
 xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID
