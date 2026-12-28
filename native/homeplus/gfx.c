@@ -290,6 +290,16 @@ static int icon_inside(int kind, float x, float y)
         if (cx >= 0 && cy <= 0 && rr < 0.42f) return rr < 0.1f || fabsf(rr - 0.2f) < T / 2 || fabsf(rr - 0.34f) < T / 2;
         return in_ring_rrect(x, y, 0, 0, 0.42f, 0.33f, 0.06f, T);
     }
+    case ICON_SEARCH: /* a magnifying glass */
+        return fabsf(sqrtf((x + 0.07f) * (x + 0.07f) + (y + 0.07f) * (y + 0.07f)) - 0.27f) < T / 2 || sd_segment(x, y, 0.14f, 0.14f, 0.37f, 0.37f) < T * 0.6f;
+    case ICON_FILM: /* a piece of film: its frame, and holes along both sides */
+        if (!in_rrect(x, y, 0, 0, 0.41f, 0.33f, 0.07f)) return 0;
+        if (in_rrect(x, y, 0, 0, 0.17f, 0.33f - T, 0.02f)) return 0;
+        for (int i = -1; i < 2; i++) if (in_rrect(fabsf(x), y, 0.29f, i * 0.19f, 0.052f, 0.052f, 0.015f)) return 0;
+        return 1;
+    case ICON_MORE: /* three dots */
+        for (int i = -1; i < 2; i++) if ((x - i * 0.3f) * (x - i * 0.3f) + y * y < 0.085f * 0.085f) return 1;
+        return 0;
     case ICON_DISLIKE: y = -y; /* fall through */
     case ICON_LIKE: /* a thumb: the cuff, the fist, the thumb leaning over it */
         return in_rrect(x, y, -0.32f, 0.14f, 0.075f, 0.23f, 0.04f) || in_rrect(x, y, 0.10f, 0.14f, 0.28f, 0.23f, 0.10f) ||

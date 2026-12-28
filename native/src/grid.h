@@ -18,6 +18,7 @@ void grid_name(void);            /* a new folder of bookmarks */
 void grid_close(void);
 const Item *grid_item(void);      /* the title in focus, or NULL */
 int grid_is_open(void);
+int grid_asks_name(void);        /* it's a new folder's name with fingers: a window over the screen it was asked for from */
 int grid_is_part(void);          /* it's the search or the channels, parts of the menu */
 int grid_asked(const Result *r); /* an API answer it still waits for */
 void grid_take(Result *r);

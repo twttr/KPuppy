@@ -16,16 +16,20 @@ typedef struct {
     Tex *t;
     Font *f;
     int px, max, w, h;
+    float dense, tw, th; /* how many of the screen's pixels it has for one of ours; as large as it's drawn */
     Uint32 used; /* when: those nobody draws any more go */
     char *s;
 } Word;
 static Word words[160];
 static int made; /* in this frame: each takes milliseconds */
 
+/* A TV has a pixel for each of ours. A phone has more, and is held close. */
+static float dense(void) { return PHONE ? fmaxf(1, r_density()) : 1; }
+
 static int has_word(Font *f, int px, const char *s, int max)
 {
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
-        if (words[i].s && words[i].f == f && words[i].px == px && words[i].max == max && !strcmp(words[i].s, s)) return 1;
+        if (words[i].s && words[i].f == f && words[i].px == px && words[i].max == max && words[i].dense == dense() && !strcmp(words[i].s, s)) return 1;
     return 0;
 }
 
@@ -33,10 +37,11 @@ static int has_word(Font *f, int px, const char *s, int max)
 static Word *word(Font *f, int px, const char *s, int max)
 {
     Word *old = &words[0];
+    float k = dense();
     if (!s || !*s) return NULL;
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
         Word *w = &words[i];
-        if (w->s && w->f == f && w->px == px && w->max == max && !strcmp(w->s, s)) {
+        if (w->s && w->f == f && w->px == px && w->max == max && w->dense == k && !strcmp(w->s, s)) {
             w->used = SDL_GetTicks();
             return w;
         }
@@ -45,8 +50,10 @@ static Word *word(Font *f, int px, const char *s, int max)
     made++;
     r_tex_free(&old->t);
     free(old->s);
-    *old = (Word){ .f = f, .px = px, .max = max, .used = SDL_GetTicks(), .s = strdup(s) };
-    old->t = text_render(f, (float)px, s, max, &old->w, &old->h);
+    *old = (Word){ .f = f, .px = px, .max = max, .dense = k, .used = SDL_GetTicks(), .s = strdup(s) };
+    old->t = text_render(f, (float)px * k, s, k > 1 && max > 0 ? (int)((float)max * k) + 2 : max, &old->w, &old->h);
+    old->tw = (float)old->w / k, old->th = (float)old->h / k;
+    old->w = (int)ceilf(old->tw), old->h = (int)ceilf(old->th);
     return old;
 }
 
@@ -62,6 +69,12 @@ int text_w(Font *f, int px, const char *s)
     return w ? w->w : 0;
 }
 
+int px_for(Font *f, int px, const char *s, int max)
+{
+    while (px > 20 && text_w(f, px, s) > max) px--;
+    return px;
+}
+
 int put_grey(Font *f, int px, const char *s, float x, float y, int max, int align, float alpha, int grey)
 {
     if (made >= 2 && alpha < 0.35f && s && *s && !has_word(f, px, s, max)) { /* words that only begin to show may come over a few frames */
@@ -70,7 +83,8 @@ int put_grey(Font *f, int px, const char *s, float x, float y, int max, int alig
     }
     Word *w = alpha > 0.004f ? word(f, px, s, max) : NULL;
     if (!w || !w->t) return 0;
-    r_image(w->t, roundf(x - align * w->w / 2.0f), roundf(y - w->h / 2.0f), (float)w->w, (float)w->h, (Uint8)grey, (Uint8)grey, (Uint8)grey, (Uint8)(alpha * 255), 0);
+    float k = w->dense; /* (on whole pixels) */
+    r_image(w->t, roundf((x - align * w->tw / 2.0f) * k) / k, roundf((y - w->th / 2.0f) * k) / k, w->tw, w->th, (Uint8)grey, (Uint8)grey, (Uint8)grey, (Uint8)(alpha * 255), 0);
     return w->w;
 }
 
@@ -111,6 +125,16 @@ int put_lines(Font *f, int px, const char *s, float x, float y, int max, int lin
     const Wrapped *w = wrap(f, px, s, max, lines);
     for (int i = 0; !measure && i < w->n; i++) put(f, px, w->line[i], x, y + i * step, max, 0, alpha);
     return w->n;
+}
+
+float put_middle(Font *f, int px, const char *s, float y, int max, float alpha)
+{
+    if (!TALL) return put(f, px, s, W / 2.0f, y, max, 1, alpha), 0;
+    if (!s || !*s) return 0;
+    const Wrapped *w = wrap(f, px, s, ROOM, 4);
+    float step = (float)px * 1.35f;
+    for (int i = 0; i < w->n; i++) put(f, px, w->line[i], W / 2.0f, y + (float)i * step, ROOM, 1, alpha);
+    return (float)(w->n - 1) * step;
 }
 
 /* Lets go of the words nobody draws any more. */
@@ -201,7 +225,7 @@ void keep_picture(Card *c, const char *url, int near, int tag, int a, int b, int
     if (near && !c->asked && !c->failed && *url) {
         c->asked = 1;
         c->rank = rank;
-        job_image(url, tag, a, b, w, h, rank);
+        job_image(url, tag, a, b, (int)((float)w * dense()), (int)((float)h * dense()), rank);
     } else if (!near && c->poster) {
         r_tex_free(&c->poster);
         c->asked = 0;
@@ -252,6 +276,12 @@ int strip_move(int n, int *focus, int *first, int seen, int dx)
     return 1;
 }
 
+float strip_x(float x, int n, int seen, int pitch, int w)
+{
+    float more = (float)(ROOM + pitch - w) / (float)pitch - (float)seen, last = (float)(n - seen - 1); /* the last step is so much shorter */
+    return PHONE && n > seen && more > 0 && x > last ? last + (x - last) * fmaxf(0, 1 - more) : x;
+}
+
 void glass(float x, float y, float w, float h, float radius, float legible, float alpha)
 {
     Glass g = { .x = x, .y = y, .w = w, .h = h, .radius = radius, .legible = legible, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = alpha, .blurred = U.blurred };
@@ -274,10 +304,16 @@ void clock_text(char *s, size_t cap, int ms)
     else snprintf(s, cap, "%d:%02d", t / 60, t % 60);
 }
 
-void draw_about(const Item *it, float foot, float a)
+/* A line doesn't break inside it. */
+static void keep_together(char *s, size_t cap)
+{
+    for (char *c = s; (c = strchr(c, ' ')) && strlen(s) + 1 < cap; c += 2) memmove(c + 2, c + 1, strlen(c)), memcpy(c, "\u00a0", 2);
+}
+
+void draw_about(const Item *it, float foot, int tight, float a)
 {
     char meta[420] = "", part[60];
-#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
+#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (TALL) keep_together(part, sizeof part); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
     if (it->year) ADD("%d", it->year);
     /* before what can be long: the end of a long line is cut */
     if (it->likes + it->dislikes > 0) ADD(T("Кинопаб %d%%"), (int)(100LL * it->likes / (it->likes + it->dislikes)));
@@ -291,16 +327,18 @@ void draw_about(const Item *it, float foot, float a)
     if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
 #undef ADD
     /* from the bottom up, so its foot stays where it is */
-    int plot = put_lines(U.medium, 27, it->plot, 0, 0, 1000, PLOT_LINES, 0, 0, 1);
+    int plot = put_lines(U.medium, 27, it->plot, 0, 0, FIT(1000), PLOT_LINES, 0, 0, 1);
     float y = foot - (plot - 1) * 38;
-    if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, 1000, PLOT_LINES, 38, a * 0.86f, 0);
+    if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, FIT(1000), PLOT_LINES, 38, a * 0.86f, 0);
     else y += 38;
-    put(U.semi, 28, meta, LEFT, y - 52, W - 320, 0, a);
-    int tight = foot < 450, most = tight ? 1 : 2; /* a phone's home screen */
-    int lines = put_lines(U.bold, 68, it->title, 0, 0, 1150, most, 0, 0, 1), original = it->original[0] && !tight;
-    float top = y - 122 - (original ? 48 : 0) - (lines - 1) * 78;
-    if (original) put(U.medium, 29, it->original, LEFT, y - 104, 1100, 0, a * 0.66f);
-    put_lines(U.bold, 68, it->title, LEFT, top, 1150, most, 78, a, 0);
+    int more = TALL ? put_lines(U.semi, 28, meta, 0, 0, ROOM, 2, 0, 0, 1) - 1 : 0;
+    if (more > 0) y -= (float)more * 38, put_lines(U.semi, 28, meta, LEFT, y - 52, ROOM, 2, 38, a, 0);
+    else put(U.semi, 28, meta, LEFT, y - 52, TALL ? ROOM : W - 320, 0, a);
+    int most = tight ? 1 : 2, px = TALL ? 54 : 68, step = TALL ? 62 : 78;
+    int lines = put_lines(U.bold, px, it->title, 0, 0, FIT(1150), most, 0, 0, 1), original = it->original[0] && !tight;
+    float top = y - 122 - (original ? 48 : 0) - (lines - 1) * step;
+    if (original) put(U.medium, 29, it->original, LEFT, y - 104, FIT(1100), 0, a * 0.66f);
+    put_lines(U.bold, px, it->title, LEFT, top, FIT(1150), most, step, a, 0);
 }
 
 void draw_picture(const Tex *t, const char *title, float x, float y, float cw, float ch, float most, float s, float in, float alpha)

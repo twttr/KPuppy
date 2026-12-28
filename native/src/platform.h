@@ -25,7 +25,7 @@ void platform_log(const char *line);
 int platform_touch(void);
 /* 1: a phone, on which all is drawn larger. */
 int platform_small(void);
-/* How much of the window, as SDL counts, is under the camera or the corners at its left or right end, whichever is more. 0: nothing. */
+/* How much of the window, as SDL counts, is under the camera or the corners at the ends of its longer side, whichever is more. 0: nothing. */
 int platform_side(void);
 /* How bright the screen is (0) or how loud the sound (1), 0 to 1; to: set to that, below 0 only asked. -1: that's not for the app to do here. */
 float platform_level(int loud, float to);

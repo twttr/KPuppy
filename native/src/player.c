@@ -20,9 +20,15 @@
 enum { TAG_PLAY = TAG_PLAYER, TAG_MARK, TAG_SUBS, TAG_LOOK, TAG_SKIPS, TAG_AHEAD, TAG_NAMES, TAG_NUMBER };
 enum { VOICE, SUBS, QUALITY, SOURCE, EPISODES, NEXT, PILLS, STYLE }; /* STYLE: a list of its own, at the end of the subtitles' */
 enum { SIZE, PLACE, BACK, DELAY, STYLES };
-enum { LIST_SEEN = 8, ROW_H = 66, LIST_W = 760, PILL_H = 62, PILL_MOST = 350, PAUSE_R = 74 };
-#define PILL_Y (974 + DOWN)
+enum { LIST_SEEN = 8, ROW_H = 66, PILL_H = 62, PILL_MOST = 350, PAUSE_R = 74 };
+#define LIST_W FIT(760)
+#define SUBS_W (W - (TALL ? 60 : 220))
+#define LOW (DOWN - P.lift)
+#define MIDDLE (TALL ? DOWN / 2 : 0)
+#define PILL_Y (974 + LOW)
+#define CENTRE ((float)(H - U.top) / 2 - (DOWN < 0 ? 40 : 0)) /* the film's middle; sideways on a phone there has to be room for the words under the button */
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
+#define PAUSE_Y (TALL ? fminf(CENTRE, 540 + LOW) : CENTRE) /* over what may be offered */
 enum { SLOW = 20000, SMOOTH = 300000 }; /* ms: standing still for that long in all, with less than SMOOTH of playing between, it's too much for the network */
 enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
 enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
@@ -85,6 +91,7 @@ static struct {
     Cue *cue;
     int cues, subs_serial;
     char said[600];
+    int lift; /* how much higher all is for the buttons' rows, on a phone held upright */
     struct { float x, y, w, h; int list, k; } hit[PILLS + LIST_SEEN + 1];
     int hits;
 } P = { .list = -1, .subs = -1, .offer = -1, .other = -1 };
@@ -959,7 +966,7 @@ void player_finger(Uint32 type, int x, int y)
         from_x = x, from_y = last_y = y;
         moved = turning = 0;
         was = P.bar > 0.5f;
-        seeking = was && !busy && !P.live && P.length > 0 && P.list < 0 && y > 820 + DOWN && y < 950 + DOWN;
+        seeking = was && !busy && !P.live && P.length > 0 && P.list < 0 && y > 820 + LOW && y < 950 + LOW;
     }
     if (abs(x - from_x) > 24 || abs(y - from_y) > 24) moved = 1;
     if (seeking) {
@@ -988,11 +995,11 @@ void player_finger(Uint32 type, int x, int y)
     } else if (P.list >= 0) {
         if (player_point(x, y)) player_key(SDLK_RETURN);
         else P.list = -1;
-    } else if (offered() && x > W - LEFT - 620 && y > 690 + DOWN && y < 1010 + DOWN) {
+    } else if (offered() && x > W - LEFT - 620 && y > (TALL ? 620 : 690) + LOW && y < 1010 + DOWN) {
         player_key(SDLK_RETURN);
     } else if (was && player_point(x, y) && P.zone) {
         player_key(SDLK_RETURN);
-    } else if (was && abs(x - W / 2) < PAUSE_R + 30 && abs(y - H / 2) < PAUSE_R + 30) {
+    } else if (was && abs(x - W / 2) < PAUSE_R + 30 && abs(y - (int)PAUSE_Y) < PAUSE_R + 30) {
         pause_or_go(&v);
     } else if (!P.live && P.length > 0 && abs(x - W / 2) > W / 6) {
         P.key_at = key_was;
@@ -1196,21 +1203,21 @@ static void draw_subs(const char *said, float foot)
         if ((next = strchr(at, '\n'))) *next++ = 0;
         /* one too long for the screen goes on in the next line, rather than lose its end */
         for (const char *rest = at; *rest && n < 8; n++) {
-            if (text_w(U.semi, px, rest) <= W - 220) {
+            if (text_w(U.semi, px, rest) <= SUBS_W) {
                 line[n++] = (char *)rest;
                 break;
             }
-            rest = text_wrap(U.semi, (float)px, W - 220, rest, cut[n], sizeof cut[n], 0);
+            rest = text_wrap(U.semi, (float)px, SUBS_W, rest, cut[n], sizeof cut[n], 0);
             line[n] = cut[n];
         }
     }
     for (int i = 0; i < n; i++) {
         float y = foot - (n - 1 - i) * step;
         int w = settings.subs_back ? text_w(U.semi, px, line[i]) : 0;
-        if (w > W - 220) w = W - 220;
+        if (w > SUBS_W) w = SUBS_W;
         if (w) r_shape((W - w) / 2.0f - 18, y - step / 2.0f, w + 36, step, 8, 0, 0, 0, settings.subs_back == 1 ? 150 : 255, 0, 1, 1);
-        for (int k = 0; k < 8 && !w; k++) put_grey(U.semi, px, line[i], W / 2.0f + 3 * cosf(k * 0.7854f), y + 3 * sinf(k * 0.7854f), W - 220, 1, 0.8f, 0);
-        put(U.semi, px, line[i], W / 2.0f, y, W - 220, 1, 1);
+        for (int k = 0; k < 8 && !w; k++) put_grey(U.semi, px, line[i], W / 2.0f + 3 * cosf(k * 0.7854f), y + 3 * sinf(k * 0.7854f), SUBS_W, 1, 0.8f, 0);
+        put(U.semi, px, line[i], W / 2.0f, y, SUBS_W, 1, 1);
     }
 }
 
@@ -1263,7 +1270,7 @@ static void draw_list(float x, float a)
         int on = k == P.row, ink = on ? 20 : 255;
         if (on) r_shape(x + 20, ry + 2, LIST_W - 40, ROW_H - 4, 22, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
         if (k == now) put_grey(U.bold, 28, "✓", x + 54, mid, 0, 1, a, ink);
-        int w = put_grey(U.semi, 28, name, x + 82, mid, !*more ? 600 : list == EPISODES ? 460 : 330, 0, a, ink);
+        int w = put_grey(U.semi, 28, name, x + 82, mid, !*more ? LIST_W - 160 : list == EPISODES ? LIST_W - 300 : 330, 0, a, ink);
         if (*more) put_grey(U.medium, 24, more, x + LIST_W - 44, mid, LIST_W - 82 - w - 74, 2, a * 0.65f, ink);
         if (P.list >= 0) hit(x + 20, ry, LIST_W - 40, ROW_H, list, k);
     }
@@ -1277,19 +1284,20 @@ static void draw_cast(const VideoInfo *v, float a)
 {
     const char *s = v->cast[0] ? v->cast : T("На телевизор");
     int w = text_w(U.semi, 27, s), on = v->cast[0] != 0;
-    if (w > 500) w = 500;
+    const int most = TALL ? 380 : 500;
+    if (w > most) w = most;
     static Tex *icon;
     if (!icon) icon = gfx_icon(video_casts() == CASTS_BY_AIRPLAY ? ICON_AIRPLAY : ICON_CAST, 40);
     P.cast_x = W - 48 - w - 104;
     r_shape(P.cast_x, 48, w + 104, 64, 32, on ? 255 : 40, on ? 255 : 40, on ? 255 : 46, (Uint8)((on ? 245 : 190) * a), 0, 1, 1);
-    put_grey(U.semi, 27, s, P.cast_x + 76 + w / 2.0f, 80, 500, 1, a, on ? 20 : 255);
+    put_grey(U.semi, 27, s, P.cast_x + 76 + w / 2.0f, 80, most, 1, a, on ? 20 : 255);
     if (icon) r_image(icon, P.cast_x + 24, 60, 40, 40, on ? 20 : 255, on ? 20 : 255, on ? 20 : 255, (Uint8)(255 * a), 0);
 }
 
 /* What a finger has in place of keys. */
 static void draw_buttons(const VideoInfo *v, float a)
 {
-    float x = W / 2.0f, y = H / 2.0f;
+    float x = W / 2.0f, y = PAUSE_Y;
     draw_back(a);
     if (video_casts()) draw_cast(v, a);
     if (!v->shown || v->buffering || P.list >= 0) return;
@@ -1318,8 +1326,8 @@ static void draw_gestures(void)
         char s[40];
         x = W / 2.0f + (float)P.tap_side * W / 3;
         snprintf(s, sizeof s, T("%+d с"), P.tap_side * P.jumped);
-        r_shape(x - 100, H / 2.0f - 48, 200, 96, 48, 20, 20, 24, (Uint8)(190 * a), 0, 1, 1);
-        put(U.bold, 42, s, x, H / 2.0f, 0, 1, a);
+        r_shape(x - 100, CENTRE - 48, 200, 96, 48, 20, 20, 24, (Uint8)(190 * a), 0, 1, 1);
+        put(U.bold, 42, s, x, CENTRE, 0, 1, a);
         moving = 1;
     }
 }
@@ -1330,30 +1338,40 @@ static int dot(int k) { return platform_colours && !U.touch && (k == VOICE || k 
 static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
+    /* sideways a phone has five of them to show in one row */
+    const int tight = DOWN < 0, px = tight ? 24 : 27, pad = tight ? 44 : 60, gap = tight ? 12 : 18;
     int most = PILL_MOST, all = 0;
+    do {
+        if (all) most -= tight ? 20 : 110;
+        all = 0;
+        for (int k = 0; k < PILLS; k++) {
+            char s[180];
+            if (!has_pill(k)) continue;
+            pill_text(k, s, sizeof s);
+            int w = text_w(U.semi, px, s);
+            all += (w < most ? w : most) + pad + gap + dot(k);
+        }
+    } while (all > ROOM && !TALL && most > (tight ? 100 : 240)); /* what's too long gives way: on a TV once */
+    float y = PILL_Y;
     for (int k = 0; k < PILLS; k++) {
         char s[180];
         if (!has_pill(k)) continue;
         pill_text(k, s, sizeof s);
-        int w = text_w(U.semi, 27, s);
-        all += (w < most ? w : most) + 78 + dot(k);
-    }
-    if (all > W - 2 * LEFT) most -= 110;
-    for (int k = 0; k < PILLS; k++) {
-        char s[180];
-        if (!has_pill(k)) continue;
-        pill_text(k, s, sizeof s);
-        int on = P.zone && P.pill == k, w = text_w(U.semi, 27, s);
+        int on = P.zone && P.pill == k, w = text_w(U.semi, px, s);
         if (w > most) w = most;
         w += dot(k);
-        r_shape(x, PILL_Y, w + 60, PILL_H, PILL_H / 2.0f, on ? 255 : 90, on ? 255 : 90, on ? 255 : 100, (Uint8)((on ? 245 : 120) * a), 0, 1, 1);
-        if (dot(k)) r_shape(x + 26, PILL_Y + PILL_H / 2.0f - 8, 16, 16, 8, k == SUBS ? 52 : 232, k == VOICE ? 60 : k == SUBS ? 180 : 190, k == SUBS ? 84 : k == VOICE ? 60 : 40, (Uint8)(255 * a), 0, 1, 1);
-        put_grey(U.semi, 27, s, x + 30 + dot(k) + (w - dot(k)) / 2.0f, PILL_Y + PILL_H / 2.0f, most, 1, a, on ? 20 : 255);
-        if (P.bar > 0.5f) hit(x, PILL_Y, w + 60, PILL_H, -1, k);
+        if (TALL && x > LEFT && x + w + pad > W - LEFT) x = LEFT, y += PILL_H + 14;
+        r_shape(x, y, w + pad, PILL_H, PILL_H / 2.0f, on ? 255 : 90, on ? 255 : 90, on ? 255 : 100, (Uint8)((on ? 245 : 120) * a), 0, 1, 1);
+        if (dot(k)) r_shape(x + 26, y + PILL_H / 2.0f - 8, 16, 16, 8, k == SUBS ? 52 : 232, k == VOICE ? 60 : k == SUBS ? 180 : 190, k == SUBS ? 84 : k == VOICE ? 60 : 40, (Uint8)(255 * a), 0, 1, 1);
+        put_grey(U.semi, px, s, x + pad / 2.0f + dot(k) + (w - dot(k)) / 2.0f, y + PILL_H / 2.0f, most, 1, a, on ? 20 : 255);
+        if (P.bar > 0.5f) hit(x, y, w + pad, PILL_H, -1, k);
         if (P.pill == k) list_x = x;
-        x += w + 60 + 18;
+        x += w + pad + gap;
     }
     draw_list(list_x, P.list_in * a);
+    int lift = (int)y - PILL_Y; /* what's over them makes room for their rows, from the next frame on */
+    if (lift != P.lift) moving = 1;
+    P.lift = lift;
 }
 
 void player_draw(const VideoInfo *v)
@@ -1361,16 +1379,17 @@ void player_draw(const VideoInfo *v)
     float a = P.bar;
     char s[200];
     P.hits = 0;
+    if (!TALL || P.live) P.lift = 0;
     if (U.finger && (P.next_at || P.asked || P.back_at || P.failed)) {
         draw_back(1);
         if (video_casts()) draw_cast(v, 1);
     }
     if (P.next_at) {
         int left = (int)(P.next_at - SDL_GetTicks()) / 1000 + 1;
-        put(U.bold, 48, P.title, W / 2.0f, 440, W - 420, 1, 1);
+        put(U.bold, 48, P.title, W / 2.0f, 440 + MIDDLE, TALL ? ROOM : W - 420, 1, 1);
         snprintf(s, sizeof s, T("Следующая серия через %d"), left > 0 ? left : 1);
-        put(U.semi, 36, s, W / 2.0f, 520, 0, 1, 0.9f);
-        put(U.medium, 28, U.touch ? T("Коснись экрана, чтобы включить её сразу.") : T("OK включит её сразу, Назад закроет плеер."), W / 2.0f, 590, 0, 1, 0.6f);
+        put_middle(U.semi, 36, s, 520 + MIDDLE, 0, 0.9f);
+        put_middle(U.medium, 28, U.touch ? T("Коснись экрана, чтобы включить её сразу.") : T("OK включит её сразу, Назад закроет плеер."), 590 + MIDDLE, 0, 0.6f);
         return;
     }
     if (P.back_at || (P.asked && P.again)) {
@@ -1378,29 +1397,30 @@ void player_draw(const VideoInfo *v)
         if (P.searching) kp_finding(server, sizeof server);
         if (*server) snprintf(s, sizeof s, T("Сервер не отдаёт видео. Пробую «%s»"), server);
         else snprintf(s, sizeof s, "%s", P.searching ? T("Сервер не отдаёт видео. Ищу другой") : T("Видео прервалось. Продолжу с того же места"));
-        put(U.bold, 48, P.title, W / 2.0f, 440, W - 420, 1, 1);
-        draw_spinner(W / 2.0f, 540, 34, 1);
-        if (!P.by_choice) put(U.medium, 30, s, W / 2.0f, 640, W - 420, 1, 0.8f);
+        put(U.bold, 48, P.title, W / 2.0f, 440 + MIDDLE, TALL ? ROOM : W - 420, 1, 1);
+        draw_spinner(W / 2.0f, 540 + MIDDLE, 34, 1);
+        if (!P.by_choice) put_middle(U.medium, 30, s, 640 + MIDDLE, W - 420, 0.8f);
         return;
     }
     if (P.live && !v->shown && SDL_GetTicks() - P.tried_at < CHANNEL_FOR) {
-        if (SDL_GetTicks() - P.tried_at > 6000) put(U.medium, 30, T("Канал запускается, это может занять до минуты"), W / 2.0f, 640, 0, 1, 0.7f);
+        if (SDL_GetTicks() - P.tried_at > 6000) put_middle(U.medium, 30, T("Канал запускается, это может занять до минуты"), 640 + MIDDLE, 0, 0.7f);
     } else if (P.failed && !P.asked) {
-        put(U.bold, 48, P.breaks ? T("Видео прервалось") : T("Видео не запустилось"), W / 2.0f, 440, 0, 1, 1);
+        put_middle(U.bold, 48, P.breaks ? T("Видео прервалось") : T("Видео не запустилось"), 440 + MIDDLE, 0, 1);
         /* the TV says the same of a file that isn't there and of one it can't play */
         if (P.look_status == 403) snprintf(s, sizeof s, "%s", P.searched ? T("Ни один сервер Кинопаба не отдал видео (403). Если включён VPN, проверь его.") : T("Сервер не отдал видео (403). Если включён VPN, проверь его."));
         else if (P.look_status == 404 || P.look_status == 410) snprintf(s, sizeof s, T("Этого файла сейчас нет на сервере (%d)"), P.look_status);
         else snprintf(s, sizeof s, "%s", v->error[0] ? v->error : T("Нет связи с сервером"));
-        put(U.medium, 30, s, W / 2.0f, 520, W - 420, 1, 0.8f);
-        put(U.medium, 28, U.touch ? T("Коснись экрана, чтобы попробовать ещё раз.") : T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), W / 2.0f, 600, 0, 1, 0.6f);
+        float more = put_middle(U.medium, 30, s, 520 + MIDDLE, W - 420, 0.8f);
+        put_middle(U.medium, 28, U.touch ? T("Коснись экрана, чтобы попробовать ещё раз.") : T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), 600 + MIDDLE + more, 0, 0.6f);
         return;
     }
-    if (!v->shown || v->buffering) draw_spinner(W / 2.0f, H / 2.0f, 34, 1);
+    if (!v->shown || v->buffering) draw_spinner(W / 2.0f, CENTRE, 34, 1);
     static Tex *scrim;
     if (!scrim) scrim = gfx_gradient(1, 0, 0.86f);
-    if (a > 0) r_image(scrim, 0, 520 + DOWN, W, 560, 255, 255, 255, (Uint8)(255 * a), 0);
+    if (a > 0) r_image(scrim, (float)-U.side, 520 + LOW, W + 2 * U.side, H - 520 - LOW, 255, 255, 255, (Uint8)(255 * a), 0);
     if (v->shown && (P.said[0] || P.list == STYLE)) { /* with a line to look at while they're being changed */
-        float foot = 990 + DOWN - (P.list == STYLE ? 390 : 310) * a, up = places[settings.subs_place];
+        float foot = 990 + LOW - (P.list == STYLE ? 390 : 310) * a, up = places[settings.subs_place];
+        if (TALL) foot = CENTRE + W * 9 / 32.0f + 160, up = 0; /* right below the film, which has bars there */
         draw_subs(P.said[0] ? P.said : T("Так выглядят субтитры"), fmaxf(foot - up, 200));
     }
     if (offered()) {
@@ -1408,26 +1428,26 @@ void player_draw(const VideoInfo *v)
         clock_text(at, sizeof at, P.other > 0 ? P.other : 0);
         snprintf(from, sizeof from, T("Продолжить с %s"), at);
         const char *what = P.offer == SKIPS ? (P.other > 0 ? from : T("Смотреть с начала")) : P.offer == CREDITS ? T("Следующая серия") : P.offer == INTRO ? T("Пропустить заставку") : T("Пропустить пересказ");
-        float w = text_w(U.semi, 30, what) + 76.0f, x = W - LEFT - w, y = 930 + DOWN - 230 * a;
+        float w = text_w(U.semi, 30, what) + 76.0f, x = W - LEFT - w, y = 930 + LOW - (TALL ? 296 : 230) * a;
         r_shape(x, y, w, 72, 36, 255, 255, 255, 245, 0, 1, 1);
         put_grey(U.semi, 30, what, x + w / 2, y + 36, 0, 1, 1, 20);
     }
     draw_gestures();
     if (v->cast[0] && P.list < 0) {
         snprintf(s, sizeof s, T("Фильм идёт на экране «%s»"), v->cast);
-        put(U.semi, 34, s, W / 2.0f, H / 2.0f - 190, W - 420, 1, 1);
-        if (P.subs >= 0) put(U.medium, 28, T("Субтитры видны только здесь"), W / 2.0f, H / 2.0f - 136, W - 420, 1, 0.7f);
+        float more = put_middle(U.semi, 34, s, CENTRE - (TALL ? 260 : 190), W - 420, 1);
+        if (P.subs >= 0) put_middle(U.medium, 28, T("Субтитры видны только здесь"), CENTRE - (TALL ? 206 : 136) + more, W - 420, 0.7f);
     }
     if (a <= 0) return;
     if (U.finger && !P.asked) draw_buttons(v, a);
-    put(U.medium, 28, P.p.label, LEFT, 754 + DOWN, W - 420, 0, a * 0.8f);
-    put(U.bold, 46, P.title, LEFT, 806 + DOWN, W - 420, 0, a);
+    put(U.medium, 28, P.p.label, LEFT, 754 + LOW, TALL ? ROOM : W - 420, 0, a * 0.8f);
+    put(U.bold, 46, P.title, LEFT, 806 + LOW, TALL ? ROOM : W - 420, 0, a);
     if (P.asked) return;
     if (P.live) {
-        if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), LEFT, 868 + DOWN, 0, 0, a);
+        if (v->state == VIDEO_PAUSED) put(U.semi, 26, T("Пауза"), LEFT, 868 + LOW, 0, 0, a);
         return;
     }
-    const int BAR = 868 + DOWN, TIMES = 916 + DOWN;
+    const int BAR = 868 + LOW, TIMES = 916 + LOW;
     int at = now_at(v);
     float part = P.length > 0 ? fminf(1, (float)at / P.length) : 0, x = LEFT, w = W - 2 * LEFT;
     r_shape(x, BAR, w, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);

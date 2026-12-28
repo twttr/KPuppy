@@ -33,6 +33,10 @@ static const struct { const char *name; int rows; } parts[] = {
     { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Настройки", NO_ROWS }, { "", NO_ROWS },
 };
 enum { PARTS = sizeof parts / sizeof *parts, SEARCH_PART = 0, HOME_PART = 1, LIVE_PART = 5, MY_PART = 6, SETTINGS_PART = 7, OTHER_PART = 8 }; /* the last leads to the other cinema */
+static const int icons[PARTS] = { ICON_SEARCH, ICON_HOME, ICON_FILM, ICON_RECENTS, ICON_TILES, ICON_TV, ICON_PERSON, ICON_SETTINGS, ICON_GLOBE };
+/* On a phone the menu is a bar at the foot: these, and "more", which opens a list of the others over it. */
+static const int tabs[] = { HOME_PART, 2, 3, SEARCH_PART }, others[] = { MY_PART, LIVE_PART, 4, SETTINGS_PART, OTHER_PART };
+enum { TABS = sizeof tabs / sizeof *tabs, OTHERS = sizeof others / sizeof *others };
 typedef enum { LOGIN, LOADING, HOME, GRID, SETTINGS, TITLE, PLAYER } Screen;
 
 static struct {
@@ -48,7 +52,9 @@ static struct {
     Tex *pic, *pic_old;       /* the picture behind everything, and the one it covers */
     int pic_soft, pic_old_soft, pic_id, pic_asked, pic_stood_in;
     float pic_in;
-    int side, wide; /* as SDL counts: what's left free at the left and at the right, and what's between */
+    int side, wide, high; /* as SDL counts: what's left free at the left and at the right, or upright at the top; how wide and high what's drawn is */
+    int more; /* a phone's list of the other parts is open */
+    float more_in;
     int fits; /* the view the size was found for; -1: to be found anew */
     int pressed, pressed_x, pressed_y; /* a finger rests there */
     Uint32 pressed_at;
@@ -103,7 +109,7 @@ static void open_part(int part)
         return;
     }
     S.part = S.pill = part;
-    S.menu = 0;
+    S.menu = S.more = 0;
     S.message[0] = 0;
     title_close();
     grid_close();
@@ -197,21 +203,28 @@ static float soft_step(float t)
     return t * t * (3 - 2 * t);
 }
 
-/* How much of a picture is kept at a place on the screen: less where the words go, from the left, the foot and the top. */
+/* The picture behind everything: it goes to the screen's edges, under the camera too. */
+#define PIC_W (W + 2 * U.side)
+#define PIC_H (TALL ? W * 4 / 5 + U.over : H)
+
+/* How much of the picture is kept at a place in it: less where the words go, from the left, the foot and the top. */
 static float kept(float x, float y)
 {
+    if (TALL) return 0.75f * (1 - soft_step((y - 0.3f * PIC_H) / (0.7f * PIC_H))) * (1 - 0.4f * soft_step(1 - y / 200)); /* it ends before the screen does */
     return (1 - 0.9f * soft_step(1 - x / 1750)) * (1 - 0.82f * soft_step((y - 330) / (H - 330))) * (1 - 0.4f * soft_step(1 - y / 200));
 }
 
 /* The same as a layer of black, for a card's poster, which is on the GPU already. */
 static const Tex *veil(void)
 {
-    static Tex *t;
+    static Tex *both[2];
     static unsigned char px[96 * 54 * 4];
-    if (t) return t;
+    Tex **t = &both[TALL];
+    if (*t) return *t;
+    float sx = TALL ? PIC_W / 96.0f : 20, sy = TALL ? PIC_H / 54.0f : 20;
     for (int y = 0; y < 54; y++)
-        for (int x = 0; x < 96; x++) px[(y * 96 + x) * 4 + 3] = (unsigned char)(255 * (1 - kept((x + 0.5f) * 20, (y + 0.5f) * 20)) + 0.5f);
-    return t = r_tex(px, 96, 54);
+        for (int x = 0; x < 96; x++) px[(y * 96 + x) * 4 + 3] = (unsigned char)(255 * (1 - kept((x + 0.5f) * sx, (y + 0.5f) * sy)) + 0.5f);
+    return *t = r_tex(px, 96, 54);
 }
 
 /* It comes in over the one that's there. soft: a poster, shown blurred. */
@@ -238,7 +251,7 @@ static void want_picture(Uint32 now)
     if (!it || (S.screen != HOME && S.screen != TITLE) || now - focus_moved < 280) return;
     if (S.pic_asked > 0 && S.pic_asked != it->id && job_drop(TAG_PICTURE, S.pic_asked, 0)) S.pic_asked = 0; /* passed by before its turn came */
     Tex *card = title_item() ? NULL : home_poster();
-    if (card && it->id != S.pic_id) show_picture(r_tex_bake(card, veil(), 480, 270), 1, it->id); /* till the wide one is here */
+    if (card && it->id != S.pic_id) show_picture(r_tex_bake(card, veil(), 480, TALL ? 480 * PIC_H / PIC_W : 270), 1, it->id); /* till the wide one is here */
     if (picture_late(now)) {
         if (S.pic && S.pic_in > 0) S.dirty = 1;
         if (it->poster[0] && S.pic_stood_in != it->id) { /* the poster, blurred, till the wide one is here */
@@ -346,16 +359,16 @@ static void take(Result *r)
 static void darken(Result *r)
 {
     if (r->tag != TAG_PICTURE) return;
-    float s = fmaxf((float)W / r->w, (float)H / r->h); /* where r_cover() puts it */
-    float x0 = (r->w - W / s) / 2, y0 = (r->h - H / s) / 4;
+    float s = fmaxf((float)PIC_W / r->w, (float)PIC_H / r->h); /* where r_cover() puts it */
+    float x0 = (r->w - PIC_W / s) / 2, y0 = (r->h - PIC_H / s) / 4;
     float *left = malloc((size_t)r->w * sizeof *left);
     if (!left) return;
-    for (int x = 0; x < r->w; x++) left[x] = kept((x - x0) * s, 200) / kept(W, 200);
+    for (int x = 0; x < r->w; x++) left[x] = kept((x - x0) * s, 200) / kept(PIC_W, 200);
     for (int y = 0; y < r->h; y++) {
-        float keep = kept(W, (y - y0) * s);
+        float keep = kept(PIC_W, (y - y0) * s);
         unsigned char *p = r->rgba + (size_t)y * r->w * 4;
         for (int x = 0; x < r->w; x++, p += 4)
-            for (int k = 0; k < 3; k++) p[k] = (unsigned char)(p[k] * keep * left[x] + 0.5f);
+            for (int k = 0; k < 3; k++) p[k] = (unsigned char)(p[k] * keep * left[x] + (TALL ? (1 - keep) * (k == 2 ? 15 : 12) : 0) + 0.5f);
     }
     free(left);
 }
@@ -363,15 +376,15 @@ static void darken(Result *r)
 /* What glass refracts, and what's shown of a blurred picture. */
 static void draw_behind(float in)
 {
-    int plain = S.screen == LOGIN || S.screen == SETTINGS || S.screen == GRID;
-    if (!S.pic || plain || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
+    int plain = S.screen == LOGIN || S.screen == SETTINGS || (S.screen == GRID && !grid_asks_name());
+    if (!S.pic || plain || TALL || (!S.pic_old && in < 1)) r_fill(12, 12, 15, 255);
     if (plain || !S.pic) {
         r_image(S.glow, -500, -700, 1700, 1500, 176, 34, 46, 120, 0);
-        r_image(S.glow, 900, 300, 1500, 1300, 40, 60, 150, 110, 0);
+        r_image(S.glow, TALL ? -100 : 900, TALL ? H - 1000 : 300, 1500, 1300, 40, 60, 150, 110, 0);
     }
     if (plain) return;
-    if (S.pic_old) r_cover_shaded(S.pic_old, 0, 0, W, H, 255, 255);
-    if (S.pic) r_cover_shaded(S.pic, 0, 0, W, H, 255, (Uint8)(255 * in));
+    if (S.pic_old) r_cover_shaded(S.pic_old, -U.side, -U.over, PIC_W, PIC_H, 255, 255);
+    if (S.pic) r_cover_shaded(S.pic, -U.side, -U.over, PIC_W, PIC_H, 255, (Uint8)(255 * in));
 }
 
 /* How blurred the screen's picture is: between a blurred one and a sharp one, a third of the fade is spent on it, and the
@@ -392,14 +405,15 @@ static void draw_behind_words(float shade)
         r_backdrop_image(S.pic != NULL, 255, dim);
         return;
     }
-    if (S.pic_old && !S.pic_old_soft) r_cover_shaded(S.pic_old, 0, 0, W, H, lit, 255);
-    if (!S.pic_old) r_cover_shaded(S.pic, 0, 0, W, H, lit, (Uint8)(255 * S.pic_in)); /* over the same dark as in the backdrop */
-    else if (!S.pic_soft) r_cover_shaded(S.pic, 0, 0, W, H, lit, S.pic_old_soft ? 255 : (Uint8)(255 * S.pic_in));
+    if (S.pic_old && !S.pic_old_soft) r_cover_shaded(S.pic_old, -U.side, -U.over, PIC_W, PIC_H, lit, 255);
+    if (!S.pic_old) r_cover_shaded(S.pic, -U.side, -U.over, PIC_W, PIC_H, lit, (Uint8)(255 * S.pic_in)); /* over the same dark as in the backdrop */
+    else if (!S.pic_soft) r_cover_shaded(S.pic, -U.side, -U.over, PIC_W, PIC_H, lit, S.pic_old_soft ? 255 : (Uint8)(255 * S.pic_in));
     r_backdrop_image(1, (Uint8)(255 * blurred), dim);
 }
 
 static void draw_clock(void)
 {
+    if (TALL) return; /* there's no room */
     char s[8];
     time_t t = time(NULL);
     struct tm tm;
@@ -412,14 +426,11 @@ static void draw_clock(void)
 /* The parts in one strip of glass; the open one is marked, the one in focus is white. */
 static void draw_menu(void)
 {
-    float x = LEFT, all = 0;
-    int n = 0;
-    for (int i = 0; i < PARTS; i++) if (has_part(i)) all += (float)text_w(U.semi, 28, part_name(i)), n++;
-    /* up to the clock at most, as the catalogue's filters */
-    float pad = DOWN < 0 ? fminf(56, (W - 240 - LEFT - all) / (float)n) : 56;
+    float x = LEFT;
+    const float pad = 56;
     for (int i = 0; i < PARTS; i++) S.pill_x[i] = x, x += has_part(i) ? (float)text_w(U.semi, 28, part_name(i)) + pad : 0;
     S.pill_x[PARTS] = x;
-    glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
+    glass(S.pill_x[0], 52, x - S.pill_x[0], 57, 28.5f, 1, 1);
     for (int i = 0; i < PARTS; i++) {
         float w = S.pill_x[i + 1] - S.pill_x[i];
         if (!has_part(i)) continue;
@@ -430,16 +441,89 @@ static void draw_menu(void)
     }
 }
 
+/* ---- a phone's menu ---- */
+
+enum { MORE_W = 420 };
+#define TAB_WIDE (TALL ? (W - 64) / (TABS + 1) : 190)
+#define TABS_X ((W - (TABS + 1) * TAB_WIDE) / 2)
+#define MORE_ROW (TALL ? 84 : 72)
+#define MORE_X (TABS_X + (TABS + 1) * TAB_WIDE - MORE_W)
+
+static int has_tabs(void) { return PHONE && (S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || (S.screen == GRID && (grid_is_part() || grid_asks_name()))); }
+static int is_other(int part) { for (int i = 0; i < OTHERS; i++) if (others[i] == part) return 1; return 0; }
+static int more_open(void) { return S.more || (S.menu && !U.finger && is_other(S.pill)); }
+static int more_rows(void) { int n = 0; for (int i = 0; i < OTHERS; i++) n += has_part(others[i]); return n; }
+static int more_y(void) { return TABS_Y - 14 - more_rows() * MORE_ROW - 24; }
+
+/* The part of the menu under a finger: -1: none, PARTS: "more". */
+static int tab_under(int x, int y)
+{
+    if (y >= TABS_Y && x >= TABS_X && x < TABS_X + (TABS + 1) * TAB_WIDE) {
+        int i = (x - TABS_X) / TAB_WIDE;
+        return i < TABS ? tabs[i] : PARTS;
+    }
+    if (!more_open() || x < MORE_X || x >= MORE_X + MORE_W || y < more_y() + 12) return -1;
+    int k = (y - more_y() - 12) / MORE_ROW;
+    for (int i = 0; i < OTHERS; i++) if (has_part(others[i]) && !k--) return others[i];
+    return -1;
+}
+
+static void draw_icon(int kind, float x, float y, float size, int grey, float alpha)
+{
+    static Tex *made[ICON_COUNT];
+    if (!made[kind]) made[kind] = gfx_icon(kind, 96);
+    if (made[kind]) r_image(made[kind], x - size / 2, y - size / 2, size, size, (Uint8)grey, (Uint8)grey, (Uint8)grey, (Uint8)(255 * alpha), 0);
+}
+
+static void draw_tabs(void)
+{
+    float a = S.more_in, y = (float)more_y();
+    int on = S.menu && !U.finger, now = on ? S.pill : S.part;
+    if (S.screen == SETTINGS || (S.screen == GRID && grid_is_part())) put(U.bold, 44, part_name(S.part), LEFT, 80, 0, 0, 1);
+    static Tex *dark; /* what's under the bar is dimmed */
+    if (!dark) dark = gfx_gradient(1, 0, 0.9f);
+    r_image(dark, (float)-U.side, (float)TABS_Y - 50, PIC_W, (float)(H - TABS_Y + 50), 255, 255, 255, 255, 0);
+    if (a > 0) {
+        r_shape(MORE_X, y, MORE_W, (float)(more_rows() * MORE_ROW + 24), 40, 34, 34, 40, (Uint8)(252 * a), 0, 1, 1);
+        y += 12;
+        for (int i = 0; i < OTHERS; i++) {
+            int part = others[i], lit = on && part == S.pill;
+            if (!has_part(part)) continue;
+            if (part == now) r_shape(MORE_X + 12, y + 2, MORE_W - 24, MORE_ROW - 4, 28, 255, 255, 255, (Uint8)((lit ? 245 : 40) * a), 0, 1, 1);
+            draw_icon(icons[part], MORE_X + 56, y + MORE_ROW / 2.0f, 42, lit ? 20 : 255, a);
+            put_grey(U.semi, 28, part == 4 ? T("Другие разделы") : part == OTHER_PART ? T(other_cinema()->name) : part_name(part), MORE_X + 98, y + MORE_ROW / 2.0f, MORE_W - 120, 0, a, lit ? 20 : 255);
+            y += MORE_ROW;
+        }
+    }
+    y = (float)TABS_Y;
+    r_shape(TABS_X, y, (TABS + 1) * TAB_WIDE, TABS_H, TABS_H / 2.0f, 34, 34, 40, 246, 0, 1, 1);
+    for (int i = 0; i <= TABS; i++) {
+        int open = i < TABS ? tabs[i] == now && !S.more : S.more || is_other(now), lit = on && open;
+        float x = (float)(TABS_X + i * TAB_WIDE), mid = x + TAB_WIDE / 2.0f, bright = open ? 1 : 0.7f;
+        const char *name = i < TABS ? part_name(tabs[i]) : T("Ещё");
+        int kind = i < TABS ? icons[tabs[i]] : ICON_MORE;
+        if (open) r_shape(x + 6, y + 6, TAB_WIDE - 12, TABS_H - 12, TABS_H / 2.0f - 6, 255, 255, 255, lit ? 245 : 46, 0, 1, 1);
+        if (TALL) {
+            draw_icon(kind, mid, y + 38, 48, lit ? 20 : 255, bright);
+            put_grey(U.semi, 19, name, mid, y + 77, TAB_WIDE - 8, 1, bright, lit ? 20 : 255);
+        } else {
+            float left = mid - ((float)text_w(U.semi, 24, name) + 50) / 2;
+            draw_icon(kind, left + 20, y + TABS_H / 2.0f, 40, lit ? 20 : 255, bright);
+            put_grey(U.semi, 24, name, left + 50, y + TABS_H / 2.0f, 0, 0, bright, lit ? 20 : 255);
+        }
+    }
+}
+
 /* The cinemas at the top of the sign-in, side by side: the one at x, or NULL. */
 enum { TAB_W = 300, TAB_H = 72 };
-#define LOWER (DOWN < -60 ? -60 : DOWN)
+#define LOWER (DOWN < 0 ? -125 : TALL ? DOWN / 2 : DOWN)
 #define TAB_Y (150 + LOWER) /* (what's here is in the middle then) */
-static const Cinema *const tabs[] = { &kinopub, &vokino };
+static const Cinema *const cinemas[] = { &kinopub, &vokino };
 
 static const Cinema *tab_at(int x, int y)
 {
     if (y < TAB_Y || y >= TAB_Y + TAB_H || x < W / 2 - TAB_W || x >= W / 2 + TAB_W) return NULL;
-    return tabs[x >= W / 2];
+    return cinemas[x >= W / 2];
 }
 
 static int sign_in_to(const Cinema *c)
@@ -450,17 +534,17 @@ static int sign_in_to(const Cinema *c)
 
 static void draw_login(void)
 {
-    put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105 + LOWER, 0, 1, 0.75f);
+    if (DOWN >= 0) put(U.medium, 32, T("Выбери кинотеатр"), W / 2.0f, 105 + LOWER, 0, 1, 0.75f);
     glass(W / 2.0f - TAB_W, TAB_Y, 2 * TAB_W, TAB_H, TAB_H / 2.0f, 1, 1);
     for (int i = 0; i < 2; i++) {
         float x = W / 2.0f - TAB_W * (1 - i);
-        int on = tabs[i] == cinema;
+        int on = cinemas[i] == cinema;
         if (on) r_shape(x, TAB_Y, TAB_W, TAB_H, TAB_H / 2.0f, 255, 255, 255, 245, 0, 1, 1);
-        put_grey(U.semi, 30, T(tabs[i]->name), x + TAB_W / 2.0f, TAB_Y + TAB_H / 2.0f, 0, 1, on ? 1 : 0.8f, on ? 20 : 255);
+        put_grey(U.semi, 30, T(cinemas[i]->name), x + TAB_W / 2.0f, TAB_Y + TAB_H / 2.0f, 0, 1, on ? 1 : 0.8f, on ? 20 : 255);
     }
-    put(U.bold, 60, named("Вход в %s"), W / 2.0f, 325 + LOWER, 0, 1, 1);
+    put(U.bold, px_for(U.bold, 60, named("Вход в %s"), ROOM), named("Вход в %s"), W / 2.0f, 325 + LOWER, 0, 1, 1);
     if (S.code_failed) {
-        put(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), W / 2.0f, 580 + LOWER, 0, 1, 0.8f);
+        put_middle(U.medium, 32, named("%s не отвечает. Пробую ещё раз."), 580 + LOWER, 0, 0.8f);
         return;
     }
     if (!S.code_shown) {
@@ -468,10 +552,10 @@ static void draw_login(void)
         return;
     }
     put(U.medium, 32, T("Открой на телефоне или компьютере"), W / 2.0f, 425 + LOWER, 0, 1, 0.75f);
-    put(U.semi, 40, kp_code.address, W / 2.0f, 485 + LOWER, 1600, 1, 1);
-    glass(W / 2.0f - 420, 565 + LOWER, 840, 230, 60, 0.6f, 1);
-    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680 + LOWER, 780, 1, 1);
-    put(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), W / 2.0f, 875 + LOWER, 0, 1, 0.75f);
+    put(U.semi, 40, kp_code.address, W / 2.0f, 485 + LOWER, FIT(1600), 1, 1);
+    glass(W / 2.0f - FIT(840) / 2.0f, 565 + LOWER, FIT(840), 230, 60, 0.6f, 1);
+    put(U.bold, 120, kp_code.user_code, W / 2.0f, 680 + LOWER, FIT(780), 1, 1);
+    put_middle(U.medium, 32, T("и введи этот код. Дальше всё произойдёт само."), 875 + LOWER, 0, 0.75f);
 }
 
 static struct Pace {
@@ -515,6 +599,7 @@ static void update(float dt, const VideoInfo *v)
 {
     Uint32 now = SDL_GetTicks();
     U.spin = fmodf(U.spin + dt, 1);
+    fade(&S.more_in, more_open(), 0.15f, dt);
     home_update(dt, !S.menu);
     if (S.screen == TITLE || title_menu()) title_update(dt);
     if (S.screen == SETTINGS) settings_update(dt);
@@ -547,11 +632,12 @@ static void render(float dt, const VideoInfo *v)
         part("backdrop (only when it changes)");
         r_frame_begin(12, 12, 15);
         /* a poster in place of a wide frame is shown blurred */
-        U.blurred = S.screen == HOME || S.screen == TITLE ? blurred_now() : 0;
+        int asks = S.screen == GRID && grid_asks_name(); /* over the home screen */
+        U.blurred = S.screen == HOME || S.screen == TITLE || asks ? blurred_now() : 0;
         if (S.screen == PLAYER) {
             r_backdrop_image(1, 255, 90);
             player_draw(v);
-        } else if (S.screen == HOME || S.screen == TITLE) {
+        } else if (S.screen == HOME || S.screen == TITLE || asks) {
             /* a title's page has more to read over the picture, and more yet further down */
             float shade = S.screen == TITLE ? 0.72f - 0.32f * title_down() : 1;
             draw_behind_words(shade);
@@ -561,7 +647,7 @@ static void render(float dt, const VideoInfo *v)
                 title_draw();
                 if (U.finger) draw_back(1);
             } else {
-                draw_menu();
+                if (!PHONE) draw_menu();
                 part("menu");
                 home_draw();
             }
@@ -575,13 +661,15 @@ static void render(float dt, const VideoInfo *v)
             if (S.screen == GRID) grid_draw(!S.menu);
             if (S.screen == GRID && U.finger && !grid_is_part()) draw_back(1);
             if (S.screen != LOGIN) draw_clock();
-            if (S.screen != LOGIN && (!grid_is_open() || grid_is_part())) draw_menu();
+            if (S.screen != LOGIN && !PHONE && (!grid_is_open() || grid_is_part())) draw_menu();
             if (S.screen == LOGIN) draw_login();
             else if (S.screen == GRID) part("the rest of the catalogue");
             else if (S.screen == SETTINGS) settings_draw(!S.menu);
             else if (!S.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
     }
+    if (has_tabs()) draw_tabs();
+    if (S.screen == GRID && grid_asks_name()) grid_draw(1);
     if (title_menu()) title_menu_draw();
     if (S.message[0]) {
         if ((Sint32)(S.message_until - SDL_GetTicks()) <= 0) {
@@ -589,8 +677,12 @@ static void render(float dt, const VideoInfo *v)
         } else {
             float half = fminf((float)W - 420, (float)text_w(U.semi, 30, S.message)) / 2 + 40;
             float y = title_menu() ? H - 120 : 505; /* (the menu is in the middle) */
-            r_shape(W / 2.0f - half, y, 2 * half, 74, 37, 20, 20, 24, 235, 0, 1, 1);
-            put(U.semi, 30, S.message, W / 2.0f, y + 37, W - 420, 1, 1);
+            if (TALL) {
+                float more = put_middle(U.semi, 28, S.message, 0, 0, 0);
+                r_shape(16, y, W - 32, 74 + more, 37, 20, 20, 24, 235, 0, 1, 1);
+                put_middle(U.semi, 28, S.message, y + 37, 0, 1);
+            } else r_shape(W / 2.0f - half, y, 2 * half, 74, 37, 20, 20, 24, 235, 0, 1, 1);
+            if (!TALL) put(U.semi, 30, S.message, W / 2.0f, y + 37, W - 420, 1, 1);
         }
     }
     if (S.diagnostics) draw_diagnostics();
@@ -689,6 +781,10 @@ static int key(SDL_Keycode sym, int scancode)
         if (S.screen == GRID) grid_red();
         return 1;
     }
+    if (S.more) { /* a tap has chosen from it, or Back closes it */
+        S.more = 0;
+        if (is_back(k)) return 1;
+    }
     int arrow = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
     if (!arrow && k != SDLK_RETURN && !is_back(k)) {
         say("key %d (scancode %d) does nothing", (int)sym, scancode);
@@ -712,7 +808,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (S.screen == LOGIN) {
-        if (k == SDLK_LEFT || k == SDLK_RIGHT) sign_in_to(tabs[k == SDLK_RIGHT]);
+        if (k == SDLK_LEFT || k == SDLK_RIGHT) sign_in_to(cinemas[k == SDLK_RIGHT]);
         return !is_back(k);
     }
     if (S.menu) {
@@ -773,7 +869,19 @@ static int point(int x, int y)
         S.dirty = 1;
         return title_point(x, y);
     }
-    if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || grid_is_part()) && !player_asked() && y >= (DOWN < 0 ? 0 : 40) && y < (DOWN < 0 ? 130 : 120)) {
+    if (S.screen == GRID && grid_asks_name()) {
+        grid_point(x, y);
+        if (!grid_is_open()) S.screen = HOME;
+        S.dirty = 1;
+        return 0;
+    }
+    if (has_tabs() && !player_asked()) {
+        int part = tab_under(x, y), was = S.more;
+        if (U.finger) S.more = part == PARTS && !was;
+        S.dirty = 1;
+        if (part >= 0 && part < PARTS) return S.menu = 1, S.pill = part, 1;
+        if (part == PARTS || was) return 0;
+    } else if ((S.screen == HOME || S.screen == SETTINGS || S.screen == LOADING || grid_is_part()) && !player_asked() && y >= 40 && y < 120) {
         for (int i = 0; i < PARTS; i++) {
             if (x < S.pill_x[i] || x >= S.pill_x[i + 1]) continue;
             S.menu = S.dirty = 1;
@@ -838,26 +946,43 @@ static Font *font(const char *base, const char *name)
     return font_load(path);
 }
 
-/* The form of the screen: a tablet's is higher than a TV's, a phone's wider, and small, so there all is drawn larger. What's under a phone's
- * camera stays free, as much on the other side. */
+/* The form of the screen: a tablet's is higher than a TV's, a phone's wider, and small, so there all is drawn larger: words as large as
+ * other apps have them. What's under a phone's camera stays free, and held sideways as much on the other side. */
 static void fit(void)
 {
-    int w = 0, h = 0, high = U.touch && platform_small() ? 900 : 1080, wide = high * 16 / 9;
+    int w = 0, h = 0, high = U.touch && platform_small() ? 780 : 1080, wide = high * 16 / 9;
     SDL_GetWindowSize(S.win, &w, &h);
+    int upright = platform_small() && h > w;
+    if (upright) high = 1173, wide = 660;
     S.side = platform_side();
-    w -= 2 * S.side;
+    if (upright) h -= S.side;
+    else w -= 2 * S.side;
     if (w <= 0 || h <= 0) w = wide, h = high;
-    W = h * wide > w * high ? wide : w * high / h;
-    H = h * wide > w * high ? h * wide / w : high;
+    int was = TALL;
+    U.top = upright ? S.side * wide / w : 0;
+    U.foot = U.top * 34 / 47; /* the line's place on an iPhone, which has both or none */
+    U.side = upright || !S.side ? 0 : S.side * high / h + 1; /* (rounded up) */
+    U.over = U.top ? U.top + 1 : 0;
+    W = upright || h * wide > w * high ? wide : w * high / h;
+    H = upright || h * wide > w * high ? h * wide / w : high;
+    if (was != TALL && S.pic_id) { /* its shade is of the other form */
+        no_picture(0);
+        S.pic_asked = S.pic_stood_in = 0;
+    }
+    S.high = h;
     S.fits = U.touch;
     S.wide = w;
-    say("the screen: %d x %d, drawn as %d x %d, %d free at the sides", w + 2 * S.side, h, W, H, S.side);
+    say("the screen: %d x %d, drawn as %d x %d, %d free at the %s", w, h, W, H, S.side, upright ? "top" : "sides");
 }
 
 /* Where the pointer or a finger is, in the space that's drawn in. */
-static float across(float x) { return (x - (float)S.side) * W / S.wide; }
-/* The other way, as a part of the window's width. */
-static float along(float x) { return (x * (float)S.wide / W + (float)S.side) / (float)(S.wide + 2 * S.side); }
+static float across(float x) { return (x - (float)(TALL ? 0 : S.side)) * W / S.wide; }
+static float below(float y) { return (y - (float)(TALL ? S.side : 0)) * W / S.wide; }
+/* The window's size. */
+static float whole_w(void) { return (float)(S.wide + (TALL ? 0 : 2 * S.side)); }
+static float whole_h(void) { return (float)(S.high + (TALL ? S.side : 0)); }
+/* What's left free, as a part of the longer side. */
+static float free_part(void) { return (float)S.side / (TALL ? whole_h() : whole_w()); }
 
 #include "script.h"
 
@@ -865,7 +990,7 @@ static float along(float x) { return (x * (float)S.wide / W + (float)S.side) / (
 static int tap(int x, int y)
 {
     if (S.screen == LOGIN) return sign_in_to(tab_at(x, y));
-    int leads_back = S.screen == TITLE || (S.screen == GRID && !grid_is_part());
+    int leads_back = S.screen == TITLE || (S.screen == GRID && !grid_is_part() && !grid_asks_name());
     if (leads_back && !title_menu() && x < BACK_W && y < BACK_H) return key(SDLK_ESCAPE, 0);
     return point(x, y) || (S.screen == LOADING && S.message[0]) ? key(SDLK_RETURN, 0) : 1;
 }
@@ -879,7 +1004,7 @@ static int finger(const SDL_TouchFingerEvent *f)
     static Uint32 at;
     static int down, dragged;
     static Drag d;
-    float to_x = across(f->x * (float)(S.wide + 2 * S.side)), to_y = f->y * H;
+    float to_x = across(f->x * whole_w()), to_y = below(f->y * whole_h());
     S.dirty = S.touched = 1;
     if (f->type == SDL_FINGERDOWN) {
         if (down) return 1; /* a second finger */
@@ -919,6 +1044,7 @@ static int finger(const SDL_TouchFingerEvent *f)
         at = f->timestamp;
         if (gone) speed += (d.by * 1000 / (float)gone - speed) * fminf(1, (float)gone / 40);
         if (up) d.by = speed;
+        S.more = 0;
         if (title_menu() || S.screen == TITLE) title_drag(&d);
         else if (S.screen == HOME) home_drag(&d);
         else if (S.screen == GRID) grid_drag(&d);
@@ -939,7 +1065,7 @@ static int finger(const SDL_TouchFingerEvent *f)
 static void finger_rests(void)
 {
     S.pressed = 0;
-    if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || !point(S.pressed_x, S.pressed_y)) return;
+    if ((S.screen != HOME && S.screen != GRID && S.screen != TITLE) || title_menu() || S.more || (S.screen == GRID && grid_asks_name()) || (has_tabs() && S.pressed_y >= TABS_Y) || !point(S.pressed_x, S.pressed_y)) return;
     if (holdable()) hold(), S.ok_done = 1;
 }
 
@@ -960,9 +1086,9 @@ int main(int argc, char *argv[])
     say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
     S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, getenv("KPUPPY_W") ? atoi(getenv("KPUPPY_W")) : 1920, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
-                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
+                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (platform_small() ? SDL_WINDOW_RESIZABLE : 0) | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP)); /* (that's what lets it be turned) */
     if (S.win) fit();
-    if (!S.win || !r_init(S.win, W, H, S.side / (float)(S.wide + 2 * S.side))) {
+    if (!S.win || !r_init(S.win, W, H, free_part())) {
         say("window or OpenGL ES: %s", SDL_GetError());
         return 1;
     }
@@ -1031,10 +1157,10 @@ int main(int argc, char *argv[])
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = S.ok_done = 0;
                 break;
-            case SDL_MOUSEMOTION: point((int)across(e.motion.x), e.motion.y * W / S.wide); break;
+            case SDL_MOUSEMOTION: point((int)across(e.motion.x), (int)below((float)e.motion.y)); break;
             case SDL_MOUSEBUTTONDOWN:
-                if (S.screen == LOGIN) sign_in_to(tab_at((int)across(e.button.x), e.button.y * W / S.wide));
-                else if (point((int)across(e.button.x), e.button.y * W / S.wide) || (S.screen == LOADING && S.message[0])) {
+                if (S.screen == LOGIN) sign_in_to(tab_at((int)across(e.button.x), (int)below((float)e.button.y)));
+                else if (point((int)across(e.button.x), (int)below((float)e.button.y)) || (S.screen == LOADING && S.message[0])) {
                     if (holdable()) S.ok_at = SDL_GetTicks() | 1;
                     else key(SDLK_RETURN, 0);
                 }
@@ -1054,7 +1180,7 @@ int main(int argc, char *argv[])
                 break;
             }
         }
-        if (S.fits != U.touch || S.side != platform_side()) fit(), r_resize(W, H, S.side / (float)(S.wide + 2 * S.side)), S.dirty = 1; /* (the view for fingers has another size on a phone) */
+        if (S.fits != U.touch || S.side != platform_side()) fit(), r_resize(W, H, free_part()), S.dirty = 1; /* (the view for fingers has another size on a phone) */
         Uint32 now = SDL_GetTicks();
         if (S.ok_at && (Sint32)(now - S.ok_at) > 500) hold(), S.ok_done = 1;
         if (S.pressed && now - S.pressed_at > 500) finger_rests();

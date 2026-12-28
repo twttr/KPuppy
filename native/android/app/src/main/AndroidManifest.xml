@@ -9,7 +9,7 @@
     <application android:label="KPuppy" android:icon="@mipmap/icon" android:banner="@drawable/banner" android:allowBackup="false" android:dataExtractionRules="@xml/nothing_leaves" android:theme="@style/Black"
         android:usesCleartextTraffic="true" android:resizeableActivity="false">
         <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.kpuppy.app.Cast" />
-        <activity android:name=".KPuppyActivity" android:exported="true" android:launchMode="singleInstance" android:screenOrientation="sensorLandscape"
+        <activity android:name=".KPuppyActivity" android:exported="true" android:launchMode="singleInstance" android:screenOrientation="fullUser"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|fontScale|fontWeightAdjustment|colorMode|touchscreen|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

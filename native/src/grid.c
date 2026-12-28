@@ -14,14 +14,25 @@
 #include <time.h>
 
 enum { TAG_PAGE = TAG_GRID, TAG_GRID_POSTER, TAG_GENRES, TAG_COUNTRIES, TAG_CHANGE };
-#define ACROSS CARDS_ACROSS
-enum { PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 146 };
+/* On a phone as many cards as there's room for, and they fill its width. */
+#define GAP (TALL ? 20 : 42)
+#define ACROSS (TALL ? 3 : PHONE ? (ROOM + 142) / 254 : CARDS_ACROSS)
+#define WIDE (PHONE ? (ROOM - (ACROSS - 1) * GAP) / ACROSS : CARD_W)
+#define HIGH (PHONE ? WIDE * 3 / 2 : CARD_H)
+#define STEP (WIDE + GAP)
+#define ROW_H (HIGH + (TALL ? 24 : 44))
+enum { PER_PAGE = 48, CARDS_Y = 190, INFO_Y = 146 };
 enum { GENRE, COUNTRY, YEAR, RATING, QUALITY, STATUS, SORT, FILTERS };
 enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS, NAMING }; /* open */
 enum { BAR, KEYS, CARDS }; /* where the focus is */
-enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330, FIELD_W = 1200, FIELD_Y = 130, FIELD_H = 76 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
-enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58 };
-#define LIST_SEEN (DOWN < 0 ? 12 : 13)
+enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330, FIELD_Y = 130, FIELD_H = 76 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
+enum { LIST_W = 440, LIST_Y = 124 };
+#define LOGO (TALL ? 130 : 150)
+#define LIST_ROW (PHONE ? 72 : 58)
+#define LIST_SEEN (PHONE ? (H - LIST_Y - BAR_LOW - 50) / LIST_ROW : 13)
+#define FIELD_W FIT(1200)
+#define NAME_X (TALL ? 100 : LEFT) /* beside the button that leads back */
+#define BAR_LOW (TALL ? 84 : 0) /* the filters are below it, and move sideways */
 
 static const struct { const char *name; int what; } sorts[] = {
     { "Сначала новые", KP_NEW }, { "Популярные", KP_VIEWED }, { "Любимое у зрителей", KP_LIKED }, { "По оценке Кинопоиска", KP_BY_KINOPOISK },
@@ -45,7 +56,7 @@ static struct {
     int pick[FILTERS];                /* the genre's and the country's are their ids */
     Option *opt[2];                   /* genres, countries */
     int opts[2];
-    float pill_x[FILTERS + 1], list_in;
+    float pill_x[FILTERS + 1], bar_x, list_in; /* bar_x: how far the filters were moved */
     char q[160];
     int where;                        /* q is looked for now: IN_TITLES... */
     int looked_for;                   /* q's answer is here or on its way */
@@ -59,6 +70,10 @@ static struct {
 int grid_is_open(void) { return P.open; }
 int grid_is_part(void) { return P.open == SEARCH || P.open == CHANNELS; }
 int grid_asked(const Result *r) { return (r->tag == TAG_PAGE || r->tag == TAG_CHANGE) && P.open && r->b == P.gen; }
+
+int grid_asks_name(void) { return P.open == NAMING && U.finger; }
+
+static void tv_keyboard(int on);
 
 /* ---- what's asked for ---- */
 
@@ -114,7 +129,7 @@ static void keep_posters(void)
     int logo = P.open == CHANNELS;
     for (int i = 0; i < P.n; i++) {
         int off = i / ACROSS - P.focus / ACROSS;
-        keep_picture(&P.cards[i], P.items[i].poster, off >= -2 && off <= 4, TAG_GRID_POSTER, i, P.gen, logo ? LOGO : CARD_W * 11 / 10, logo ? LOGO : CARD_H * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
+        keep_picture(&P.cards[i], P.items[i].poster, off >= -2 && off <= 4, TAG_GRID_POSTER, i, P.gen, logo ? LOGO : WIDE * 11 / 10, logo ? LOGO : HIGH * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
     }
 }
 
@@ -174,6 +189,7 @@ void grid_name(void)
     P.key_row = P.key_i = 0;
     P.down = 0;
     P.q[0] = 0;
+    if (U.finger) tv_keyboard(1);
 }
 
 void grid_close(void)
@@ -195,8 +211,6 @@ void grid_red(void)
     P.changing = 1;
     cinema->tell_folder(folder_shown(), P.items[P.focus].id, 0, TAG_CHANGE, 0, P.gen);
 }
-
-static void tv_keyboard(int on);
 
 static void create_folder(void)
 {
@@ -360,7 +374,7 @@ static const char *pill_name(int f, int k)
 }
 
 /* Where the open list begins: under its filter, within the screen. */
-static float list_x(void) { return fminf(P.pill_x[P.pill], W - 48 - LIST_W); }
+static float list_x(void) { return fmaxf(LEFT, fminf(P.pill_x[P.pill], W - 48 - LIST_W)); }
 
 static int option_now(int f)
 {
@@ -559,14 +573,18 @@ int grid_key(SDL_Keycode k)
 }
 
 /* With fingers there's a field to type into, not the letters. */
-static int field(void) { return U.finger && (P.open == SEARCH || P.open == NAMING); }
+static int field(void) { return U.finger && P.open == SEARCH; }
 /* How much lower the posters begin than in a catalogue. */
-static float lowered(void) { return field() ? 60 : (1 - P.down) * KEYS_TALL; }
+static float lowered(void) { return field() ? 60 : (1 - P.down) * KEYS_TALL + (P.open == CATALOGUE ? BAR_LOW : 0); }
 
 int grid_drag(const Drag *d)
 {
     if (P.list) {
         if (d->tall && !d->end) roll(&P.first, &P.option, options(P.pill), LIST_SEEN, -d->by / LIST_ROW);
+        return 1;
+    }
+    if (TALL && P.open == CATALOGUE && !d->tall && d->y < 120 + BAR_LOW) {
+        if (!d->end) P.bar_x -= d->by;
         return 1;
     }
     if (!d->tall || !P.n) return 0;
@@ -580,18 +598,45 @@ int grid_drag(const Drag *d)
     return 1;
 }
 
+/* The window for a new folder's name: high enough to stay clear of the keyboard. */
+enum { ASK_H = 292, ASK_FIELD = 84, ASK_BUTTONS = 196 }; /* from its top */
+#define ASK_W FIT(620)
+#define ASK_X ((W - ASK_W) / 2)
+#define ASK_Y (TALL ? 190 : DOWN < 0 ? 28 : 150)
+
+static int named_so_far(void) { return P.q[strspn(P.q, " ")] != 0; }
+
+static void point_ask(int x, int y)
+{
+    x -= ASK_X, y -= ASK_Y;
+    if (x < 0 || x >= ASK_W || y < 0 || y >= ASK_H || (y >= ASK_BUTTONS && x < ASK_W / 2)) {
+        grid_close();
+    } else if (y >= ASK_BUTTONS) {
+        if (!named_so_far()) return;
+        tv_keyboard(0);
+        create_folder();
+    } else if (y >= ASK_FIELD && y < ASK_FIELD + FIELD_H) {
+        if (P.q[0] && x > ASK_W - 100) grid_type("");
+        tv_keyboard(1);
+    }
+}
+
 int grid_point(int x, int y)
 {
+    if (grid_asks_name()) {
+        point_ask(x, y);
+        return 0;
+    }
     if (P.list) {
-        int k = P.first + (y - LIST_Y - 14) / LIST_ROW;
-        if (x < list_x() || x > list_x() + LIST_W || y < LIST_Y + 14 || k >= options(P.pill) || k >= P.first + LIST_SEEN) {
+        int k = P.first + (y - (LIST_Y + BAR_LOW) - 14) / LIST_ROW;
+        if (x < list_x() || x > list_x() + LIST_W || y < (LIST_Y + BAR_LOW) + 14 || k >= options(P.pill) || k >= P.first + LIST_SEEN) {
             if (U.finger) P.list = 0;
             return 0;
         }
         P.option = k;
         return 1;
     }
-    if (P.open == CATALOGUE && y >= 40 && y < 120) {
+    if (P.open == CATALOGUE && y >= 40 + BAR_LOW && y < 120 + BAR_LOW) {
         for (int i = 0; i < FILTERS; i++) {
             if (x < P.pill_x[i] || x >= P.pill_x[i + 1]) continue;
             P.area = BAR;
@@ -605,7 +650,7 @@ int grid_point(int x, int y)
         tv_keyboard(1);
         return 0;
     }
-    int top = CARDS_Y + (field() ? 60 : P.area == KEYS ? KEYS_TALL : 0);
+    int top = CARDS_Y + (field() ? 60 : P.area == KEYS ? KEYS_TALL : P.open == CATALOGUE ? BAR_LOW : 0);
     if (!field() && P.area == KEYS && y >= KEYS_Y && y < KEYS_Y + KEY_ROWS * KEY_H) {
         int row = (y - KEYS_Y) / KEY_H;
         for (int i = 0; i < keys_in(row); i++) {
@@ -620,8 +665,8 @@ int grid_point(int x, int y)
     }
     if (!P.n && P.failed && P.open != SEARCH && y >= top) return P.area = CARDS, 1; /* once more */
     if (y < top || x < LEFT) return 0;
-    int row = (y - top) / ROW_H, col = (x - LEFT) / PITCH, k = ((U.finger ? P.top : P.focus / ACROSS) + row) * ACROSS + col;
-    if (col >= ACROSS || (x - LEFT) % PITCH > CARD_W || (y - top) % ROW_H > CARD_H || k >= P.n) return 0;
+    int row = (y - top) / ROW_H, col = (x - LEFT) / STEP, k = ((U.finger ? P.top : P.focus / ACROSS) + row) * ACROSS + col;
+    if (col >= ACROSS || (x - LEFT) % STEP > WIDE || (y - top) % ROW_H > HIGH || k >= P.n) return 0;
     /* only the row at the top takes the focus at once: another would come up under the pointer */
     if (row && !U.finger) return 0;
     P.area = CARDS;
@@ -633,7 +678,9 @@ int grid_point(int x, int y)
 
 void grid_update(float dt)
 {
-    if (!U.finger) P.top = P.focus / ACROSS;
+    static int across;
+    if (!U.finger || across != ACROSS) P.top = P.focus / ACROSS; /* (the phone was turned) */
+    across = ACROSS;
     spring(&P.y, &P.yv, (float)P.top, 0.45f, 1, dt);
     spring(&P.down, &P.downv, P.area != KEYS, 0.45f, 1, dt);
     fade(&P.list_in, (float)P.list, 0.12f, dt);
@@ -659,7 +706,9 @@ static void draw_bar(int focused)
         n++;
     }
     /* up to the clock at most: what's around the words gives way */
-    float pad = fminf(56, (W - 240 - LEFT - all) / (float)n);
+    float pad = TALL ? 40 : fminf(56, (W - 240 - LEFT - all) / (float)n);
+    P.bar_x = TALL ? fmaxf(0, fminf(all + (float)n * pad - ROOM, P.bar_x)) : 0;
+    x -= P.bar_x;
     int most = DOWN < 0 && pad < 12 ? (W - 240 - LEFT) / n - 12 : 0; /* a phone has no room for a long genre beside a long country */
     if (most) pad = 12;
     for (int i = 0; i < FILTERS; i++) {
@@ -670,16 +719,18 @@ static void draw_bar(int focused)
         }
     }
     P.pill_x[FILTERS] = x;
-    glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
+    const float top = 52 + BAR_LOW;
+    glass(P.pill_x[0], top, x - P.pill_x[0], 57, 28.5f, 1, 1);
     for (int i = 0; i < FILTERS; i++) {
         if (!has_filter(i)) continue;
         float w = P.pill_x[i + 1] - P.pill_x[i];
         int on = focused && P.area == BAR && i == P.pill && (!U.finger || P.list), set = option_now(i) != 0;
-        if (on) r_shape(P.pill_x[i], 52, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
-        else if (set) r_shape(P.pill_x[i] + 4, 56, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
-        put_grey(U.semi, px, s[i], P.pill_x[i] + w / 2, 80, most, 1, on || set ? 1 : 0.7f, on ? 20 : 255);
+        if (on) r_shape(P.pill_x[i], top, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
+        else if (set) r_shape(P.pill_x[i] + 4, top + 4, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
+        put_grey(U.semi, px, s[i], P.pill_x[i] + w / 2, top + 28, most, 1, on || set ? 1 : 0.7f, on ? 20 : 255);
     }
-    if (text_w(U.bold, 32, P.name) < W - 240 - x) put(U.bold, 32, P.name, W - 48 - 130 - 32, 80, 0, 2, 0.9f);
+    if (TALL) put(U.bold, 32, P.name, NAME_X, 80, W - NAME_X - LEFT, 0, 0.9f);
+    else if (text_w(U.bold, 32, P.name) < W - 240 - x) put(U.bold, 32, P.name, W - 48 - 130 - 32, 80, 0, 2, 0.9f);
 }
 
 static void draw_list(void)
@@ -687,9 +738,9 @@ static void draw_list(void)
     float a = P.list_in, x = list_x();
     int n = options(P.pill), shown = n < LIST_SEEN ? n : LIST_SEEN;
     if (a <= 0) return;
-    r_shape(x, LIST_Y, LIST_W, (float)shown * LIST_ROW + 28, 30, 30, 30, 36, (Uint8)(250 * a), 0, 1, 1);
+    r_shape(x, (LIST_Y + BAR_LOW), LIST_W, (float)shown * LIST_ROW + 28, 30, 30, 30, 36, (Uint8)(250 * a), 0, 1, 1);
     for (int k = P.first; k < n && k < P.first + shown; k++) {
-        float y = LIST_Y + 14 + (float)(k - P.first) * LIST_ROW, mid = y + LIST_ROW / 2.0f;
+        float y = (LIST_Y + BAR_LOW) + 14 + (float)(k - P.first) * LIST_ROW, mid = y + LIST_ROW / 2.0f;
         int on = k == P.option;
         if (on) r_shape(x + 12, y + 2, LIST_W - 24, LIST_ROW - 4, 20, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
         if (k == option_now(P.pill)) put_grey(U.bold, 26, "✓", x + 40, mid, 0, 1, a, on ? 20 : 255);
@@ -697,13 +748,27 @@ static void draw_list(void)
     }
 }
 
-static void draw_field(void)
+static void draw_field(float x, float y, float w, const char *hint)
 {
-    float mid = FIELD_Y + FIELD_H / 2.0f;
-    r_shape(LEFT, FIELD_Y, FIELD_W, FIELD_H, 28, 255, 255, 255, P.tv ? 56 : 30, 0, 1, 1);
-    int n = put(U.semi, 36, P.q[0] ? P.q : P.open == NAMING ? T("Название папки") : T("Название фильма или сериала"), LEFT + 32, mid, FIELD_W - 140, 0, P.q[0] ? 1 : 0.5f);
-    if (P.tv) r_shape(LEFT + 32 + (P.q[0] ? (float)n + 5 : -6), mid - 22, 3, 44, 1.5f, 255, 255, 255, 220, 0, 1, 1);
-    if (P.q[0]) put(U.semi, 44, "×", LEFT + FIELD_W - 46, mid - 2, 0, 1, 0.7f);
+    float mid = y + FIELD_H / 2.0f;
+    r_shape(x, y, w, FIELD_H, 28, 255, 255, 255, P.tv ? 56 : 30, 0, 1, 1);
+    int n = put(U.semi, 36, P.q[0] ? P.q : hint, x + 32, mid, (int)w - 140, 0, P.q[0] ? 1 : 0.5f);
+    if (P.tv) r_shape(x + 32 + (P.q[0] ? (float)n + 5 : -6), mid - 22, 3, 44, 1.5f, 255, 255, 255, 220, 0, 1, 1);
+    if (P.q[0]) put(U.semi, 44, "×", x + w - 46, mid - 2, 0, 1, 0.7f);
+}
+
+static void draw_ask(void)
+{
+    float x = ASK_X, y = ASK_Y, half = ASK_W / 2.0f, foot = y + (ASK_BUTTONS + ASK_H) / 2.0f;
+    r_fill(0, 0, 0, 150);
+    r_shape(x, y, ASK_W, ASK_H, 40, 40, 40, 47, 255, 0, 1, 1);
+    put(U.bold, 32, T("Новая папка"), x + half, y + 46, ASK_W - 60, 1, 1);
+    draw_field(x + 28, y + ASK_FIELD, ASK_W - 56, T("Название папки"));
+    r_shape(x, y + ASK_BUTTONS, ASK_W, 2, 0, 255, 255, 255, 34, 0, 1, 1);
+    r_shape(x + half - 1, y + ASK_BUTTONS, 2, ASK_H - ASK_BUTTONS, 0, 255, 255, 255, 34, 0, 1, 1);
+    put(U.medium, 32, T("Отмена"), x + half / 2, foot, (int)half - 30, 1, 1);
+    if (P.changing) draw_spinner(x + half * 1.5f, foot, 22, 1);
+    else put(U.bold, 32, T("Создать"), x + half * 1.5f, foot, (int)half - 30, 1, named_so_far() ? 1 : 0.35f);
 }
 
 static void draw_keyboard(int focused, float a, float up)
@@ -743,16 +808,16 @@ static void draw_info(float y)
 static void draw_channel(int i, float y, float a)
 {
     Card *c = &P.cards[i];
-    float x = LEFT + (float)(i % ACROSS) * PITCH, grow = 1 + 0.12f * c->s, w = CARD_W * grow, h = CARD_H * grow;
-    x -= (w - CARD_W) / 2;
-    y -= (h - CARD_H) / 2;
+    float x = LEFT + (float)(i % ACROSS) * STEP, grow = 1 + 0.12f * c->s, w = WIDE * grow, h = HIGH * grow;
+    x -= (w - WIDE) / 2;
+    y -= (h - HIGH) / 2;
     if (c->s > 0.01f) r_shadow_under(x, y, w, h, 16 * grow, 44, 20, 0.55f * c->s * a);
     r_shape(x, y, w, h, 16 * grow, 48, 48, 58, (Uint8)(255 * a), 0, 1, 1);
     if (c->poster) {
         float fit = LOGO * grow / fmaxf((float)c->poster->w, (float)c->poster->h), lw = c->poster->w * fit, lh = c->poster->h * fit;
         r_image(c->poster, x + (w - lw) / 2, y + 30 * grow + (LOGO * grow - lh) / 2, lw, lh, 255, 255, 255, (Uint8)(255 * a * c->in), 0);
     }
-    put_lines(U.semi, 23, P.items[i].title, x + 16, y + 218 * grow, CARD_W - 28, 3, 30, a, 0);
+    put_lines(U.semi, 23, P.items[i].title, x + 16, y + (HIGH - 100) * grow, WIDE - 28, 3, 30, a, 0);
     if (c->s > 0.01f) {
         r_sheen(x, y, w, h, 16 * grow, -0.6f, -0.8f, c->s * a);
         r_rim(x, y, w, h, 16 * grow, 2, (Uint8)(190 * c->s * a), -0.6f, -0.8f);
@@ -761,6 +826,10 @@ static void draw_channel(int i, float y, float a)
 
 void grid_draw(int focused)
 {
+    if (grid_asks_name()) {
+        draw_ask();
+        return;
+    }
     float lower = lowered();
     for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
         for (int i = pass ? P.focus : 0; i < (pass ? P.focus + 1 : P.n) && i < P.n; i++) {
@@ -771,15 +840,15 @@ void grid_draw(int focused)
                 draw_channel(i, y, a);
                 continue;
             }
-            draw_picture(c->poster, c->failed || !P.items[i].poster[0] ? P.items[i].title : NULL, LEFT + (float)(i % ACROSS) * PITCH, y, CARD_W, CARD_H, 0.12f, c->s, c->in, a);
+            draw_picture(c->poster, c->failed || !P.items[i].poster[0] ? P.items[i].title : NULL, LEFT + (float)(i % ACROSS) * STEP, y, WIDE, HIGH, 0.12f, c->s, c->in, a);
         }
     }
     part("posters");
     if (P.open == CATALOGUE) draw_bar(focused);
-    else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, folder_shown() ? 900 : W - 420, 0, 1);
-    else if (field()) draw_field();
+    else if (P.open == LIST) put(U.bold, 38, P.name, NAME_X, 80, TALL ? W - NAME_X - LEFT : folder_shown() ? 900 : W - 420, 0, 1);
+    else if (field()) draw_field(LEFT, FIELD_Y, FIELD_W, T("Название фильма или сериала"));
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
-    if (P.open == NAMING) put(U.bold, 38, T("Новая папка закладок"), LEFT, 80, W - 420, 0, 1);
+    if (P.open == NAMING) put(U.bold, 38, T("Новая папка закладок"), NAME_X, 80, TALL ? W - NAME_X - LEFT : W - 420, 0, 1);
     if (folder_shown() && P.n && !U.finger) put(U.medium, 26, T("Красная кнопка уберёт название из папки"), W - 240, 80, 0, 2, 0.6f);
     part("over the posters");
     float middle = (CARDS_Y + lower + H) / 2;
@@ -788,13 +857,13 @@ void grid_draw(int focused)
     } else if (P.asked || P.changing) {
         draw_spinner(W / 2.0f, middle, 34, 1);
     } else if (P.failed) {
-        put(U.medium, 32, P.open != SEARCH ? named(U.touch ? "%s не ответил. Коснись экрана, чтобы попробовать ещё раз." : "%s не ответил. Нажми OK, чтобы попробовать ещё раз.") : named("%s не ответил. Измени запрос, чтобы попробовать ещё раз."), W / 2.0f, middle, 0, 1, 0.8f);
+        put_middle(U.medium, 32, P.open != SEARCH ? named(U.touch ? "%s не ответил. Коснись экрана, чтобы попробовать ещё раз." : "%s не ответил. Нажми OK, чтобы попробовать ещё раз.") : named("%s не ответил. Измени запрос, чтобы попробовать ещё раз."), middle, 0, 0.8f);
     } else if (P.open == NAMING) {
-        put(U.medium, 32, T("Набери название и нажми «Готово»"), W / 2.0f, middle, 0, 1, 0.5f);
+        put_middle(U.medium, 32, T("Набери название и нажми «Готово»"), middle, 0, 0.5f);
     } else if (P.open != SEARCH || P.looked_for) {
-        put(U.medium, 32, P.open == LIST ? T("Здесь пока пусто") : T("Ничего не нашлось"), W / 2.0f, middle, 0, 1, 0.7f);
+        put_middle(U.medium, 32, P.open == LIST ? T("Здесь пока пусто") : T("Ничего не нашлось"), middle, 0, 0.7f);
     } else {
-        put(U.medium, 32, T("Начни вводить название, хватит двух букв"), W / 2.0f, middle, 0, 1, 0.5f);
+        put_middle(U.medium, 32, T("Начни вводить название, хватит двух букв"), middle, 0, 0.5f);
     }
     if (P.open == CATALOGUE) draw_list();
 }

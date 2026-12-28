@@ -78,7 +78,8 @@ int platform_side(void)
 {
     @autoreleasepool {
         UIEdgeInsets in = UIApplication.sharedApplication.delegate.window.safeAreaInsets;
-        return (int)ceil(fmax(in.left, in.right));
+        CGSize size = UIApplication.sharedApplication.delegate.window.bounds.size;
+        return (int)ceil(size.height > size.width ? fmax(in.top, in.bottom) : fmax(in.left, in.right));
     }
 }
 

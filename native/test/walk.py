@@ -204,9 +204,20 @@ RUNS = ((KEYS, WANTED, {}), (PLAYER, PLAYED, {"KPUPPY_FILM_MS": "1836000"}),
 ANEW = "1000 Return;2300 Return;6000 Return;9000 Escape;10000 Right;10100 Return;14000 Return;17000 shot /dev/null;17500 quit"
 RUNS += ((CAST, ["video: shown on a TV", "video: shown here", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_H": "1200", "KPUPPY_AIRPLAY": "1"}),)
 # a phone with a camera in its screen: a film, a jump, the voices; the settings, longer than the screen
-PHONE = """1500 drag 1300,700,500,700;2600 tap 200,700;5000 shot /dev/null;5100 tap 200,688;6000 said play: 1080p;9500 tap 800,300;10300 tap 1000,688;11300 shot /dev/null;11400 tap 200,825;12300 shot /dev/null;12400 Escape;13000 Escape;
-13600 Escape;15000 Escape;17000 tap 1225,80;18500 drag 500,800,500,300;20000 shot /dev/null;20500 quit"""
-RUNS += ((PHONE, ["drawn as 1730 x 900", "page of title", "play: a finger's jump to", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "1688", "KPUPPY_H": "780", "KPUPPY_SIDE": "94"}),)
+PHONE = """1500 drag 1300,500,500,500;2600 tap 200,500;5000 shot /dev/null;5100 tap 200,560;6000 said play: 1080p;9500 tap 750,200;10300 tap 900,568;11300 shot /dev/null;11400 tap 200,704;12300 shot /dev/null;12400 Escape;13000 Escape;
+13600 Escape;15000 Escape;17000 tap 1130,720;17600 tap 1000,550;18500 drag 500,600,500,200;20000 shot /dev/null;20500 quit"""
+RUNS += ((PHONE, ["drawn as 1500 x 780", "page of title", "play: a finger's jump to", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "1688", "KPUPPY_H": "780", "KPUPPY_SIDE": "94"}),)
+# upright: the bar at the foot and its list of the other parts, a catalogue and one of its filters; an episode, the bar, the list of qualities, sent to a TV, turned
+UPRIGHT = """1500 tap 567,1261;2300 shot /dev/null;2400 tap 450,945;4300 drag 300,900,300,600;6000 shot /dev/null;6100 tap 120,700;9000 tap 100,164;9800 shot /dev/null;9900 tap 400,900;10800 shot /dev/null;11000 tap 48,80;
+11800 tap 91,1261;13500 tap 120,950;15500 shot /dev/null;15600 tap 200,690;16500 said play: 1080p;21000 tap 330,300;21700 tap 500,930;22500 tap 120,1140;23300 shot /dev/null;
+23400 tap 330,200;23900 tap 560,80;25000 shot /dev/null;25100 turn;26100 shot /dev/null;26200 turn;27200 Escape;28200 Escape;30000 shot /dev/null;30500 quit"""
+RUNS += ((UPRIGHT, ["drawn as 660 x 1348", "/v1/items?type=", "page of title", "play: a finger's jump to", "video: shown on a TV", "drawn as 1500 x 780", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
+# at the end of a row its first card in sight, a part of which is out of it, opens too
+RUNS += (("1500 drag 600,750,100,750;3500 tap 100,750;6000 quit", ["page of title", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
+# a new folder with fingers: the window for its name, put away by a tap beside it, then by "Cancel", then made; an empty name isn't taken
+FOLDER = """1500 tap 567,1261;2300 tap 450,800;4000 drag 300,1100,300,300;5500 drag 300,1100,300,700;7000 drag 600,700,100,700;8500 tap 540,700;9300 tap 300,900;10000 tap 540,700;10800 tap 150,430;
+11500 tap 540,700;12300 tap 500,430;12800 shot /dev/null;12900 type Кино;13500 tap 500,430;15000 shot /dev/null;15500 quit"""
+RUNS += ((FOLDER, ["/v1/bookmarks/create: 200", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
 RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {}),)
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),

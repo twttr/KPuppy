@@ -206,8 +206,9 @@ static const char *FS_GLASS =
     "uniform float u_focus;\n"
     "uniform vec4 u_tint;\n"
     "uniform float u_alpha;\n"
+    "uniform vec2 u_free;\n" /* KPuppy: where the logical space begins in the window */
     "uniform vec2 u_behind;\n" /* what it sits on, as shown: how blurred, and how bright next to the backdrop */
-    "vec2 to_uv(vec2 p) { return vec2(p.x / u_view.x, 1.0 - p.y / u_view.y); }\n"
+    "vec2 to_uv(vec2 p) { p += u_free; return vec2(p.x / u_view.x, 1.0 - p.y / u_view.y); }\n"
     "void main() {\n"
     "    vec2 h = u_rect.zw * 0.5;\n"
     "    vec2 p = v_px - u_rect.xy - h;\n"
@@ -299,7 +300,7 @@ static const char *FS_SHEEN =
 typedef struct {
     GLuint id;
     GLint rect, view, uv, offset, color, radius, tex, stroke, grad, shape, blur, halfpix;
-    GLint sharp, soft, lens, legible, light, focus, tint, alpha, mono, behind;
+    GLint sharp, soft, lens, legible, light, focus, tint, alpha, mono, behind, free;
     float off_x, off_y, uv_cur[4];
     int off_set;
 } Prog;
@@ -314,16 +315,15 @@ enum { BD_W = 960, BD_H = 540 };
 static struct {
     SDL_Window *win;
     SDL_GLContext ctx;
-    int lw, lh;         /* logical size */
-    int dw, dh;         /* drawable size, */
-    int side;           /* KPuppy: without what's left free at either side, */
-    float free;         /* which is this part of the whole */
+    float lw, lh;       /* logical size; KPuppy: of the whole window, */
+    float left, over;   /* so much of which lies beside and above the space that's drawn in */
+    int dw, dh;         /* drawable size */
     float orbit_x, orbit_y; /* OLED pixel orbit, screen only */
     float tx, ty;           /* r_translate(), on every target */
     float ox, oy;       /* offset for the current target */
     Prog tex, logo, shape, shadow, rim, down, up, glass, sheen;
     Prog *cur;
-    int active_unit, vp_x, vp_w, vp_h;
+    int active_unit, vp_w, vp_h;
     GLuint bound_tex[2], cur_fbo;
     GLuint quad;
     Tex white;          /* 1x1, for untextured image draws */
@@ -413,11 +413,12 @@ static int program(Prog *p, const char *fs)
     U(halfpix, "u_halfpix") U(sharp, "u_sharp") U(soft, "u_soft") U(lens, "u_lens")
     U(legible, "u_legible")
     U(light, "u_light") U(focus, "u_focus") U(tint, "u_tint") U(alpha, "u_alpha") U(mono, "u_mono")
-    U(behind, "u_behind")
+    U(behind, "u_behind") U(free, "u_free")
 #undef U
     gl.UseProgram(p->id);
     R.cur = p;
-    gl.Uniform2f(p->view, (float)R.lw, (float)R.lh);
+    gl.Uniform2f(p->view, R.lw, R.lh);
+    gl.Uniform2f(p->free, R.left, R.over);
     gl.Uniform4f(p->uv, 0, 0, 1, 1);
     p->uv_cur[0] = 0; p->uv_cur[1] = 0; p->uv_cur[2] = 1; p->uv_cur[3] = 1;
     gl.Uniform1i(p->tex, 0);
@@ -541,18 +542,13 @@ static void bind_target(const Target *t)
         gl.BindFramebuffer(GL_FRAMEBUFFER, fbo ? fbo : R.screen);
         R.cur_fbo = fbo;
     }
-    if (R.vp_w != vw || R.vp_h != vh || R.vp_x != (t ? 0 : R.side)) {
-        gl.Viewport(t ? 0 : R.side, 0, vw, vh);
-        R.vp_x = t ? 0 : R.side;
+    if (R.vp_w != vw || R.vp_h != vh) {
+        gl.Viewport(0, 0, vw, vh);
         R.vp_w = vw;
         R.vp_h = vh;
     }
-    if (t) {
-        R.ox = R.oy = 0;
-    } else {
-        R.ox = R.orbit_x;
-        R.oy = R.orbit_y;
-    }
+    R.ox = R.left + (t ? 0 : R.orbit_x);
+    R.oy = R.over + (t ? 0 : R.orbit_y);
 }
 
 static void set_uv(Prog *p, float u0, float v0, float u1, float v1)
@@ -593,19 +589,21 @@ void r_gl_attributes(void)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 }
 
-static void size_found(void)
+/* The window's logical size, of that of the space that's drawn in. */
+static void space(int w, int h, float free)
 {
-    SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
-    R.side = (int)ceilf((float)R.dw * R.free);
-    R.dw -= 2 * R.side;
+    R.left = h > w ? 0 : (float)w * free / (1 - 2 * free);
+    R.over = h > w ? (float)h * free / (1 - free) : 0; /* (upright only its top is left free) */
+    R.lw = (float)w + 2 * R.left;
+    R.lh = (float)h + R.over;
 }
+
+float r_density(void) { return (float)R.dw / R.lw; }
 
 int r_init(SDL_Window *win, int logical_w, int logical_h, float free)
 {
-    R.free = free;
+    space(logical_w, logical_h, free);
     R.win = win;
-    R.lw = logical_w;
-    R.lh = logical_h;
     R.ctx = SDL_GL_CreateContext(win);
     if (!R.ctx) {
         fprintf(stderr, "homeplus: GL context: %s\n", SDL_GetError());
@@ -620,7 +618,7 @@ int r_init(SDL_Window *win, int logical_w, int logical_h, float free)
     }
     GL_FUNCS(X)
 #undef X
-    size_found();
+    SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
     GLint bound = 0;
     gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
     R.screen = (GLuint)bound;
@@ -659,14 +657,14 @@ int r_init(SDL_Window *win, int logical_w, int logical_h, float free)
 
 void r_resize(int logical_w, int logical_h, float free)
 {
-    R.free = free;
-    if (R.lw == logical_w && R.lh == logical_h) return;
-    R.lw = logical_w;
-    R.lh = logical_h;
+    float w = R.lw, h = R.lh, left = R.left, over = R.over;
+    space(logical_w, logical_h, free);
+    if (R.lw == w && R.lh == h && R.left == left && R.over == over) return;
     Prog *progs[] = { &R.tex, &R.logo, &R.shape, &R.shadow, &R.rim, &R.down, &R.up, &R.glass, &R.sheen };
     for (size_t i = 0; i < sizeof progs / sizeof *progs; i++) {
         use(progs[i]);
-        gl.Uniform2f(progs[i]->view, (float)R.lw, (float)R.lh);
+        gl.Uniform2f(progs[i]->view, R.lw, R.lh);
+        gl.Uniform2f(progs[i]->free, R.left, R.over);
     }
     R.held[0] = R.held[1] = 0;
 }
@@ -699,7 +697,7 @@ void r_shutdown(void)
 
 void r_frame_begin(Uint8 r, Uint8 g, Uint8 b)
 {
-    size_found();
+    SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
     bind_target(NULL);
     gl.ClearColor(r / 255.0f, g / 255.0f, b / 255.0f, 1);
     gl.Clear(GL_COLOR_BUFFER_BIT);
@@ -707,7 +705,7 @@ void r_frame_begin(Uint8 r, Uint8 g, Uint8 b)
 
 void r_frame_begin_clear(void)
 {
-    size_found();
+    SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
     bind_target(NULL);
     gl.ClearColor(0, 0, 0, 0);
     gl.Clear(GL_COLOR_BUFFER_BIT);
@@ -837,10 +835,11 @@ Tex *r_tex_bake(const Tex *t, const Tex *over, int w, int h)
     bind_target(&to);
     gl.ClearColor(0, 0, 0, 1);
     gl.Clear(GL_COLOR_BUFFER_BIT);
-    float s = fmaxf((float)R.lw / t->w, (float)R.lh / t->h), u = R.lw / s / t->w, v = R.lh / s / t->h, u0 = (1 - u) / 2, v0 = (1 - v) / 4;
+    float high = R.lh > R.lw ? R.lw * (float)h / (float)w : R.lh; /* (KPuppy: on a phone held upright it isn't for the whole screen) */
+    float s = fmaxf(R.lw / t->w, high / t->h), u = R.lw / s / t->w, v = high / s / t->h, u0 = (1 - u) / 2, v0 = (1 - v) / 4;
     /* upside down, as a target's rows go up and a picture's down */
-    image_uv(t, 0, 0, (float)R.lw, (float)R.lh, u0, v0 + v, u0 + u, v0, 255, 255, 255, 255, 0);
-    image_uv(over, 0, 0, (float)R.lw, (float)R.lh, 0, 1, 1, 0, 255, 255, 255, 255, 0);
+    image_uv(t, -R.left, -R.over, R.lw, R.lh, u0, v0 + v, u0 + u, v0, 255, 255, 255, 255, 0);
+    image_uv(over, -R.left, -R.over, R.lw, R.lh, 0, 1, 1, 0, 255, 255, 255, 255, 0);
     bind_target(NULL);
     gl.DeleteFramebuffers(1, &to.fbo);
     *made = (Tex){ .id = to.tex, .w = w, .h = h, .serial = ++R.serial };
@@ -871,7 +870,7 @@ void r_cover(const Tex *t, float x, float y, float w, float h, Uint8 a, float ra
     const int part[5][4] = { { x0, y0, x1, y1 }, { left, top, right, y0 }, { left, y1, right, bottom }, { left, y0, x0, y1 }, { x1, y0, right, y1 } };
     gl.Enable(GL_SCISSOR_TEST);
     for (int i = 0; i < 5; i++) {
-        gl.Scissor(R.side + part[i][0], R.dh - part[i][3], part[i][2] - part[i][0], part[i][3] - part[i][1]);
+        gl.Scissor(part[i][0], R.dh - part[i][3], part[i][2] - part[i][0], part[i][3] - part[i][1]);
         if (i) cover(t, x, y, w, h, 255, 255, radius);
         else solid(t, x, y, w, h, 255);
     }
@@ -950,7 +949,7 @@ void r_fill(Uint8 r, Uint8 g, Uint8 b, Uint8 a)
 {
     /* past the edges by more than the pixel orbit moves things: shifted with everything else, an
      * exact fill left a strip at one edge where the next row of tiles showed through the black */
-    r_shape(-16, -16, (float)R.lw + 32, (float)R.lh + 32, 0, r, g, b, a, 0, 1, 1);
+    r_shape(-R.left - 16, -R.over - 16, R.lw + 32, R.lh + 32, 0, r, g, b, a, 0, 1, 1);
 }
 
 /* ------------------------------------------------------------------ backdrop + glass */
@@ -997,7 +996,7 @@ static void blur_pass(Prog *p, const Target *src, const Target *dst)
     bind_tex(0, src->tex);
     gl.Uniform2f(p->halfpix, 0.5f / src->w, 0.5f / src->h);
     set_uv(p, 0, 1, 1, 0);
-    quad(p, 0, 0, (float)R.lw, (float)R.lh);
+    quad(p, -R.left, -R.over, R.lw, R.lh);
 }
 
 void r_backdrop_end(void)
@@ -1026,7 +1025,7 @@ void r_backdrop_image(int blurred, Uint8 alpha, Uint8 dim)
     gl.Uniform4f(R.tex.color, k, k, k, alpha / 255.0f);
     gl.Uniform1f(R.tex.radius, 0);
     if (alpha == 255) gl.Disable(GL_BLEND);
-    quad(&R.tex, 0, 0, (float)R.lw, (float)R.lh);
+    quad(&R.tex, -R.left, -R.over, R.lw, R.lh);
     if (alpha == 255) gl.Enable(GL_BLEND);
 }
 
@@ -1069,7 +1068,7 @@ void r_glass_edge(const Glass *g, float edge)
     for (int i = 0; i < 8; i++) {
         int x0 = (int)floorf(part[i][0] * kx), x1 = (int)floorf((part[i][0] + part[i][2]) * kx);
         int y0 = (int)floorf(part[i][1] * ky), y1 = (int)floorf((part[i][1] + part[i][3]) * ky);
-        gl.Scissor(R.side + x0, R.dh - y1, x1 - x0, y1 - y0);
+        gl.Scissor(x0, R.dh - y1, x1 - x0, y1 - y0);
         r_glass(&edge_only);
     }
     gl.Disable(GL_SCISSOR_TEST);
@@ -1164,7 +1163,7 @@ int r_read_pixels(unsigned char *buf, int *w, int *h)
     *h = R.dh;
     if (!buf) return 0;
     bind_target(NULL);
-    gl.ReadPixels(R.side, 0, R.dw, R.dh, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+    gl.ReadPixels(0, 0, R.dw, R.dh, GL_RGBA, GL_UNSIGNED_BYTE, buf);
     size_t row = (size_t)R.dw * 4;
     unsigned char *tmp = malloc(row);
     if (!tmp) return 0;
