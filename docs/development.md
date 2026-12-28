@@ -5,7 +5,7 @@ history up to the tag `v0.0.9`.
 
 | Folder | What's there |
 |---|---|
-| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen, `title.c` a title's page, `player.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
+| `native/src` | the app: `main.c` the window, the keys, the menu and signing in, `home.c` the home screen and `rows.c` what it holds, `title.c` a title's page, `player.c` the player, `grid.c` the catalogue and the search, `cinema.c` what the screens show, read from a cinema's answers, `kinopub.c` and `vokino.c` the cinemas: their sign-in and their addresses, `mkv.c` the names of voices in a Matroska file, `disk.c` what's kept for the next run, `words.c` the translations |
 | `native/platform` | what each system does its own way, in a folder of its own: `webos`, `android`, `ios`, and `desktop` for a computer. `video.c` there plays the film, `platform.c` has the rest. `pictures.c` is for the systems with libwebp and libjpeg-turbo |
 | `native/homeplus` | the renderer |
 | `native/test` | the tests, and `fake_kinopub.py` and `fake_vokino.py`, stand-ins for the cinemas |
@@ -33,6 +33,12 @@ The app in `src/` asks nowhere which system it runs on. What differs is behind t
 folders, the log, the remote's own keys, reading pictures) and `video.h` (the film). The screens know keys by SDL's names; `platform_key()` turns
 what a system's remote sends into those (LG's numbers and scancodes are in `platform/webos`). For another system, write both in `platform/<system>/` and give its build
 `src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
+
+## Screens
+
+A screen is to be two files: what it holds and what can be done with it, and how that's drawn, moved and pointed at. The first knows no focus, no finger
+and no place on the screen, so keys, fingers and a system's own controls all call the same, and it's tested by itself (`test/rows_test.c`).
+`rows.c` and `home.c` are the first such pair; the other screens still have both in one file.
 
 ## Fingers
 
