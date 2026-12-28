@@ -15,7 +15,7 @@ done >$OUT/cinema/catalog.tsv
 ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x536:rate=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -c:a aac \
     -f hls -hls_time 6 -hls_playlist_type vod $OUT/cinema/film/index.m3u8
 python3 test/fake_kinopub.py $OUT/cinema >$OUT/kinopub.log 2>&1 &
-trap 'kill %1; tail -80 $OUT/kpuppy.log' EXIT
+trap 'kill %1; tail -80 $OUT/kpuppy.log; xcrun simctl shutdown "$SIM" || true' EXIT # (with one still running the next took ten minutes to start)
 xcrun simctl list devices available | grep 'iPad\|iPhone'
 SIM=$(xcrun simctl list devices available | sed -n "s/.*$DEVICE.*(\([0-9A-F-]\{36\}\)).*/\1/p" | tail -1)
 xcrun simctl bootstatus "$SIM" -b >/dev/null
