@@ -107,13 +107,13 @@ static int script(Uint32 now)
             int to_x, to_y, n = (to_x = to_y = 0, sscanf(arg, "%d,%d,%d,%d", &x, &y, &to_x, &to_y));
             for (int i = 0; n >= 2 && i <= 10; i++) {
                 float part = n == 4 ? i / 10.0f : 0;
-                SDL_Event e = { .tfinger = { .type = !i ? SDL_FINGERDOWN : i < 10 ? SDL_FINGERMOTION : SDL_FINGERUP, .x = (x + (to_x - x) * part) / W, .y = (y + (to_y - y) * part) / H } };
+                SDL_Event e = { .tfinger = { .type = !i ? SDL_FINGERDOWN : i < 10 ? SDL_FINGERMOTION : SDL_FINGERUP, .x = along(x + (to_x - x) * part), .y = (y + (to_y - y) * part) / H } };
                 SDL_PushEvent(&e);
                 if (n == 4) SDL_Delay(10);
             }
         } else if (!strcmp(what, "down") || !strcmp(what, "move") || !strcmp(what, "up")) {
             if (sscanf(arg, "%d,%d", &x, &y) != 2) continue;
-            SDL_Event e = { .tfinger = { .type = *what == 'd' ? SDL_FINGERDOWN : *what == 'm' ? SDL_FINGERMOTION : SDL_FINGERUP, .x = (float)x / W, .y = (float)y / H } };
+            SDL_Event e = { .tfinger = { .type = *what == 'd' ? SDL_FINGERDOWN : *what == 'm' ? SDL_FINGERMOTION : SDL_FINGERUP, .x = along((float)x), .y = (float)y / H } };
             SDL_PushEvent(&e);
         } else if (!strcmp(what, "type")) {
             SDL_Event e = { .type = SDL_TEXTINPUT };

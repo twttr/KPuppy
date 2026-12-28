@@ -14,10 +14,12 @@
 enum { TAG_THUMB = TAG_TITLE, TAG_LIKE_POSTER, TAG_PAGE, TAG_LIKE, TAG_FOLLOWED, TAG_IN_FOLDERS, TAG_FOLDERS, TAG_SEEN, TAG_FOLLOW, TAG_FOLDER, TAG_VOTE, TAG_REMOVED };
 typedef enum { BUTTONS, SEASONS, EPISODES, LIKE, ZONES } Zone;
 typedef enum { PLAY, ANEW, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, GOOD, BAD, BUTTON_KINDS } Button;
-enum { EP_W = 370, EP_H = 208, EP_PITCH = EP_W + 34, EP_SEEN = 4, LIKE_SEEN = 7, CHIP_W = 152, CHIP_PITCH = CHIP_W + 14, CHIPS_SEEN = 10 };
+enum { EP_W = 370, EP_H = 208, EP_PITCH = EP_W + 34, CHIP_W = 152, CHIP_PITCH = CHIP_W + 14 };
+#define EP_SEEN ((W - LEFT + EP_PITCH - EP_W) / EP_PITCH) /* on a TV 4, */
+#define LIKE_SEEN CARDS_ACROSS
+#define CHIPS_SEEN ((W - LEFT - 150) / CHIP_PITCH) /* and 10 */
 enum { MENU_PLAY, MENU_ANEW, MENU_FOLDERS, MENU_FOLLOW, MENU_SEEN, MENU_REMOVE, MENU_LINES };
-enum { PLOT_LINES = 4 }; /* of draw_about()'s */
-enum { BUTTON_Y = 652, BUTTON_H = 72, NEXT_Y = 800, LINES_SEEN = 7, LINE_H = 72 };
+enum { BUTTON_Y = 652, BUTTON_H = 72, LINES_SEEN = 7, LINE_H = 72 };
 
 typedef struct {
     int n, focus, first;
@@ -71,12 +73,14 @@ static void hit(float x, float y, float w, float h, int zone, int k)
     }
 }
 
+static int button_rows(const Page *p);
+static float next_y(const Page *p) { return 800 + (float)(button_rows(p) - 1) * (BUTTON_H + 16); } /* what comes below the buttons */
 static int episodic(const Page *p) { return p->t.n > 1 || (p->t.n && p->t.ep[0].season); }
 /* Where the page stops once the focus is below the buttons. */
 static float rest_y(const Page *p)
 {
     if (!U.finger) return episodic(p) ? 560 : 230;
-    float foot = NEXT_Y + (episodic(p) ? p->likes.n ? 440 : 360 : 0) + (p->likes.n ? 44 + CARD_H + 60 : 0); /* as far as there's something to see */
+    float foot = next_y(p) + (episodic(p) ? p->likes.n ? 440 : 360 : 0) + (p->likes.n ? 44 + CARD_H + 60 : 0); /* as far as there's something to see */
     return fmaxf(0, foot - H);
 }
 static int season_begin(const Page *p) { return p->season_at[p->season.focus]; }
@@ -676,7 +680,7 @@ void title_key(SDL_Keycode k)
 /* What a sideways drag that began at y moves. */
 static Strip *strip_at(Page *p, int y, int *pitch, int *seen)
 {
-    float next = NEXT_Y - p->y * rest_y(p);
+    float next = next_y(p) - p->y * rest_y(p);
     if (episodic(p)) {
         if (y >= next - 44 && y < next + 44) return *pitch = CHIP_PITCH, *seen = CHIPS_SEEN, &p->season;
         if (y >= next + 44 && y < next + 390) return *pitch = EP_PITCH, *seen = EP_SEEN, &p->episode;
@@ -833,23 +837,47 @@ static void button_text(const Page *p, int b, char *s, size_t cap)
     }
 }
 
-static void draw_buttons(const Page *p, float y, float a)
+enum { THUMB = 34 };
+
+/* What's on the buttons, how wide that is, and what's around it. */
+static float button_sizes(const Page *p, char s[][100], float *w)
 {
-    enum { THUMB = 34 };
-    static Tex *thumb[2];
-    char s[BUTTON_KINDS][100];
-    float x = LEFT, w[BUTTON_KINDS], all = 0;
+    float all = 0;
     int n = 0;
     for (int b = 0; b < BUTTON_KINDS; b++) {
         if (!has_button(p, b)) continue;
-        button_text(p, b, s[b], sizeof s[b]);
+        button_text(p, b, s[b], 100);
         all += w[b] = (float)text_w(U.semi, 28, s[b]) + (b >= GOOD ? THUMB + 14 : 0);
         n++;
     }
-    /* all in one row: what's around the words gives way */
+    /* all in one row: what's around the words gives way. On a phone there may be more rows */
     float pad = fminf(72, (W - 2 * LEFT - all - (float)(n - 1) * 16) / (float)n);
+    return DOWN < 0 && pad < 36 ? 56 : pad;
+}
+
+static int past_the_end(float x, float w) { return DOWN < 0 && x > LEFT && x + w > W - LEFT + 1; }
+
+static int button_rows(const Page *p)
+{
+    char s[BUTTON_KINDS][100];
+    float w[BUTTON_KINDS], pad = button_sizes(p, s, w), x = LEFT;
+    int rows = 1;
     for (int b = 0; b < BUTTON_KINDS; b++) {
         if (!has_button(p, b)) continue;
+        if (past_the_end(x, w[b] + pad)) x = LEFT, rows++;
+        x += w[b] + pad + 16;
+    }
+    return rows;
+}
+
+static void draw_buttons(const Page *p, float y, float a)
+{
+    static Tex *thumb[2];
+    char s[BUTTON_KINDS][100];
+    float w[BUTTON_KINDS], pad = button_sizes(p, s, w), x = LEFT;
+    for (int b = 0; b < BUTTON_KINDS; b++) {
+        if (!has_button(p, b)) continue;
+        if (past_the_end(x, w[b] + pad)) x = LEFT, y += BUTTON_H + 16;
         pill(b < GOOD ? s[b] : "", 28, x, y, w[b] + pad, BUTTON_H, p->lit[b], a);
         if (b >= GOOD) {
             Tex **t = &thumb[b - GOOD];
@@ -908,13 +936,13 @@ static void draw_plot(const Page *p, float a)
     char who[240], cast[700];
     snprintf(who, sizeof who, p->t.director[0] ? T("Режиссёр: %s") : "", p->t.director);
     snprintf(cast, sizeof cast, p->t.cast[0] ? T("В ролях: %s") : "", p->t.cast);
-    int n = put_lines(U.medium, 29, p->t.it.plot, 0, 0, INSIDE, 14, 0, 0, 1), by = put_lines(U.medium, 24, who, 0, 0, INSIDE, 1, 0, 0, 1), in = put_lines(U.medium, 24, cast, 0, 0, INSIDE, 4, 0, 0, 1);
+    int most = DOWN < 0 ? 10 : 14, n = put_lines(U.medium, 29, p->t.it.plot, 0, 0, INSIDE, most, 0, 0, 1), by = put_lines(U.medium, 24, who, 0, 0, INSIDE, 1, 0, 0, 1), in = put_lines(U.medium, 24, cast, 0, 0, INSIDE, 4, 0, 0, 1);
     float h = 132 + n * STEP + (by + in ? 30 + (by + in) * SMALL : 0) + 20, x = (W - PLOT_W) / 2.0f, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, PLOT_W, h, 48, 1, a);
     r_shape(x, y, PLOT_W, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
     put(U.bold, 38, p->t.it.title, x + 56, y + 66, INSIDE, 0, a);
-    put_lines(U.medium, 29, p->t.it.plot, x + 56, y + 138, INSIDE, 14, STEP, a * 0.9f, 0);
+    put_lines(U.medium, 29, p->t.it.plot, x + 56, y + 138, INSIDE, most, STEP, a * 0.9f, 0);
     y += 138 + n * STEP + 20;
     put_lines(U.medium, 24, who, x + 56, y, INSIDE, 1, SMALL, a * 0.66f, 0);
     put_lines(U.medium, 24, cast, x + 56, y + by * SMALL, INSIDE, 4, SMALL, a * 0.66f, 0);
@@ -1005,7 +1033,7 @@ void title_draw(void)
         if (!U.finger && cinema->tell_season && p->zone == SEASONS) put(U.medium, 24, T("Жёлтая кнопка меняет отметку у всего сезона"), LEFT, 146, 0, 0, small * 0.6f);
         if (!U.finger && cinema->tell_seen && p->zone == EPISODES) put(U.medium, 24, T("Жёлтая кнопка ставит отметку о просмотре"), LEFT, 146, 0, 0, small * 0.6f);
     }
-    float next = NEXT_Y + y;
+    float next = next_y(p) + y;
     if (episodic(p)) {
         if (p->season.n && t->ep[0].season) {
             for (int k = 0; k < p->season.n; k++) {

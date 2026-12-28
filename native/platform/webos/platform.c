@@ -7,7 +7,7 @@
 #include "platform.h"
 
 const unsigned platform_window = 0;
-const char *const platform_name = "LG webOS TV";
+const char *platform_name = "LG webOS TV";
 /* None of the usual ones can be written; this one can, and outlives a restart. Every app can write beside it, so the folder has to be
  * this app's own. */
 const char *const platform_tmp = "/tmp"; /* (inside the app's jail) */
@@ -49,6 +49,8 @@ void platform_locale(char *out, size_t cap)
 }
 
 float platform_level(int loud, float to) { return -1; }
+int platform_small(void) { return 0; }
+int platform_side(void) { return 0; }
 int platform_touch(void) { return -1; }
 void platform_log(const char *line) { (void)line; }
 

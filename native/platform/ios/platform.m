@@ -1,4 +1,4 @@
-/* An iPad. See platform.h. */
+/* An iPad or an iPhone. See platform.h. */
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
 #import <MediaPlayer/MediaPlayer.h>
@@ -12,7 +12,7 @@
 #include "platform.h"
 
 const unsigned platform_window = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS; /* all of the screen's pixels; no status bar */
-const char *const platform_name = "iPad";
+const char *platform_name = "iPad";
 const char *const platform_data = NULL;
 const char *const platform_tmp = NULL; /* (the system has the log: Console on a Mac) */
 const int platform_colours = 0;
@@ -24,6 +24,7 @@ static int heard(void *data, SDL_Event *e) { return e->type != SDL_WINDOWEVENT |
 
 void platform_start(char *base, size_t cap)
 {
+    if (platform_small()) platform_name = "iPhone";
     sound = [[MPVolumeView alloc] initWithFrame:CGRectMake(-2000, -2000, 200, 40)];
     [UIApplication.sharedApplication.delegate.window addSubview:sound];
     char *found = SDL_GetBasePath();
@@ -71,6 +72,16 @@ float platform_level(int loud, float to)
 }
 
 int platform_touch(void) { return 1; }
+int platform_small(void) { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone; }
+
+int platform_side(void)
+{
+    @autoreleasepool {
+        UIEdgeInsets in = UIApplication.sharedApplication.delegate.window.safeAreaInsets;
+        return (int)ceil(fmax(in.left, in.right));
+    }
+}
+
 void platform_log(const char *line) { os_log(OS_LOG_DEFAULT, "KPuppy: %{public}s", line); }
 int platform_key(int sym) { return sym; }
 const char *platform_typed(const char *text) { return text; }

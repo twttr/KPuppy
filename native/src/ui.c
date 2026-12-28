@@ -291,15 +291,16 @@ void draw_about(const Item *it, float foot, float a)
     if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
 #undef ADD
     /* from the bottom up, so its foot stays where it is */
-    int plot = put_lines(U.medium, 27, it->plot, 0, 0, 1000, 4, 0, 0, 1);
+    int plot = put_lines(U.medium, 27, it->plot, 0, 0, 1000, PLOT_LINES, 0, 0, 1);
     float y = foot - (plot - 1) * 38;
-    if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, 1000, 4, 38, a * 0.86f, 0);
+    if (plot) put_lines(U.medium, 27, it->plot, LEFT, y, 1000, PLOT_LINES, 38, a * 0.86f, 0);
     else y += 38;
-    put(U.semi, 28, meta, LEFT, y - 52, 1600, 0, a);
-    int lines = put_lines(U.bold, 68, it->title, 0, 0, 1150, 2, 0, 0, 1);
-    float top = y - 122 - (it->original[0] ? 48 : 0) - (lines - 1) * 78;
-    if (it->original[0]) put(U.medium, 29, it->original, LEFT, y - 104, 1100, 0, a * 0.66f);
-    put_lines(U.bold, 68, it->title, LEFT, top, 1150, 2, 78, a, 0);
+    put(U.semi, 28, meta, LEFT, y - 52, W - 320, 0, a);
+    int tight = foot < 450, most = tight ? 1 : 2; /* a phone's home screen */
+    int lines = put_lines(U.bold, 68, it->title, 0, 0, 1150, most, 0, 0, 1), original = it->original[0] && !tight;
+    float top = y - 122 - (original ? 48 : 0) - (lines - 1) * 78;
+    if (original) put(U.medium, 29, it->original, LEFT, y - 104, 1100, 0, a * 0.66f);
+    put_lines(U.bold, 68, it->title, LEFT, top, 1150, most, 78, a, 0);
 }
 
 void draw_picture(const Tex *t, const char *title, float x, float y, float cw, float ch, float most, float s, float in, float alpha)

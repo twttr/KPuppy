@@ -6,7 +6,7 @@
 #include "platform.h"
 
 const unsigned platform_window = 0;
-const char *const platform_name = "Computer";
+const char *platform_name = "Computer";
 const char *const platform_data = NULL;
 const char *const platform_tmp = "/tmp";
 const int platform_colours = 1; /* (as on the TV, for the tests) */
@@ -26,6 +26,8 @@ float platform_level(int loud, float to)
     return to < 0 ? level[loud] : (level[loud] = to);
 }
 int platform_touch(void) { return getenv("KPUPPY_TOUCH") ? 1 : -1; }
+int platform_small(void) { return getenv("KPUPPY_PHONE") != NULL; }
+int platform_side(void) { return getenv("KPUPPY_SIDE") ? atoi(getenv("KPUPPY_SIDE")) : 0; }
 void platform_log(const char *line) { (void)line; }
 int platform_key(int sym) { return sym; }
 const char *platform_typed(const char *text) { return text; }

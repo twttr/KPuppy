@@ -315,13 +315,15 @@ static struct {
     SDL_Window *win;
     SDL_GLContext ctx;
     int lw, lh;         /* logical size */
-    int dw, dh;         /* drawable size */
+    int dw, dh;         /* drawable size, */
+    int side;           /* KPuppy: without what's left free at either side, */
+    float free;         /* which is this part of the whole */
     float orbit_x, orbit_y; /* OLED pixel orbit, screen only */
     float tx, ty;           /* r_translate(), on every target */
     float ox, oy;       /* offset for the current target */
     Prog tex, logo, shape, shadow, rim, down, up, glass, sheen;
     Prog *cur;
-    int active_unit, vp_w, vp_h;
+    int active_unit, vp_x, vp_w, vp_h;
     GLuint bound_tex[2], cur_fbo;
     GLuint quad;
     Tex white;          /* 1x1, for untextured image draws */
@@ -539,8 +541,9 @@ static void bind_target(const Target *t)
         gl.BindFramebuffer(GL_FRAMEBUFFER, fbo ? fbo : R.screen);
         R.cur_fbo = fbo;
     }
-    if (R.vp_w != vw || R.vp_h != vh) {
-        gl.Viewport(0, 0, vw, vh);
+    if (R.vp_w != vw || R.vp_h != vh || R.vp_x != (t ? 0 : R.side)) {
+        gl.Viewport(t ? 0 : R.side, 0, vw, vh);
+        R.vp_x = t ? 0 : R.side;
         R.vp_w = vw;
         R.vp_h = vh;
     }
@@ -590,8 +593,16 @@ void r_gl_attributes(void)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 }
 
-int r_init(SDL_Window *win, int logical_w, int logical_h)
+static void size_found(void)
 {
+    SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
+    R.side = (int)ceilf((float)R.dw * R.free);
+    R.dw -= 2 * R.side;
+}
+
+int r_init(SDL_Window *win, int logical_w, int logical_h, float free)
+{
+    R.free = free;
     R.win = win;
     R.lw = logical_w;
     R.lh = logical_h;
@@ -609,7 +620,7 @@ int r_init(SDL_Window *win, int logical_w, int logical_h)
     }
     GL_FUNCS(X)
 #undef X
-    SDL_GL_GetDrawableSize(win, &R.dw, &R.dh);
+    size_found();
     GLint bound = 0;
     gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
     R.screen = (GLuint)bound;
@@ -646,9 +657,11 @@ int r_init(SDL_Window *win, int logical_w, int logical_h)
     return 1;
 }
 
-void r_resize(int logical_h)
+void r_resize(int logical_w, int logical_h, float free)
 {
-    if (R.lh == logical_h) return;
+    R.free = free;
+    if (R.lw == logical_w && R.lh == logical_h) return;
+    R.lw = logical_w;
     R.lh = logical_h;
     Prog *progs[] = { &R.tex, &R.logo, &R.shape, &R.shadow, &R.rim, &R.down, &R.up, &R.glass, &R.sheen };
     for (size_t i = 0; i < sizeof progs / sizeof *progs; i++) {
@@ -686,7 +699,7 @@ void r_shutdown(void)
 
 void r_frame_begin(Uint8 r, Uint8 g, Uint8 b)
 {
-    SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
+    size_found();
     bind_target(NULL);
     gl.ClearColor(r / 255.0f, g / 255.0f, b / 255.0f, 1);
     gl.Clear(GL_COLOR_BUFFER_BIT);
@@ -694,7 +707,7 @@ void r_frame_begin(Uint8 r, Uint8 g, Uint8 b)
 
 void r_frame_begin_clear(void)
 {
-    SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
+    size_found();
     bind_target(NULL);
     gl.ClearColor(0, 0, 0, 0);
     gl.Clear(GL_COLOR_BUFFER_BIT);
@@ -858,7 +871,7 @@ void r_cover(const Tex *t, float x, float y, float w, float h, Uint8 a, float ra
     const int part[5][4] = { { x0, y0, x1, y1 }, { left, top, right, y0 }, { left, y1, right, bottom }, { left, y0, x0, y1 }, { x1, y0, right, y1 } };
     gl.Enable(GL_SCISSOR_TEST);
     for (int i = 0; i < 5; i++) {
-        gl.Scissor(part[i][0], R.dh - part[i][3], part[i][2] - part[i][0], part[i][3] - part[i][1]);
+        gl.Scissor(R.side + part[i][0], R.dh - part[i][3], part[i][2] - part[i][0], part[i][3] - part[i][1]);
         if (i) cover(t, x, y, w, h, 255, 255, radius);
         else solid(t, x, y, w, h, 255);
     }
@@ -1056,7 +1069,7 @@ void r_glass_edge(const Glass *g, float edge)
     for (int i = 0; i < 8; i++) {
         int x0 = (int)floorf(part[i][0] * kx), x1 = (int)floorf((part[i][0] + part[i][2]) * kx);
         int y0 = (int)floorf(part[i][1] * ky), y1 = (int)floorf((part[i][1] + part[i][3]) * ky);
-        gl.Scissor(x0, R.dh - y1, x1 - x0, y1 - y0);
+        gl.Scissor(R.side + x0, R.dh - y1, x1 - x0, y1 - y0);
         r_glass(&edge_only);
     }
     gl.Disable(GL_SCISSOR_TEST);
@@ -1151,7 +1164,7 @@ int r_read_pixels(unsigned char *buf, int *w, int *h)
     *h = R.dh;
     if (!buf) return 0;
     bind_target(NULL);
-    gl.ReadPixels(0, 0, R.dw, R.dh, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+    gl.ReadPixels(R.side, 0, R.dw, R.dh, GL_RGBA, GL_UNSIGNED_BYTE, buf);
     size_t row = (size_t)R.dw * 4;
     unsigned char *tmp = malloc(row);
     if (!tmp) return 0;

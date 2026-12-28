@@ -14,8 +14,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { SEEN = 7 };
-enum { PANEL_X = 48, PANEL_Y = 616, PANEL_W = W - 2 * PANEL_X, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44, CARD_Y = PANEL_Y + 36 };
+enum { PANEL_X = 48, PANEL_H = CARD_H + 72, CARD_X = PANEL_X + 44 };
+#define PANEL_Y (616 + RAISED)
+#define PANEL_W (W - 2 * PANEL_X)
+#define CARD_Y (PANEL_Y + 36)
+#define SEEN ((PANEL_W - 2) / PITCH) /* 7 on a TV */
 enum { ROW_PITCH = PANEL_H + 68 };
 enum { TAG_ROW = TAG_HOME, TAG_POSTER, TAG_DETAILS, TAG_CHANGED };
 
@@ -555,7 +558,7 @@ static void draw_hero(void)
     Item *f = focused();
     if (f && f->id == P.hero_id) it = f;
     if (!it) return;
-    draw_about(it, 520, P.hero_in);
+    draw_about(it, 520 + RAISED, P.hero_in);
 }
 
 static void draw_card(Row *r, int k, float x, float y, float alpha)

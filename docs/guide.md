@@ -20,7 +20,7 @@ The Magic Remote's pointer works too. On Android TV the arrows, the middle butto
 
 ## Fingers
 
-On a tablet or a phone the app has a view for fingers. "View" in the settings changes between it and the TV's.
+On a tablet or a phone the app has a view for fingers. "View" in the settings changes between it and the TV's. A phone is held sideways.
 
 | Gesture | Browsing | Player |
 |---|---|---|
@@ -38,11 +38,11 @@ and the next episode work from there, and on Android the sound. With AirPlay the
 
 | Device | Where to | |
 |---|---|---|
-| iPad | AirPlay: an Apple TV and many TVs | goes on while the iPad is locked |
+| iPad, iPhone | AirPlay: an Apple TV and many TVs | goes on while the device is locked |
 | Android | Chromecast and TVs with Google Cast; needs Google's services on the device | goes on while the device is locked, but the next episode begins once it's opened again |
 
 Both have to be in the same network, and one that keeps its guests apart, as in many hotels, won't let them find each other. The TV gets the film from the cinema by itself.
-The app's subtitles stay on the device. With the iPad's screen mirrored to the TV they're seen there too.
+The app's subtitles stay on the device. With the iPad's or the iPhone's screen mirrored to the TV they're seen there too.
 
 ## Playing
 

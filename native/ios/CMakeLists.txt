@@ -1,4 +1,4 @@
-# The iPad's app, made into an Xcode project:
+# The iPad's and the iPhone's app, made into an Xcode project:
 #   native/ios/deps.sh iphoneos && cmake -G Xcode -S native/ios -B native/build/ios/app -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64
 # SDL2 has no scenes, without which an app built with iOS 27's SDK doesn't start: Xcode 26 it is.
 cmake_minimum_required(VERSION 3.24)
@@ -38,8 +38,10 @@ set_target_properties(KPuppy PROPERTIES
     OBJC_STANDARD 11
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${BUNDLE_ID}
-    XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY 2
+    XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
     XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic)
 add_custom_command(TARGET KPuppy POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${NATIVE}/assets $<TARGET_BUNDLE_CONTENT_DIR:KPuppy>/assets
-    COMMAND sips -z 152 152 ${NATIVE}/webos/largeIcon.png --out "$<TARGET_BUNDLE_CONTENT_DIR:KPuppy>/icon@2x~ipad.png" >/dev/null)
+    COMMAND sips -z 152 152 ${NATIVE}/webos/largeIcon.png --out "$<TARGET_BUNDLE_CONTENT_DIR:KPuppy>/icon@2x~ipad.png" >/dev/null
+    COMMAND sips -z 120 120 ${NATIVE}/webos/largeIcon.png --out "$<TARGET_BUNDLE_CONTENT_DIR:KPuppy>/icon@2x.png" >/dev/null
+    COMMAND sips -z 180 180 ${NATIVE}/webos/largeIcon.png --out "$<TARGET_BUNDLE_CONTENT_DIR:KPuppy>/icon@3x.png" >/dev/null)

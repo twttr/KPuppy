@@ -14,12 +14,14 @@
 #include <time.h>
 
 enum { TAG_PAGE = TAG_GRID, TAG_GRID_POSTER, TAG_GENRES, TAG_COUNTRIES, TAG_CHANGE };
-enum { ACROSS = 7, PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 146 };
+#define ACROSS CARDS_ACROSS
+enum { PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 146 };
 enum { GENRE, COUNTRY, YEAR, RATING, QUALITY, STATUS, SORT, FILTERS };
 enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS, NAMING }; /* open */
 enum { BAR, KEYS, CARDS }; /* where the focus is */
 enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330, FIELD_W = 1200, FIELD_Y = 130, FIELD_H = 76 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
-enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58, LIST_SEEN = 13 };
+enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58 };
+#define LIST_SEEN (DOWN < 0 ? 12 : 13)
 
 static const struct { const char *name; int what; } sorts[] = {
     { "Сначала новые", KP_NEW }, { "Популярные", KP_VIEWED }, { "Любимое у зрителей", KP_LIKED }, { "По оценке Кинопоиска", KP_BY_KINOPOISK },
@@ -658,9 +660,14 @@ static void draw_bar(int focused)
     }
     /* up to the clock at most: what's around the words gives way */
     float pad = fminf(56, (W - 240 - LEFT - all) / (float)n);
+    int most = DOWN < 0 && pad < 12 ? (W - 240 - LEFT) / n - 12 : 0; /* a phone has no room for a long genre beside a long country */
+    if (most) pad = 12;
     for (int i = 0; i < FILTERS; i++) {
         P.pill_x[i] = x;
-        if (has_filter(i)) x += (float)text_w(U.semi, px, s[i]) + pad;
+        if (has_filter(i)) {
+            int own = text_w(U.semi, px, s[i]);
+            x += (float)(most && own > most ? most : own) + pad;
+        }
     }
     P.pill_x[FILTERS] = x;
     glass(LEFT, 52, x - LEFT, 57, 28.5f, 1, 1);
@@ -670,7 +677,7 @@ static void draw_bar(int focused)
         int on = focused && P.area == BAR && i == P.pill && (!U.finger || P.list), set = option_now(i) != 0;
         if (on) r_shape(P.pill_x[i], 52, w, 57, 28.5f, 255, 255, 255, 245, 0, 1, 1);
         else if (set) r_shape(P.pill_x[i] + 4, 56, w - 8, 49, 24.5f, 255, 255, 255, 46, 0, 1, 1);
-        put_grey(U.semi, px, s[i], P.pill_x[i] + w / 2, 80, 0, 1, on || set ? 1 : 0.7f, on ? 20 : 255);
+        put_grey(U.semi, px, s[i], P.pill_x[i] + w / 2, 80, most, 1, on || set ? 1 : 0.7f, on ? 20 : 255);
     }
     if (text_w(U.bold, 32, P.name) < W - 240 - x) put(U.bold, 32, P.name, W - 48 - 130 - 32, 80, 0, 2, 0.9f);
 }
@@ -769,10 +776,10 @@ void grid_draw(int focused)
     }
     part("posters");
     if (P.open == CATALOGUE) draw_bar(focused);
-    else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, folder_shown() ? 900 : 1500, 0, 1);
+    else if (P.open == LIST) put(U.bold, 38, P.name, LEFT, 80, folder_shown() ? 900 : W - 420, 0, 1);
     else if (field()) draw_field();
     else if (P.down < 0.99f) draw_keyboard(focused, 1 - P.down, P.down * 200);
-    if (P.open == NAMING) put(U.bold, 38, T("Новая папка закладок"), LEFT, 80, 1500, 0, 1);
+    if (P.open == NAMING) put(U.bold, 38, T("Новая папка закладок"), LEFT, 80, W - 420, 0, 1);
     if (folder_shown() && P.n && !U.finger) put(U.medium, 26, T("Красная кнопка уберёт название из папки"), W - 240, 80, 0, 2, 0.6f);
     part("over the posters");
     float middle = (CARDS_Y + lower + H) / 2;

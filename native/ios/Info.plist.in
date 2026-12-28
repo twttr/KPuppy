@@ -11,13 +11,15 @@
     <key>CFBundleShortVersionString</key><string>${KPUPPY_VERSION}</string>
     <key>CFBundleVersion</key><string>${KPUPPY_VERSION}</string>
     <key>CFBundleLocalizations</key><array><string>ru</string><string>en</string><string>de</string></array>
+    <key>CFBundleIcons</key>
+    <dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>icon</string></array></dict></dict>
     <key>CFBundleIcons~ipad</key>
     <dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>icon</string></array></dict></dict>
     <key>LSRequiresIPhoneOS</key><true/>
     <!-- Xcode would add these by itself, Ninja doesn't -->
     <key>CFBundleSupportedPlatforms</key><array><string>${PLATFORM}</string></array>
     <key>MinimumOSVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
-    <key>UIDeviceFamily</key><array><integer>2</integer></array>
+    <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
     <!-- a film on a TV goes on while the iPad is locked or does something else -->
     <key>UIBackgroundModes</key><array><string>audio</string></array>
     <key>UILaunchScreen</key><dict/>
