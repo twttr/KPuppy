@@ -366,3 +366,10 @@ const char *T(const char *russian)
     for (unsigned i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(all[i].is[0], russian)) return all[i].is[words_language];
     return russian;
 }
+
+void clock_text(char *s, size_t cap, int ms)
+{
+    int t = ms / 1000;
+    if (t >= 3600) snprintf(s, cap, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+    else snprintf(s, cap, "%d:%02d", t / 60, t % 60);
+}

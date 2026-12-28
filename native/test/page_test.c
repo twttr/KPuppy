@@ -1,0 +1,124 @@
+/* A title's page with no screen, no network and no focus: page.c alone. */
+#include "alone.h"
+#include "page.h"
+#include "player.h"
+
+static int stale;
+void rows_stale(void) { stale++; }
+void play_title(const Item *it, int season, int video) { snprintf(done, sizeof done, "plays %d %d %d", it->id, season, video); }
+void play_title_anew(const Item *it, int season, int video) { snprintf(done, sizeof done, "anew %d %d %d", it->id, season, video); }
+void play_trailer(const Item *it, const char *url) { snprintf(done, sizeof done, "trailer %d %s", it->id, url); }
+
+static void answer(int tag, int a, int status, const char *body)
+{
+    Result r = answer_of(tag, a, status, body);
+    page_take(&r);
+}
+
+static const char *says(const Page *p, int what)
+{
+    static char s[160];
+    page_says(p, what, s, sizeof s);
+    return s;
+}
+
+static int in_menu(const Page *p, int action)
+{
+    int what[PAGE_ACTIONS];
+    for (int k = 0, n = page_menu(p, what); k < n; k++) if (what[k] == action) return 1;
+    return 0;
+}
+
+#define SERIAL(first, second) "{\"item\":{\"id\":7,\"title\":\"s\",\"type\":\"serial\",\"director\":\"А Б\",\"cast\":\"В Г, Д Е\",\"seasons\":[" \
+    "{\"number\":1,\"episodes\":[{\"id\":1,\"number\":1,\"duration\":3000," first "},{\"id\":2,\"number\":2,\"duration\":3000," second "}]}," \
+    "{\"number\":2,\"episodes\":[{\"id\":3,\"number\":1,\"duration\":3000,\"watched\":-1,\"watching\":{\"status\":-1,\"time\":0}}]}]}}"
+#define SEEN_ONE "\"watched\":1,\"watching\":{\"status\":1,\"time\":0}"
+#define NOT_SEEN "\"watched\":-1,\"watching\":{\"status\":-1,\"time\":0}"
+#define MIDWAY "\"watched\":0,\"watching\":{\"status\":0,\"time\":600}"
+#define FILM(watching) "{\"item\":{\"id\":9,\"title\":\"f\",\"type\":\"movie\",\"videos\":[{\"id\":5,\"number\":1,\"duration\":6000," watching "}]}}"
+
+int main(void)
+{
+    alone();
+
+    /* a series: its seasons, its people, and what's next */
+    Page *p = page_open(&(Item){ .id = 7, .serial = 1 }, 1);
+    assert(!in_menu(p, PLAY) && !p->answers);
+    answer(TAG_PAGE, 0, 200, SERIAL(SEEN_ONE, NOT_SEEN));
+    assert(p->answers == 1 && p->episodes_times == 1 && p->seasons_n == 2 && p->season_at[1] == 2 && p->season_at[2] == 3 && page_episodic(p));
+    assert(p->people == 4 && p->person[1].directs && !strcmp(p->person[3].name, "Д Е") && page_can(p, PEOPLE));
+    page_do(p, PLAY);
+    assert(!strcmp(done, "plays 7 1 2") && !page_can(p, ANEW) && !page_can(p, SEEN) && in_menu(p, SEEN));
+    answer(TAG_PAGE, 0, 200, SERIAL(SEEN_ONE, MIDWAY));
+    assert(p->answers == 2 && p->episodes_times == 1 && page_can(p, ANEW)); /* the same episodes, one begun */
+    page_do(p, ANEW);
+    assert(!strcmp(done, "anew 7 1 2"));
+
+    /* an episode is marked at once, one at a time, and unmarked when it wasn't done */
+    page_episode_do(p, 2, EPISODE_SEEN);
+    int was = jobs_n;
+    page_episode_do(p, 0, EPISODE_SEASON);
+    page_do(p, GOOD);
+    assert(p->t.ep[2].seen && p->busy && jobs_n == was);
+    answer(TAG_SEEN, 2, 500, "");
+    assert(!p->t.ep[2].seen && !p->busy && !stale && !strncmp(done, "says ", 5));
+    page_episode_do(p, 0, EPISODE_SEASON);
+    answer(TAG_SEEN, -1, 200, "{}");
+    assert(stale == 1 && jobs[jobs_n - 1].tag == TAG_PAGE); /* it's asked what's watched now */
+
+    /* "will watch" waits for the list */
+    was = jobs_n;
+    page_do(p, FOLLOW);
+    assert(jobs_n == was && !p->followed);
+    answer(TAG_FOLLOWED, 0, 200, "{\"items\":[{\"id\":7,\"title\":\"s\"}]}");
+    assert(p->followed);
+    page_do(p, FOLLOW);
+    assert(!p->followed && p->busy);
+    answer(TAG_FOLLOW, 0, 0, "");
+    assert(p->followed && !p->busy);
+
+    /* what's similar, without itself; then a person's, and what comes late for the first question is dropped */
+    answer(TAG_LIKE, 0, 200, "{\"items\":[{\"id\":7,\"title\":\"s\"},{\"id\":8,\"title\":\"x\"}]}");
+    assert(p->like_n == 1 && p->like[0].id == 8 && p->like_times == 1);
+    Result late = answer_of(TAG_LIKE, 0, 200, "{\"items\":[]}");
+    page_person(p, 3);
+    page_take(&late);
+    assert(p->like_n == 1 && p->like_times == 1);
+    answer(TAG_LIKE, 103, 200, "{\"items\":[{\"id\":20,\"title\":\"y\"},{\"id\":21,\"title\":\"z\"}]}");
+    assert(p->like_n == 2 && !strcmp(p->who, "Д Е"));
+    page_person(p, 0);
+    answer(TAG_LIKE, 200, 0, "");
+    assert(p->like_n == 2 && p->like_times == 2); /* no answer: what's there stays */
+
+    /* the folders are there once it's known which of them have it */
+    answer(TAG_IN_FOLDERS, 0, 200, "{\"folders\":[]}");
+    page_do(p, FOLDERS);
+    answer(TAG_FOLDERS, 0, 200, "{\"items\":[{\"id\":1,\"title\":\"a\",\"count\":3},{\"id\":2,\"title\":\"b\",\"count\":0}]}");
+    assert(p->folders_n == 2 && !p->folders_times && p->busy);
+    answer(TAG_IN_FOLDERS, 1, 200, "{\"folders\":[{\"id\":1,\"title\":\"a\"}]}");
+    assert(p->folders_times == 1 && !p->busy && p->folders[0].has && !p->folders[1].has);
+    page_folder(p, 1);
+    assert(p->folders[1].has && p->folders[1].count == 1);
+    answer(TAG_FOLDER, 1, 500, "");
+    assert(!p->folders[1].has && !p->folders[1].count && p->in_folder);
+
+    /* a film in a menu: out of the history only when it's in it; each page has its own answers */
+    Page *film = page_open(&(Item){ .id = 9 }, 0);
+    answer(TAG_PAGE, 0, 200, FILM(NOT_SEEN));
+    assert(film->answers == 1 && p->t.it.id == 7 && !page_episodic(film) && page_can(film, SEEN) && !in_menu(film, REMOVE));
+    assert(strcmp(says(film, PLAY), "Смотреть") == 0);
+    answer(TAG_PAGE, 0, 200, FILM(MIDWAY));
+    assert(!strcmp(says(film, PLAY), "Продолжить с 10:00") && in_menu(film, REMOVE));
+    page_do(film, REMOVE);
+    late = answer_of(TAG_REMOVED, 0, 200, "{}");
+    page_take(&late);
+    assert(film->removed && !p->removed);
+    page_close(film);
+    assert(!page_asked(&late) && p->answers >= 2);
+    int before = stale;
+    page_take(&late);
+    assert(stale == before + 1); /* the home screen hears of it all the same */
+    page_close(p);
+    puts("a title's page: ok");
+    return 0;
+}

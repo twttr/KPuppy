@@ -297,13 +297,6 @@ void draw_spinner(float x, float y, float size, float alpha)
     moving = 1;
 }
 
-void clock_text(char *s, size_t cap, int ms)
-{
-    int t = ms / 1000;
-    if (t >= 3600) snprintf(s, cap, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
-    else snprintf(s, cap, "%d:%02d", t / 60, t % 60);
-}
-
 /* A line doesn't break inside it. */
 static void keep_together(char *s, size_t cap)
 {

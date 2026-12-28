@@ -81,7 +81,6 @@ int strip_move(int n, int *focus, int *first, int seen, int dx);
 float strip_x(float x, int n, int seen, int pitch, int w);
 void glass(float x, float y, float w, float h, float radius, float legible, float alpha);
 void draw_spinner(float x, float y, float size, float alpha);
-void clock_text(char *s, size_t cap, int ms);
 /* A title's name, facts and plot, the last line at foot. tight: there's room for one line of the name. */
 void draw_about(const Item *it, float foot, int tight, float alpha);
 /* A poster or a frame, grown by most when its focus s is 1; title: said while there's no picture. */
