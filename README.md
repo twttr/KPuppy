@@ -10,6 +10,7 @@
   <img src="https://github.com/twttr/KPuppy/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI">
   <img src="https://img.shields.io/badge/webOS-3.0%2B-blue" alt="webOS 3.0 or later">
   <img src="https://img.shields.io/badge/Android-7%2B-3ddc84" alt="Android 7 or later">
+  <img src="https://img.shields.io/badge/iPadOS-16%2B-lightgrey" alt="iPadOS 16 or later">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
