@@ -1,8 +1,7 @@
-/* The settings' screen: what the cinema keeps for this TV, what the app keeps itself, and the account. */
+/* What the app keeps itself. settings_rows.h has it as rows to choose in, with what the cinema keeps. */
 #ifndef KP_SETTINGS_H
 #define KP_SETTINGS_H
 #include "net.h"
-#include "ui.h"
 
 enum { TAG_SETTINGS = 80 }; /* its answers' tags begin here, and end before title.h's */
 
@@ -22,14 +21,8 @@ extern Settings settings;
 void settings_init(const char *data_dir);
 void settings_save(void);
 void settings_channel(int id); /* it's being watched */
-void settings_open(void); /* asks the cinema anew */
+int settings_touch(void);       /* the view is the one for fingers */
 void settings_remind(void); /* says so when the subscription is about to end, once a day */
 void settings_take(Result *r);
-int settings_key(SDL_Keycode k); /* arrows, Return, Escape; 0: it was up or back, and there's nowhere to go here */
-int settings_point(int x, int y);
-void settings_drag(const Drag *d);
-void settings_update(float dt);
-void settings_draw(int focused);
-
 void sign_out(void); /* main.c's */
 #endif
