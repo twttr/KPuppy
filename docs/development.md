@@ -42,8 +42,10 @@ same springs), and the buttons for going back and for a pause are drawn. A key b
 left side is for the screen's light and at the right side for the sound (`platform_level()`), two taps at a side jump by 10 s.
 
 The screens are drawn in a space of `W` by `H`, which `fit()` in `main.c` chooses: 1920 by 1080 on a TV, higher on a tablet. On a phone (`platform_small()`) in the view for
-fingers it's 900 high and as wide as the screen's shape asks for, so everything is larger there and there's room for less. Held upright (`TALL` in `ui.h`) it's 800 wide and as high as it comes; what a row has no room for goes below or moves sideways. `platform_side()` is what the camera takes
+fingers it's 780 high and as wide as the screen's shape asks for, so everything is larger there and there's room for less. Held upright (`TALL` in `ui.h`) it's 660 wide and as high as it comes; what a row has no room for goes below or moves sideways. `platform_side()` is what the camera takes
 at the ends of the longer side: nothing is drawn there, so nothing of the app hides under it.
+Upright only the top is left free, and what has to be pressed keeps clear of the system's line at the foot (`U.foot`). A phone's menu is `draw_tabs()` in `main.c`, a TV's and a tablet's `draw_menu()`.
+Words and posters are made for the phone's own pixels (`r_density()`).
 
     KPUPPY_TOUCH=1 KPUPPY_H=1200 build/host/kpuppy                # a tablet's view on a computer; script.h has "tap", "drag" and "turn"
     KPUPPY_TOUCH=1 KPUPPY_PHONE=1 KPUPPY_W=1688 KPUPPY_H=780 KPUPPY_SIDE=94 build/host/kpuppy    # a phone's; with W and H exchanged it stands upright

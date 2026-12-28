@@ -599,10 +599,12 @@ static void size_found(void)
     SDL_GL_GetDrawableSize(R.win, &R.dw, &R.dh);
     int tall = R.dh > R.dw, free = (int)ceilf((float)(tall ? R.dh : R.dw) * R.free);
     R.side = tall ? 0 : free;
-    R.low = tall ? free : 0;
+    R.low = 0; /* (upright only its top is left free) */
     R.dw -= 2 * R.side;
-    R.dh -= 2 * R.low;
+    R.dh -= tall ? free : 0;
 }
+
+float r_density(void) { return (float)R.dw / (float)R.lw; }
 
 int r_init(SDL_Window *win, int logical_w, int logical_h, float free)
 {

@@ -15,13 +15,14 @@
 #include <string.h>
 
 enum { PANEL_H = CARD_H + 72 };
-#define PANEL_X (TALL ? 20 : 48)
+#define PANEL_X 48
 #define CARD_X LEFT
-#define PANEL_Y (616 + RAISED)
+#define PANEL_Y (DOWN < 0 ? TABS_Y - 342 : TALL ? 540 : 616) /* sideways a phone has room for one row over its bar */
 #define PANEL_W (W - 2 * PANEL_X)
-#define CARD_Y (PANEL_Y + 36)
-#define SEEN (TALL ? CARDS_ACROSS : (PANEL_W - 2) / PITCH) /* 7 on a TV */
-enum { ROW_PITCH = PANEL_H + 68 };
+#define CARD_Y (PANEL_Y + (PHONE ? 8 : 36)) /* a phone has no panel around them */
+#define SEEN (PHONE ? CARDS_ACROSS : (PANEL_W - 2) / PITCH) /* 7 on a TV */
+#define ROW_PITCH (PHONE ? CARD_H + 84 : PANEL_H + 68)
+#define AT(r, x) strip_x(x, (r)->n, SEEN, PITCH, CARD_W)
 enum { TAG_ROW = TAG_HOME, TAG_POSTER, TAG_DETAILS, TAG_CHANGED };
 
 typedef struct {
@@ -537,9 +538,9 @@ int home_point(int x, int y)
     }
     if (y < CARD_Y || y > CARD_Y + CARD_H) return 0;
     Row *r = &rows[P.row];
-    float at = (x - CARD_X) / (float)PITCH + r->first;
+    float at = (x - CARD_X) / (float)PITCH + AT(r, (float)r->first);
     int k = (int)floorf(at);
-    if (r->state != 1 || k < r->first || k >= r->first + SEEN || k >= r->n || (at - k) * PITCH > CARD_W) return 0;
+    if (r->state != 1 || k < r->first || k >= r->first + SEEN + PHONE || k >= r->n || (at - k) * PITCH > CARD_W) return 0;
     if (k != r->focus) {
         r->focus = k; /* (the row stays put, or it would run away under the pointer) */
         focus_moved = SDL_GetTicks();
@@ -560,7 +561,7 @@ static void draw_hero(void)
     Item *f = focused();
     if (f && f->id == P.hero_id) it = f;
     if (!it) return;
-    draw_about(it, 520 + RAISED, P.hero_in);
+    draw_about(it, PHONE ? PANEL_Y - 92 : 520, DOWN < 0, P.hero_in);
 }
 
 static void draw_card(Row *r, int k, float x, float y, float alpha)
@@ -575,7 +576,7 @@ static void draw_card(Row *r, int k, float x, float y, float alpha)
         if (c->s > 0.01f) r_shadow_under(x, y, w, h, 16 * grow, 44, 20, 0.55f * c->s * alpha);
         r_shape(x, y, w, h, 16 * grow, p[0], p[1], p[2], (Uint8)(255 * alpha), 0, 1, 1);
         int lines = put_lines(U.bold, 20, r->items[k].title, 0, 0, CARD_W - 24, 4, 0, 0, 1);
-        put_lines(U.bold, 20, r->items[k].title, x + 16, y + h - 34 - (float)(lines - 1) * 28, CARD_W - 24, 4, 28, alpha, 0);
+        put_lines(U.bold, 20, r->items[k].title, x + (PHONE ? 14 : 16), y + h - 34 - (float)(lines - 1) * 28, CARD_W - 24, 4, 28, alpha, 0);
         if (c->s > 0.01f) {
             r_sheen(x, y, w, h, 16 * grow, -0.6f, -0.8f, c->s * alpha);
             r_rim(x, y, w, h, 16 * grow, 2, (Uint8)(190 * c->s * alpha), -0.6f, -0.8f);
@@ -606,11 +607,11 @@ static void draw_rows(void)
             put(U.medium, 24, r->list.what == KP_FOLDERS ? T("Красная кнопка удалит папку") : T("Красная кнопка уберёт из истории"), LEFT + (float)said + 30, PANEL_Y - 27 + y, 0, 0, alpha * 0.6f);
         for (int pass = 0; pass < 2; pass++) { /* the focused card over its neighbours */
             for (int k = 0; k < (r->state ? r->n : SEEN); k++) {
-                float x = CARD_X + k * PITCH - r->x * PITCH;
+                float x = CARD_X + ((float)k - AT(r, r->x)) * PITCH;
                 if (x < -CARD_W || x > W) continue;
                 /* the panel's ends: a card passes out of sight there */
-                float edge = fminf((x - PANEL_X + 60) / 90, (PANEL_X + PANEL_W + (TALL ? 75 : 60) - x - CARD_W) / 90);
-                float a = alpha * fmaxf(0, fminf(1, edge));
+                float edge = fminf((x - PANEL_X + 60) / 90, (PANEL_X + PANEL_W + 60 - x - CARD_W) / 90);
+                float a = PHONE ? alpha : alpha * fmaxf(0, fminf(1, edge));
                 if (a <= 0) continue;
                 if (!r->state) {
                     if (!pass) r_shape(x, CARD_Y + y, CARD_W, CARD_H, 16, 58, 58, 66, (Uint8)(110 * a), 0, 1, 1);
@@ -649,7 +650,7 @@ void home_draw(void)
 {
     draw_hero();
     part("words");
-    r_glass_edge(&(Glass){ .x = PANEL_X, .y = PANEL_Y, .w = PANEL_W, .h = PANEL_H, .radius = 58, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = 1, .blurred = U.blurred }, 60);
+    if (!PHONE) r_glass_edge(&(Glass){ .x = PANEL_X, .y = PANEL_Y, .w = PANEL_W, .h = PANEL_H, .radius = 58, .lens = 1, .light_x = -0.6f, .light_y = -0.8f, .alpha = 1, .blurred = U.blurred }, 60);
     part("panel");
     draw_rows();
     part("rows");

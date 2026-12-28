@@ -26,7 +26,9 @@ enum { LIST_SEEN = 8, ROW_H = 66, PILL_H = 62, PILL_MOST = 350, PAUSE_R = 74 };
 #define LOW (DOWN - P.lift)
 #define MIDDLE (TALL ? DOWN / 2 : 0)
 #define PILL_Y (974 + LOW)
+#define CENTRE ((float)(H - U.top) / 2 - (DOWN < 0 ? 40 : 0)) /* the film's middle; sideways on a phone there has to be room for the words under the button */
 enum { TRY_FOR = 20000, CHANNEL_FOR = 70000 }; /* ms: no other address is tried after that; a channel, which KinoPub may start only when asked, is waited for that long */
+#define PAUSE_Y (TALL ? fminf(CENTRE, 540 + LOW) : CENTRE) /* over what may be offered */
 enum { SLOW = 20000, SMOOTH = 300000 }; /* ms: standing still for that long in all, with less than SMOOTH of playing between, it's too much for the network */
 enum { STEADY = 30000 }; /* ms: playing for that long, it's well; standing still for that long, it broke off */
 enum { OFFER_FOR = 12000 }; /* ms: that long the intro may be passed over with OK, which is a pause otherwise */
@@ -997,7 +999,7 @@ void player_finger(Uint32 type, int x, int y)
         player_key(SDLK_RETURN);
     } else if (was && player_point(x, y) && P.zone) {
         player_key(SDLK_RETURN);
-    } else if (was && abs(x - W / 2) < PAUSE_R + 30 && abs(y - H / 2) < PAUSE_R + 30) {
+    } else if (was && abs(x - W / 2) < PAUSE_R + 30 && abs(y - (int)PAUSE_Y) < PAUSE_R + 30) {
         pause_or_go(&v);
     } else if (!P.live && P.length > 0 && abs(x - W / 2) > W / 6) {
         P.key_at = key_was;
@@ -1268,7 +1270,7 @@ static void draw_list(float x, float a)
         int on = k == P.row, ink = on ? 20 : 255;
         if (on) r_shape(x + 20, ry + 2, LIST_W - 40, ROW_H - 4, 22, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
         if (k == now) put_grey(U.bold, 28, "✓", x + 54, mid, 0, 1, a, ink);
-        int w = put_grey(U.semi, 28, name, x + 82, mid, !*more ? 600 : list == EPISODES ? 460 : 330, 0, a, ink);
+        int w = put_grey(U.semi, 28, name, x + 82, mid, !*more ? LIST_W - 160 : list == EPISODES ? LIST_W - 300 : 330, 0, a, ink);
         if (*more) put_grey(U.medium, 24, more, x + LIST_W - 44, mid, LIST_W - 82 - w - 74, 2, a * 0.65f, ink);
         if (P.list >= 0) hit(x + 20, ry, LIST_W - 40, ROW_H, list, k);
     }
@@ -1295,7 +1297,7 @@ static void draw_cast(const VideoInfo *v, float a)
 /* What a finger has in place of keys. */
 static void draw_buttons(const VideoInfo *v, float a)
 {
-    float x = W / 2.0f, y = H / 2.0f;
+    float x = W / 2.0f, y = PAUSE_Y;
     draw_back(a);
     if (video_casts()) draw_cast(v, a);
     if (!v->shown || v->buffering || P.list >= 0) return;
@@ -1324,8 +1326,8 @@ static void draw_gestures(void)
         char s[40];
         x = W / 2.0f + (float)P.tap_side * W / 3;
         snprintf(s, sizeof s, T("%+d с"), P.tap_side * P.jumped);
-        r_shape(x - 100, H / 2.0f - 48, 200, 96, 48, 20, 20, 24, (Uint8)(190 * a), 0, 1, 1);
-        put(U.bold, 42, s, x, H / 2.0f, 0, 1, a);
+        r_shape(x - 100, CENTRE - 48, 200, 96, 48, 20, 20, 24, (Uint8)(190 * a), 0, 1, 1);
+        put(U.bold, 42, s, x, CENTRE, 0, 1, a);
         moving = 1;
     }
 }
@@ -1337,14 +1339,17 @@ static void draw_pills(float a)
 {
     float x = LEFT, list_x = LEFT;
     int most = PILL_MOST, all = 0;
-    for (int k = 0; k < PILLS; k++) {
-        char s[180];
-        if (!has_pill(k)) continue;
-        pill_text(k, s, sizeof s);
-        int w = text_w(U.semi, 27, s);
-        all += (w < most ? w : most) + 78 + dot(k);
-    }
-    if (all > ROOM && !TALL) most -= 110;
+    do {
+        if (all) most -= DOWN < 0 ? 20 : 110;
+        all = 0;
+        for (int k = 0; k < PILLS; k++) {
+            char s[180];
+            if (!has_pill(k)) continue;
+            pill_text(k, s, sizeof s);
+            int w = text_w(U.semi, 27, s);
+            all += (w < most ? w : most) + 78 + dot(k);
+        }
+    } while (all > ROOM && !TALL && most > (DOWN < 0 ? 100 : 240)); /* what's too long gives way: on a TV once */
     float y = PILL_Y;
     for (int k = 0; k < PILLS; k++) {
         char s[180];
@@ -1407,13 +1412,13 @@ void player_draw(const VideoInfo *v)
         put_middle(U.medium, 28, U.touch ? T("Коснись экрана, чтобы попробовать ещё раз.") : T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), 600 + MIDDLE + more, 0, 0.6f);
         return;
     }
-    if (!v->shown || v->buffering) draw_spinner(W / 2.0f, H / 2.0f, 34, 1);
+    if (!v->shown || v->buffering) draw_spinner(W / 2.0f, CENTRE, 34, 1);
     static Tex *scrim;
     if (!scrim) scrim = gfx_gradient(1, 0, 0.86f);
     if (a > 0) r_image(scrim, 0, 520 + LOW, W, H - 520 - LOW, 255, 255, 255, (Uint8)(255 * a), 0);
     if (v->shown && (P.said[0] || P.list == STYLE)) { /* with a line to look at while they're being changed */
         float foot = 990 + LOW - (P.list == STYLE ? 390 : 310) * a, up = places[settings.subs_place];
-        if (TALL) foot = H / 2.0f + W * 9 / 32.0f + 160, up = 0; /* right below the film, which has bars there */
+        if (TALL) foot = CENTRE + W * 9 / 32.0f + 160, up = 0; /* right below the film, which has bars there */
         draw_subs(P.said[0] ? P.said : T("Так выглядят субтитры"), fmaxf(foot - up, 200));
     }
     if (offered()) {
@@ -1428,8 +1433,8 @@ void player_draw(const VideoInfo *v)
     draw_gestures();
     if (v->cast[0] && P.list < 0) {
         snprintf(s, sizeof s, T("Фильм идёт на экране «%s»"), v->cast);
-        float more = put_middle(U.semi, 34, s, H / 2.0f - (TALL ? 260 : 190), W - 420, 1);
-        if (P.subs >= 0) put_middle(U.medium, 28, T("Субтитры видны только здесь"), H / 2.0f - (TALL ? 206 : 136) + more, W - 420, 0.7f);
+        float more = put_middle(U.semi, 34, s, CENTRE - (TALL ? 260 : 190), W - 420, 1);
+        if (P.subs >= 0) put_middle(U.medium, 28, T("Субтитры видны только здесь"), CENTRE - (TALL ? 206 : 136) + more, W - 420, 0.7f);
     }
     if (a <= 0) return;
     if (U.finger && !P.asked) draw_buttons(v, a);

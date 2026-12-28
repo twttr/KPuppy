@@ -22,6 +22,7 @@ static const struct { const char *is[3]; } all[] = {
     { { "Фильмы", "Movies", "Filme" } },
     { { "Сериалы", "Series", "Serien" } },
     { { "Ещё", "More", "Mehr" } },
+    { { "Другие разделы", "Other sections", "Weitere Bereiche" } },
     { { "Эфир", "Live TV", "Live-TV" } },
     { { "Мультфильмы", "Cartoons", "Zeichentrickfilme" } },
     { { "Мультсериалы", "Cartoon series", "Zeichentrickserien" } },

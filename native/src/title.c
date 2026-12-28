@@ -17,9 +17,11 @@ typedef enum { PLAY, ANEW, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, GOOD, BAD, BU
 enum { EP_W = 370, EP_H = 208, EP_PITCH = EP_W + 34, CHIP_W = 152, CHIP_PITCH = CHIP_W + 14 };
 #define EP_SEEN ((W - LEFT + EP_PITCH - EP_W) / EP_PITCH) /* on a TV 4, */
 #define LIKE_SEEN CARDS_ACROSS
-#define CHIPS_SEEN ((W - LEFT - 150) / CHIP_PITCH) /* and 10 */
+#define CHIPS_SEEN (PHONE ? (ROOM + CHIP_PITCH - CHIP_W) / CHIP_PITCH : (W - LEFT - 150) / CHIP_PITCH) /* and 10 */
 enum { MENU_PLAY, MENU_ANEW, MENU_FOLDERS, MENU_FOLLOW, MENU_SEEN, MENU_REMOVE, MENU_LINES };
-enum { BUTTON_Y = 652, BUTTON_H = 72, LINES_SEEN = 7, LINE_H = 72 };
+#define UP (DOWN < 0 ? 130 : 0) /* a phone held sideways is low */
+#define BUTTON_Y (652 - UP)
+enum { BUTTON_H = 72, LINES_SEEN = 7, LINE_H = 72 };
 
 typedef struct {
     int n, focus, first;
@@ -74,7 +76,7 @@ static void hit(float x, float y, float w, float h, int zone, int k)
 }
 
 static int button_rows(const Page *p);
-static float next_y(const Page *p) { return 800 + (float)(button_rows(p) - 1) * (BUTTON_H + 16); } /* what comes below the buttons */
+static float next_y(const Page *p) { return 800 - UP + (float)(button_rows(p) - 1) * (BUTTON_H + 16); } /* what comes below the buttons */
 static int episodic(const Page *p) { return p->t.n > 1 || (p->t.n && p->t.ep[0].season); }
 /* Where the page stops once the focus is below the buttons. */
 static float rest_y(const Page *p)
@@ -852,7 +854,7 @@ static float button_sizes(const Page *p, char s[][100], float *w)
     }
     /* all in one row: what's around the words gives way. On a phone there may be more rows */
     float pad = fminf(72, (W - 2 * LEFT - all - (float)(n - 1) * 16) / (float)n);
-    return PHONE && pad < 36 ? 56 : pad;
+    return PHONE && pad < 36 ? TALL ? 44 : 56 : pad;
 }
 
 static int past_the_end(float x, float w) { return PHONE && x > LEFT && x + w > W - LEFT + 1; }
@@ -965,7 +967,8 @@ static void draw_list(const Page *p, float a)
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
     r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
-    put(U.bold, 38, e ? name : p->drawn == MENU_LIST ? p->t.it.title : p->drawn == FOLDER_LIST ? T("Закладки") : T("Другие фильмы и сериалы"), x + 48, y + 62, (int)w - 96, 0, a);
+    const char *head = e ? name : p->drawn == MENU_LIST ? p->t.it.title : p->drawn == FOLDER_LIST ? T("Закладки") : T("Другие фильмы и сериалы");
+    put(U.bold, p->drawn == PEOPLE_LIST ? px_for(U.bold, 38, head, (int)w - 96) : 38, head, x + 48, y + 62, (int)w - 96, 0, a);
     if ((p->drawn == MENU_LIST && !n) || (p->menu && p->busy)) draw_spinner(x + w / 2, n ? y + h - 40 : y + h / 2 + 40, n ? 12 : 26, a);
     for (int k = p->line_first; k < n && k < p->line_first + shown; k++) {
         float fy = y + 112 + (k - p->line_first) * LINE_H;
@@ -975,7 +978,7 @@ static void draw_list(const Page *p, float a)
         hit(x + 24, fy, w - 48, LINE_H - 6, ZONES, k);
         if (p->drawn == MENU_LIST) {
             menu_text(p, menu[k], s, sizeof s);
-            put_grey(U.semi, 28, s, x + 50, fy + 33, (int)w - 100, 0, a, on ? 20 : 255);
+            put_grey(U.semi, px_for(U.semi, 28, s, (int)w - 100), s, x + 50, fy + 33, (int)w - 100, 0, a, on ? 20 : 255);
             continue;
         }
         if (e) {
@@ -983,16 +986,16 @@ static void draw_list(const Page *p, float a)
             episode_lines(p, k, &what);
             if (what == EPISODE_SEASON) snprintf(s, sizeof s, T("Изменить отметку у всего сезона %d"), p->seasons[p->season.focus]);
             else snprintf(s, sizeof s, "%s", what == EPISODE_SEEN ? e->seen ? T("Снять отметку о просмотре") : T("Отметить просмотренной") : e->time > 0 && !e->seen ? T("Продолжить") : T("Смотреть"));
-            put_grey(U.semi, 28, s, x + 50, fy + 33, (int)w - 100, 0, a, on ? 20 : 255);
+            put_grey(U.semi, px_for(U.semi, 28, s, (int)w - 100), s, x + 50, fy + 33, (int)w - 100, 0, a, on ? 20 : 255);
             continue;
         }
         if (p->drawn == PEOPLE_LIST) {
-            put_grey(U.semi, 28, k ? p->person[k].name : T("Похожие"), x + 50, fy + 33, 460, 0, a, on ? 20 : 255);
+            put_grey(U.semi, 28, k ? p->person[k].name : T("Похожие"), x + 50, fy + 33, (int)w - 260, 0, a, on ? 20 : 255);
             if (p->person[k].directs) put_grey(U.medium, 24, T("режиссёр"), x + w - 52, fy + 33, 0, 2, a * 0.7f, on ? 20 : 255);
             continue;
         }
         const Folder *f = &p->folders[k];
-        put_grey(U.semi, 28, f->title, x + 50, fy + 33, 480, 0, a, on ? 20 : 255);
+        put_grey(U.semi, 28, f->title, x + 50, fy + 33, (int)w - 240, 0, a, on ? 20 : 255);
         snprintf(s, sizeof s, "%d", f->count);
         put_grey(U.medium, 26, s, x + w - 52, fy + 33, 0, 2, a * 0.7f, on ? 20 : 255);
         if (f->has) put_grey(U.bold, 30, "✓", x + w - 130, fy + 33, 0, 1, a, on ? 20 : 255);
@@ -1016,15 +1019,15 @@ void title_draw(void)
     float a = p->in, y = -p->y * rest_y(p), down = U.finger ? 0 : title_down(), hero = a * fmaxf(0, 1 - down * 2), small = a * fmaxf(0, down * 2 - 1);
     char s[500];
     if (hero > 0) {
-        draw_about(&t->it, 500 + y, hero);
-        if (U.finger && long_plot(p)) hit(LEFT, 330 + y, FIT(1100), 290, BUTTONS, BUTTON_KINDS);
+        draw_about(&t->it, 500 - UP + y, 0, hero);
+        if (U.finger && long_plot(p)) hit(LEFT, 330 - UP + y, FIT(1100), 290, BUTTONS, BUTTON_KINDS);
         if (!U.finger && p->zone == BUTTONS && long_plot(p)) {
             const char *hint = T("Вверх: описание целиком");
             r_shape(LEFT + 1030, 478 + y, (float)text_w(U.semi, 24, hint) + 44, 44, 22, 20, 20, 24, (Uint8)(170 * hero), 0, 1, 1); /* (the picture may be a bright one) */
             put(U.semi, 24, hint, LEFT + 1052, 500 + y, 0, 0, hero * 0.9f);
         }
-        if (t->director[0]) snprintf(s, sizeof s, T("Режиссёр: %s"), t->director), put(U.medium, 24, s, LEFT, 556 + y, FIT(1000), 0, hero * 0.66f);
-        if (t->cast[0]) snprintf(s, sizeof s, T("В ролях: %s"), t->cast), put(U.medium, 24, s, LEFT, 594 + y, FIT(1000), 0, hero * 0.66f);
+        if (t->director[0]) snprintf(s, sizeof s, T("Режиссёр: %s"), t->director), put(U.medium, 24, s, LEFT, 556 - UP + y, FIT(1000), 0, hero * 0.66f);
+        if (t->cast[0]) snprintf(s, sizeof s, T("В ролях: %s"), t->cast), put(U.medium, 24, s, LEFT, 594 - UP + y, FIT(1000), 0, hero * 0.66f);
         part("words");
         draw_buttons(p, BUTTON_Y + y, hero * (1 - p->list_in)); /* (a list lies over them) */
         part("buttons");
@@ -1038,7 +1041,7 @@ void title_draw(void)
     if (episodic(p)) {
         if (p->season.n && t->ep[0].season) {
             for (int k = 0; k < p->season.n; k++) {
-                float x = LEFT + (k - p->season.x) * CHIP_PITCH;
+                float x = LEFT + ((float)k - strip_x(p->season.x, p->season.n, CHIPS_SEEN, CHIP_PITCH, CHIP_W)) * CHIP_PITCH;
                 if (x < -CHIP_W || x > W) continue;
                 snprintf(s, sizeof s, T("Сезон %d"), p->seasons[k]);
                 float chosen = k == p->season.focus ? 1 : 0.55f;
@@ -1051,7 +1054,7 @@ void title_draw(void)
         }
         for (int pass = 0; pass < 2; pass++)
             for (int k = 0; k < p->episode.n; k++) {
-                float x = LEFT + (k - p->episode.x) * EP_PITCH;
+                float x = LEFT + ((float)k - strip_x(p->episode.x, p->episode.n, EP_SEEN, EP_PITCH, EP_W)) * EP_PITCH;
                 if (x < -EP_W - 30 || x > W || (k == p->episode.focus) != pass) continue;
                 draw_episode(p, season_begin(p) + k, x, next + 56, a);
                 hit(x, next + 56, EP_W, EP_H, EPISODES, k);
@@ -1068,7 +1071,7 @@ void title_draw(void)
         }
         for (int pass = 0; pass < 2; pass++)
             for (int k = 0; k < p->likes.n; k++) {
-                float x = LEFT + (k - p->likes.x) * PITCH;
+                float x = LEFT + ((float)k - strip_x(p->likes.x, p->likes.n, LIKE_SEEN, PITCH, CARD_W)) * PITCH;
                 const Card *c = &p->like_cards[k];
                 if (x < -CARD_W - 30 || x > W || (k == p->likes.focus) != pass || next > H) continue;
                 draw_picture(c->poster, c->failed || !p->like[k].poster[0] ? p->like[k].title : NULL, x, next + 44, CARD_W, CARD_H, 0.12f, c->s, c->in, a);

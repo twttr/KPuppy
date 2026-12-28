@@ -14,14 +14,22 @@
 #include <time.h>
 
 enum { TAG_PAGE = TAG_GRID, TAG_GRID_POSTER, TAG_GENRES, TAG_COUNTRIES, TAG_CHANGE };
-#define ACROSS CARDS_ACROSS
-enum { PER_PAGE = 48, ROW_H = CARD_H + 44, CARDS_Y = 190, INFO_Y = 146 };
+/* On a phone as many cards as there's room for, and they fill its width. */
+#define GAP (TALL ? 20 : 42)
+#define ACROSS (TALL ? 3 : PHONE ? (ROOM + 142) / 254 : CARDS_ACROSS)
+#define WIDE (PHONE ? (ROOM - (ACROSS - 1) * GAP) / ACROSS : CARD_W)
+#define HIGH (PHONE ? WIDE * 3 / 2 : CARD_H)
+#define STEP (WIDE + GAP)
+#define ROW_H (HIGH + (TALL ? 24 : 44))
+enum { PER_PAGE = 48, CARDS_Y = 190, INFO_Y = 146 };
 enum { GENRE, COUNTRY, YEAR, RATING, QUALITY, STATUS, SORT, FILTERS };
 enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS, NAMING }; /* open */
 enum { BAR, KEYS, CARDS }; /* where the focus is */
 enum { KEYS_Y = 226, KEY_W = 84, KEY_H = 60, KEYS_GAP = 56, KEYS_TALL = 330, FIELD_Y = 130, FIELD_H = 76 }; /* KEYS_TALL: how much lower the posters begin under the keyboard */
-enum { LOGO = 150, LIST_W = 440, LIST_Y = 124, LIST_ROW = 58 };
-#define LIST_SEEN (DOWN < 0 ? 12 : 13)
+enum { LIST_W = 440, LIST_Y = 124 };
+#define LOGO (TALL ? 130 : 150)
+#define LIST_ROW (PHONE ? 72 : 58)
+#define LIST_SEEN (PHONE ? (H - LIST_Y - BAR_LOW - 50) / LIST_ROW : 13)
 #define FIELD_W FIT(1200)
 #define NAME_X (TALL ? 100 : LEFT) /* beside the button that leads back */
 #define BAR_LOW (TALL ? 84 : 0) /* the filters are below it, and move sideways */
@@ -117,7 +125,7 @@ static void keep_posters(void)
     int logo = P.open == CHANNELS;
     for (int i = 0; i < P.n; i++) {
         int off = i / ACROSS - P.focus / ACROSS;
-        keep_picture(&P.cards[i], P.items[i].poster, off >= -2 && off <= 4, TAG_GRID_POSTER, i, P.gen, logo ? LOGO : CARD_W * 11 / 10, logo ? LOGO : CARD_H * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
+        keep_picture(&P.cards[i], P.items[i].poster, off >= -2 && off <= 4, TAG_GRID_POSTER, i, P.gen, logo ? LOGO : WIDE * 11 / 10, logo ? LOGO : HIGH * 11 / 10, 2 + abs(off) * 20 + abs(i - P.focus) % 20);
     }
 }
 
@@ -627,8 +635,8 @@ int grid_point(int x, int y)
     }
     if (!P.n && P.failed && P.open != SEARCH && y >= top) return P.area = CARDS, 1; /* once more */
     if (y < top || x < LEFT) return 0;
-    int row = (y - top) / ROW_H, col = (x - LEFT) / PITCH, k = ((U.finger ? P.top : P.focus / ACROSS) + row) * ACROSS + col;
-    if (col >= ACROSS || (x - LEFT) % PITCH > CARD_W || (y - top) % ROW_H > CARD_H || k >= P.n) return 0;
+    int row = (y - top) / ROW_H, col = (x - LEFT) / STEP, k = ((U.finger ? P.top : P.focus / ACROSS) + row) * ACROSS + col;
+    if (col >= ACROSS || (x - LEFT) % STEP > WIDE || (y - top) % ROW_H > HIGH || k >= P.n) return 0;
     /* only the row at the top takes the focus at once: another would come up under the pointer */
     if (row && !U.finger) return 0;
     P.area = CARDS;
@@ -756,16 +764,16 @@ static void draw_info(float y)
 static void draw_channel(int i, float y, float a)
 {
     Card *c = &P.cards[i];
-    float x = LEFT + (float)(i % ACROSS) * PITCH, grow = 1 + 0.12f * c->s, w = CARD_W * grow, h = CARD_H * grow;
-    x -= (w - CARD_W) / 2;
-    y -= (h - CARD_H) / 2;
+    float x = LEFT + (float)(i % ACROSS) * STEP, grow = 1 + 0.12f * c->s, w = WIDE * grow, h = HIGH * grow;
+    x -= (w - WIDE) / 2;
+    y -= (h - HIGH) / 2;
     if (c->s > 0.01f) r_shadow_under(x, y, w, h, 16 * grow, 44, 20, 0.55f * c->s * a);
     r_shape(x, y, w, h, 16 * grow, 48, 48, 58, (Uint8)(255 * a), 0, 1, 1);
     if (c->poster) {
         float fit = LOGO * grow / fmaxf((float)c->poster->w, (float)c->poster->h), lw = c->poster->w * fit, lh = c->poster->h * fit;
         r_image(c->poster, x + (w - lw) / 2, y + 30 * grow + (LOGO * grow - lh) / 2, lw, lh, 255, 255, 255, (Uint8)(255 * a * c->in), 0);
     }
-    put_lines(U.semi, 23, P.items[i].title, x + 16, y + 218 * grow, CARD_W - 28, 3, 30, a, 0);
+    put_lines(U.semi, 23, P.items[i].title, x + 16, y + (HIGH - 100) * grow, WIDE - 28, 3, 30, a, 0);
     if (c->s > 0.01f) {
         r_sheen(x, y, w, h, 16 * grow, -0.6f, -0.8f, c->s * a);
         r_rim(x, y, w, h, 16 * grow, 2, (Uint8)(190 * c->s * a), -0.6f, -0.8f);
@@ -784,7 +792,7 @@ void grid_draw(int focused)
                 draw_channel(i, y, a);
                 continue;
             }
-            draw_picture(c->poster, c->failed || !P.items[i].poster[0] ? P.items[i].title : NULL, LEFT + (float)(i % ACROSS) * PITCH, y, CARD_W, CARD_H, 0.12f, c->s, c->in, a);
+            draw_picture(c->poster, c->failed || !P.items[i].poster[0] ? P.items[i].title : NULL, LEFT + (float)(i % ACROSS) * STEP, y, WIDE, HIGH, 0.12f, c->s, c->in, a);
         }
     }
     part("posters");
