@@ -7,7 +7,7 @@
 # The TV's build needs WEBOS_SDK, the toolchain of openlgtv/buildroot-nc4, and KPUPPY_CLIENT_SECRET (CI has it as
 # the secret VITE_CLIENT_SECRET) in the environment to sign in.
 
-COMMON := src/mkv.c src/main.c src/rows.c src/home.c src/ui.c src/title.c src/player.c src/settings.c src/settings_screen.c src/catalogue.c src/grid.c src/subs.c src/net.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
+COMMON := src/mkv.c src/main.c src/app.c src/login.c src/menu.c src/picture.c src/rows.c src/home.c src/ui.c src/title.c src/player.c src/settings.c src/settings_screen.c src/catalogue.c src/grid.c src/subs.c src/net.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
 WEBOS := platform/webos/platform.c platform/webos/video.c platform/pictures.c
 DESKTOP := platform/desktop/platform.c platform/desktop/video.c platform/pictures.c
 HEADERS := $(wildcard src/*.h homeplus/*.h)
