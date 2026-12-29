@@ -113,10 +113,10 @@ static NSMutableDictionary<NSNumber *, NSString *> *asked; /* by their number, w
 {
     [super layoutSubviews];
     CGSize all = self.bounds.size;
-    CGFloat longest = 0; /* a long word is written smaller, not broken */
     UIFont *font = [UIFont systemFontOfSize:[UIFontDescriptor preferredFontDescriptorWithTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightSemibold];
-    for (NSString *w in [name.text componentsSeparatedByString:@" "]) longest = fmax(longest, ceil([w sizeWithAttributes:@{ NSFontAttributeName: font }].width) + 1);
-    name.font = longest > all.width - 20 ? [font fontWithSize:font.pointSize * (all.width - 20) / longest] : font;
+    for (NSString *w in [name.text componentsSeparatedByString:@" "]) /* a long word is written smaller, not broken; (letters stand wider apart in a smaller font) */
+        while (font.pointSize > 6 && ceil([w sizeWithAttributes:@{ NSFontAttributeName: font }].width) + 1 > all.width - 20) font = [font fontWithSize:font.pointSize - 0.5];
+    name.font = font;
     CGSize words = [name sizeThatFits:CGSizeMake(all.width - 20, all.height - 20)];
     name.frame = CGRectMake(10, all.height - 10 - words.height, all.width - 20, words.height);
     CGFloat w = [badge sizeThatFits:all].width + 14;
