@@ -112,7 +112,12 @@ static NSMutableDictionary<NSNumber *, NSString *> *asked; /* by their number, w
 - (void)layoutSubviews
 {
     [super layoutSubviews];
-    CGSize all = self.bounds.size, words = [name sizeThatFits:CGSizeMake(all.width - 20, all.height - 20)];
+    CGSize all = self.bounds.size;
+    CGFloat longest = 0; /* a long word is written smaller, not broken */
+    UIFont *font = [UIFont systemFontOfSize:[UIFontDescriptor preferredFontDescriptorWithTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightSemibold];
+    for (NSString *w in [name.text componentsSeparatedByString:@" "]) longest = fmax(longest, ceil([w sizeWithAttributes:@{ NSFontAttributeName: font }].width) + 1);
+    name.font = longest > all.width - 20 ? [font fontWithSize:font.pointSize * (all.width - 20) / longest] : font;
+    CGSize words = [name sizeThatFits:CGSizeMake(all.width - 20, all.height - 20)];
     name.frame = CGRectMake(10, all.height - 10 - words.height, all.width - 20, words.height);
     CGFloat w = [badge sizeThatFits:all].width + 14;
     badge.frame = CGRectMake(all.width - w - 6, 6, w, 22);
@@ -226,7 +231,6 @@ static UIViewController *under(void) { return UIApplication.sharedApplication.de
 
 static void present(UIAlertController *a)
 {
-    a.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     if (!under().presentedViewController) [under() presentViewController:a animated:YES completion:nil];
 }
 
@@ -238,7 +242,6 @@ static UIAlertAction *cancel(void) { return [UIAlertAction actionWithTitle:text(
 {
     self = [super initWithFrame:frame];
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     part = -1;
     __weak Views *me = self;
     UICollectionViewCompositionalLayout *layout = [[UICollectionViewCompositionalLayout alloc] initWithSectionProvider:^(NSInteger i, id<NSCollectionLayoutEnvironment> around) {
@@ -281,6 +284,12 @@ static UIAlertAction *cancel(void) { return [UIAlertAction actionWithTitle:text(
     return v == self ? nil : v;
 }
 
+/* What these leave unused would go on to the view they lie in, which is SDL's, and be a finger on what's drawn. */
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { }
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { }
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { }
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { }
+
 - (void)layoutSubviews
 {
     [super layoutSubviews];
@@ -310,9 +319,9 @@ static UIAlertAction *cancel(void) { return [UIAlertAction actionWithTitle:text(
                                                                   heightDimension:[NSCollectionLayoutDimension absoluteDimension:first ? high : POSTER_H]];
     NSCollectionLayoutGroup *group = [NSCollectionLayoutGroup horizontalGroupWithLayoutSize:size subitems:@[ [NSCollectionLayoutItem itemWithLayoutSize:full] ]];
     NSCollectionLayoutSection *s = [NSCollectionLayoutSection sectionWithGroup:group];
+    s.contentInsetsReference = UIContentInsetsReferenceNone;
     if (first) return s;
     s.interGroupSpacing = 12;
-    s.contentInsetsReference = UIContentInsetsReferenceNone;
     s.contentInsets = NSDirectionalEdgeInsetsMake(8, MARGIN + safe.left, 20, MARGIN + safe.right);
     s.orthogonalScrollingBehavior = UICollectionLayoutSectionOrthogonalScrollingBehaviorContinuous;
     __weak Views *me = self;
@@ -358,14 +367,18 @@ static UIAlertAction *cancel(void) { return [UIAlertAction actionWithTitle:text(
 
 /* (one that was made ready ahead may have got its picture since, or lost its place in the queue) */
 - (void)collectionView:(UICollectionView *)v willDisplayCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)at { [(Picture *)cell want]; }
-- (void)collectionView:(UICollectionView *)v didEndDisplayingCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)at { [(Picture *)cell leave]; }
+- (void)collectionView:(UICollectionView *)v didEndDisplayingCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)at 
+{
+    Picture *p = (Picture *)cell;
+    for (UICollectionViewCell *c in v.visibleCells) if (c != cell && [((Picture *)c)->key isEqual:p->key]) return; /* the same title is in another row, too */
+    [p leave];
+}
 
 - (void)take:(NSString *)key
 {
     for (UICollectionViewCell *c in list.visibleCells) {
         Picture *p = (Picture *)c;
-        if (![p->key isEqual:key]) continue;
-        [UIView transitionWithView:p->image duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction animations:^{ [p show:[kept objectForKey:key]]; } completion:nil];
+        if ([p->key isEqual:key]) [p show:[kept objectForKey:key]];
     }
 }
 
@@ -579,9 +592,8 @@ void views_show(const Scene *s, int bar, const char *said, int busy)
             kept = [NSCache new];
             kept.totalCostLimit = 80 << 20;
             asked = [NSMutableDictionary new];
-            UIWindow *window = UIApplication.sharedApplication.delegate.window;
-            views = [[Views alloc] initWithFrame:window.bounds];
-            [window addSubview:views];
+            views = [[Views alloc] initWithFrame:under().view.bounds];
+            [under().view addSubview:views]; /* (in the window itself no menu would open: it needs a controller above it) */
         }
         if (s) fill(s);
         [views menu];
