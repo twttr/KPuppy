@@ -55,6 +55,10 @@ int main(void)
     assert(!strcmp(done, "new folder") && !rows_can_remove(2, 1) && rows_can_remove(2, 0));
     rows_remove(2, 0);
     assert(jobs[jobs_n - 1].tag == TAG_CHANGED && strstr(jobs[jobs_n - 1].post, "5"));
+    rows_new_folder("g");
+    assert(jobs[jobs_n - 1].tag == TAG_NEW_FOLDER && strstr(jobs[jobs_n - 1].post, "g"));
+    answer(TAG_NEW_FOLDER, 0, 500, "");
+    assert(!strncmp(done, "says ", 5));
     was = jobs_n;
     answer(TAG_CHANGED, 0, 200, "{}");
     rows_tick();

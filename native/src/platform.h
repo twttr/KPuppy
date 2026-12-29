@@ -1,4 +1,4 @@
-/* What each system does its own way. A system is a folder in platform/ with these functions and those of video.h; nothing else in the
+/* What each system does its own way. A system is a folder in platform/ with these functions and those of video.h and views.h; nothing else in the
  * app asks which one it runs on. The build picks the folder. */
 #ifndef KP_PLATFORM_H
 #define KP_PLATFORM_H

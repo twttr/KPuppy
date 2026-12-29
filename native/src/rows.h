@@ -4,7 +4,7 @@
 #define KP_ROWS_H
 #include "cinema.h"
 
-enum { TAG_ROW = 20, TAG_DETAILS, TAG_CHANGED, ROWS_TAGS }; /* its answers'; home.c's own begin at the last */
+enum { TAG_ROW = 20, TAG_DETAILS, TAG_CHANGED, TAG_NEW_FOLDER, ROWS_TAGS }; /* its answers'; home.c's own begin at the last */
 enum { NO_ROWS, HOME_ROWS, MOVIE_ROWS, SERIAL_ROWS, MORE_ROWS, MY_ROWS, ROWS_MOST = 10 }; /* the last: no part has more of them */
 
 typedef struct {
@@ -32,4 +32,5 @@ int rows_details(int row, int k);  /* the rest about it is asked for, once; 1: i
 void rows_choose(int row, int k);  /* opens a title's page, or a tile's catalogue, list or the naming of a new folder */
 int rows_can_remove(int row, int k); /* it's a folder, or in the history */
 void rows_remove(int row, int k);  /* for good */
+void rows_new_folder(const char *name);
 #endif

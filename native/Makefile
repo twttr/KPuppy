@@ -7,9 +7,9 @@
 # The TV's build needs WEBOS_SDK, the toolchain of openlgtv/buildroot-nc4, and KPUPPY_CLIENT_SECRET (CI has it as
 # the secret VITE_CLIENT_SECRET) in the environment to sign in.
 
-COMMON := src/mkv.c src/main.c src/app.c src/login.c src/menu.c src/picture.c src/rows.c src/home.c src/ui.c src/page.c src/title.c src/film.c src/player.c src/settings.c src/settings_screen.c src/catalogue.c src/grid.c src/subs.c src/net.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
-WEBOS := platform/webos/platform.c platform/webos/video.c platform/pictures.c
-DESKTOP := platform/desktop/platform.c platform/desktop/video.c platform/pictures.c
+COMMON := src/mkv.c src/main.c src/app.c src/login.c src/menu.c src/picture.c src/rows.c src/home.c src/scene.c src/ui.c src/page.c src/title.c src/film.c src/player.c src/settings.c src/settings_screen.c src/catalogue.c src/grid.c src/subs.c src/net.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c homeplus/render.c homeplus/gfx.c third_party/cJSON.c
+WEBOS := platform/webos/platform.c platform/webos/video.c platform/pictures.c platform/no_views.c
+DESKTOP := platform/desktop/platform.c platform/desktop/video.c platform/pictures.c platform/no_views.c
 HEADERS := $(wildcard src/*.h homeplus/*.h)
 appinfo = $(shell sed -n 's/^  "$(1)": "\(.*\)",/\1/p' webos/appinfo.json)
 CFLAGS := -std=gnu11 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D_REENTRANT -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
@@ -33,6 +33,8 @@ test:
 	build/host/test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/rows_test test/rows_test.c src/rows.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/rows_test
+	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/scene_test test/scene_test.c src/scene.c src/rows.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
+	build/host/scene_test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/catalogue_test test/catalogue_test.c src/catalogue.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/catalogue_test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/settings_test test/settings_test.c src/settings.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread

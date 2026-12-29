@@ -11,6 +11,9 @@ extern struct Menu {
 void menu_let_go(void);            /* the focus goes to the part that's open */
 void menu_key(SDL_Keycode k);      /* arrows, and Return on the part that's open, which leads back to it */
 int menu_point(int x, int y);      /* 1: there's a part to press; 0: it takes no press; -1: it isn't about the menu */
+enum { MENU_TABS = 4, MENU_OTHERS = 5 };
+extern const int menu_tabs[MENU_TABS], menu_others[MENU_OTHERS]; /* the parts that have a place in the bar, and those behind "more" */
+const char *menu_other_name(int part); /* as it's called there */
 int menu_has_tabs(void);           /* it's the bar at the foot, and it's shown */
 void menu_update(float dt);
 void menu_draw(void);              /* the strip */

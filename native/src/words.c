@@ -338,6 +338,7 @@ static const struct { const char *is[3]; } all[] = {
     { { "Коснись экрана, чтобы включить её сразу.", "Tap the screen to play it now.", "Tipp auf den Bildschirm, um sie sofort zu starten." } },
     { { "Коснись экрана, чтобы попробовать ещё раз.", "Tap the screen to try again.", "Tipp auf den Bildschirm, um es noch einmal zu versuchen." } },
     { { "Нажми ещё раз, чтобы выйти", "Tap once more to sign out", "Tipp noch einmal, um dich abzumelden" } },
+    { { "Отметки о просмотре тоже пропадут", "It will no longer count as watched either", "Es gilt dann auch nicht mehr als gesehen" } },
     { { "Отметки о просмотре тоже пропадут. Нажми ещё раз.", "It will no longer count as watched either. Tap once more.", "Es gilt dann auch nicht mehr als gesehen. Tipp noch einmal." } },
     { { "Язык озвучки", "Audio language",
         "Tonsprache" } },

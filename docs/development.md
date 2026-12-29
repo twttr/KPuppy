@@ -32,15 +32,20 @@ history up to the tag `v0.0.9`.
 The app in `src/` asks nowhere which system it runs on. What differs is behind two headers: `platform.h` (the device's name, the language, the
 folders, the log, the remote's own keys, reading pictures) and `video.h` (the film). The screens know keys by SDL's names; `platform_key()` turns
 what a system's remote sends into those (LG's numbers and scancodes are in `platform/webos`). For another system, write both in `platform/<system>/` and give its build
-`src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
+`platform/no_views.c`, `src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
 
 ## Screens
 
 A screen is two files: what it holds and what can be done with it, and how that's drawn, moved and pointed at. The first knows no focus, no finger
 and no place on the screen, so keys, fingers and a system's own controls all call the same, and it's tested by itself (`test/rows_test.c`, `test/catalogue_test.c`,
-`test/settings_test.c`, `test/page_test.c`, `test/film_test.c`). `rows.c` with `home.c`, `catalogue.c` with `grid.c`, `settings.c` with `settings_screen.c`,
+`test/settings_test.c`, `test/scene_test.c`, `test/page_test.c`, `test/film_test.c`). `rows.c` with `home.c`, `catalogue.c` with `grid.c`, `settings.c` with `settings_screen.c`,
 `page.c` with `title.c` and `film.c` with `player.c` are such pairs, and `app.c` leads from one screen to another
-(a system's own tab bar would need its `part_there()`, `part_name()` and `app_open()`).
+(what a system's own tab bar needs of it are `part_there()`, `part_name()` and `app_open()`).
+
+On an iPhone, in the view for fingers, the rows (Home, Movies, Series, the other sections, My list) and the menu's bar aren't drawn but are UIKit's own views:
+`scene.c` says what there is to show and takes the presses, `views.h` is what a system does with it, and `platform/ios/views.m` does it. The other systems share
+`platform/no_views.c`, which has none. While such a screen is up nothing is drawn, and the loop in `main.c` leaves the thread to UIKit, 30 ms at a time or till something
+has happened. After each scroll the log has how many frames came late (`views: scrolled, frames ...`).
 
 ## Fingers
 

@@ -268,9 +268,9 @@ unsigned rows_take(const Result *r)
         if (rows[i].part == NEWS) changed |= (unsigned)take_row(i + 1, r, same) << (i + 1);
         return changed;
     }
-    if (r->tag == TAG_CHANGED) {
+    if (r->tag == TAG_CHANGED || r->tag == TAG_NEW_FOLDER) {
         if (r->status == 200) P.stale = 1;
-        else message(T("Не получилось удалить"), 4000);
+        else message(r->tag == TAG_CHANGED ? T("Не получилось удалить") : T("Не получилось создать папку"), 4000);
     } else {
         P.asked = 0; /* (the same title may be in another row, too) */
         Row *w = &rows[r->a / 1000 % 100];
@@ -322,3 +322,5 @@ void rows_remove(int row, int k)
     if (rows[row].list.what == KP_FOLDERS) cinema->tell_no_folder(-1 - id, TAG_CHANGED, 0, P.gen);
     else cinema->tell_forget(id, TAG_CHANGED, 0, P.gen);
 }
+
+void rows_new_folder(const char *name) { cinema->tell_new_folder(name, TAG_NEW_FOLDER, 0, P.gen); }

@@ -27,6 +27,7 @@
 #include "title.h"
 #include "ui.h"
 #include "video.h"
+#include "views.h"
 #include "words.h"
 
 static struct {
@@ -598,7 +599,9 @@ int main(int argc, char *argv[])
     while (running) {
         SDL_Event e;
         int wait = moving || A.dirty ? 0 : S.hidden ? 500 : A.screen == PLAYER ? 100 : 60;
-        int got = wait ? SDL_WaitEventTimeout(&e, wait) : SDL_PollEvent(&e);
+        int views = scene_covers();
+        if (views) views_wait(wait = S.hidden ? 500 : 30);
+        int got = wait && !views ? SDL_WaitEventTimeout(&e, wait) : SDL_PollEvent(&e);
         for (; got; got = SDL_PollEvent(&e)) {
             switch (e.type) {
             case SDL_QUIT: running = 0; break;
@@ -666,7 +669,7 @@ int main(int argc, char *argv[])
         }
         app_tick(now);
         if (A.screen == HOME) rows_tick();
-        if (!S.hidden) picture_want(now); /* (iOS lets nobody draw in the background) */
+        if (!S.hidden && !scene_covers()) picture_want(now); /* (iOS lets nobody draw in the background) */
         if (A.screen == GRID && grid_tick(now)) A.dirty = 1;
         VideoInfo v = video_info();
         if (A.screen == PLAYER) {
@@ -681,6 +684,12 @@ int main(int argc, char *argv[])
             A.dirty = 1;
         }
         running &= script(now);
+        if (scene_covers()) {
+            if (A.dirty) scene_show();
+            last = 0;
+            moving = A.dirty = 0;
+            continue;
+        }
         if (S.hidden || !(moving || A.dirty)) {
             last = 0;
             if (!wait) SDL_Delay(10);
@@ -708,6 +717,7 @@ int main(int argc, char *argv[])
         if (p->frames % 300 == 0) say("%s: frames %u, late %u, work %.1f ms, worst %.1f ms, memory %d MB", name[A.screen], p->frames, p->late, p->work, p->worst, resident_mb());
         if (A.screen == HOME && p->frames % 300 == 0) costs_say();
         r_present();
+        scene_show(); /* (now, so that what they lay over is there) */
         static int cost; /* of the frame before: it's what makes this one late */
         if (A.screen == HOME) {
             if (gap > 0.025) costs[cost].late++;
