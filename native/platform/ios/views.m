@@ -277,11 +277,11 @@ static UIAlertAction *cancel(void) { return [UIAlertAction actionWithTitle:text(
     return self;
 }
 
-/* What it doesn't cover is for what's drawn under it. */
+/* What it doesn't cover is for what's drawn under it; nothing is while the list is up. */
 - (UIView *)hitTest:(CGPoint)at withEvent:(UIEvent *)event
 {
     UIView *v = [super hitTest:at withEvent:event];
-    return v == self ? nil : v;
+    return v == self && !covers ? nil : v;
 }
 
 /* What these leave unused would go on to the view they lie in, which is SDL's, and be a finger on what's drawn. */
@@ -294,7 +294,8 @@ static UIAlertAction *cancel(void) { return [UIAlertAction actionWithTitle:text(
 {
     [super layoutSubviews];
     CGSize all = self.bounds.size;
-    CGFloat h = [bar sizeThatFits:all].height;
+    /* (iOS 18 gives the height without what's under the system's line at the foot) */
+    CGFloat h = fmax([bar sizeThatFits:all].height, (self.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact ? 32 : 49) + self.safeAreaInsets.bottom);
     bar.frame = CGRectMake(0, all.height - h, all.width, h);
     list.contentInset = UIEdgeInsetsMake(0, 0, h + 12, 0);
     CGSize words = [said sizeThatFits:CGSizeMake(all.width - 80, all.height)];
