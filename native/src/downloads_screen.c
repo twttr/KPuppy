@@ -192,7 +192,7 @@ void kept_draw(int focused)
         int on = lit && P.cross;
         x = (float)(LEFT + WIDE - CROSS / 2);
         r_shape(x - 32, mid - 32, 64, 64, 32, 255, 255, 255, (Uint8)((on ? 245 : 28) * a), 0, 1, 1);
-        put_grey(U.semi, 30, "✕", x, mid, 0, 1, a, on ? 20 : 255);
+        put_grey(U.semi, 44, "×", x, mid - 2, 0, 1, a, on ? 20 : 255);
     }
     snprintf(s, sizeof s, T("Занято %s, свободно %s"), size(all), size(loader_room(download_file(downloads, ""))));
     put(U.medium, 24, s, LEFT, TOP + ((float)downloads_n - P.y) * ROW_H + 30, 0, 0, 0.6f);
