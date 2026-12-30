@@ -13,6 +13,7 @@ enum { AHEAD = 6 };
 @property NSString *folder;
 @property NSArray<NSString *> *urls;
 @property NSMutableIndexSet *left, *coming; /* its pieces: not asked for yet, asked for */
+@property NSMutableIndexSet *early; /* those the system told of before these two were made up (the app was closed meanwhile); nil: they are */
 @end
 @implementation Kept
 @end
@@ -102,6 +103,10 @@ static void fill(void)
     Kept *f = film_of(t.taskDescription);
     NSUInteger k = (NSUInteger)t.taskDescription.lastPathComponent.integerValue;
     if (!f || k >= f.urls.count) return;
+    if (f.early) {
+        [f.early addIndex:k];
+        return;
+    }
     if ([NSFileManager.defaultManager fileExistsAtPath:file_of(t.taskDescription)]) {
         rest = 0;
         [f.coming removeIndex:k];
@@ -162,6 +167,7 @@ void loader_go(const char *folder)
         f.folder = at;
         f.left = [NSMutableIndexSet new];
         f.coming = [NSMutableIndexSet new];
+        f.early = [NSMutableIndexSet new];
         [films addObject:f];
         [session getAllTasksWithCompletionHandler:^(NSArray<__kindof NSURLSessionTask *> *all) {
             NSMutableSet *now = [NSMutableSet new]; /* the app was closed, the system went on */
@@ -170,8 +176,9 @@ void loader_go(const char *folder)
                 if (![films containsObject:f]) return;
                 for (NSUInteger k = 0; k < f.urls.count; k++) {
                     NSString *name = name_of(f, k);
-                    if (![NSFileManager.defaultManager fileExistsAtPath:file_of(name)]) [[now containsObject:name] ? f.coming : f.left addIndex:k];
+                    if (![NSFileManager.defaultManager fileExistsAtPath:file_of(name)]) [[now containsObject:name] && ![f.early containsIndex:k] ? f.coming : f.left addIndex:k];
                 }
+                f.early = nil;
                 say("loader: %lu pieces, %lu asked for, %lu to ask for", (unsigned long)f.urls.count, (unsigned long)f.coming.count, (unsigned long)f.left.count);
                 fill();
             });
