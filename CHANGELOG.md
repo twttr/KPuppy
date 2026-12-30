@@ -2,7 +2,6 @@
 
 ## Next
 
-- The package for LG TVs installs on a TV in Developer Mode: webOS turned it down ("ipk verified failed") because the dates of the files in it were all 0
 - KPuppy runs on an iPad and an iPhone. There's no package for it to download yet: it's built and signed with an Apple account of your own
 - On a phone everything is drawn larger, the menu is a bar at the foot, and on an iPhone the picture behind it all goes to the screen's edges, under the camera too. It can be held upright or sideways, and turned while a film plays
 - On an iPhone the rows and the bar at the foot are the system's own: they scroll, and a held title opens its menu, as in other apps
@@ -21,6 +20,10 @@
 - In the view for fingers Back on the home screen quits at the second press
 - After a film the page's focus is on what's next; Back from how subtitles look returns to their list
 - In the player the yellow key opens the qualities, and the buttons for the voices, the subtitles and the qualities have the colour of their key. The blue key shows the log everywhere
+
+## 1.4.1
+
+- The package for LG TVs installs on webOS 5, where the TV turned it down ("ipk verified failed", code -5) because the dates of the files in it were all 0. Thanks to [@werat](https://github.com/werat) for finding and fixing it
 
 ## 1.4.0
 
