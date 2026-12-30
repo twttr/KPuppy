@@ -58,7 +58,8 @@ enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, mark
 final class Model: ObservableObject {
     @Published var tabs: [Shown] = Array(repeating: Shown(), count: 4)
     @Published var open: Int? // the tab whose rows are over what's drawn
-    @Published var said = "", busy = false
+    @Published var said = ""
+    @Published var busy = false
     @Published var toTop = 0  // the open tab was pressed once more
     @Published private var words: [String] = []
 

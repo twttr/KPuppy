@@ -2,7 +2,7 @@ import SwiftUI
 
 /** The rows of one of the menu's parts. What's in them is the model's. */
 
-let tint = Color(red: 1, green: 0.604, blue: 0.463)
+let accent = Color(red: 1, green: 0.604, blue: 0.463)
 
 /** Of app.h. */
 private let myPart = 6, keptPart = 7, settingsPart = 8
@@ -28,7 +28,7 @@ struct Rows: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: open)
-        .tint(tint)
+        .tint(accent)
         .preferredColorScheme(.dark)
     }
 
@@ -58,7 +58,7 @@ struct Rows: View {
             ForEach(shown.links) { it in
                 Button { scene_part(Int32(it.id)) } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: it.id == keptPart ? "arrow.down.circle" : it.id == settingsPart ? "gearshape" : "arrow.left.arrow.right").foregroundStyle(tint).frame(width: 28)
+                        Image(systemName: it.id == keptPart ? "arrow.down.circle" : it.id == settingsPart ? "gearshape" : "arrow.left.arrow.right").foregroundStyle(accent).frame(width: 28)
                         Text(it.name)
                         Spacer()
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -162,7 +162,7 @@ private struct Begun: View {
                     play
                     if cell.done >= 0 {
                         Capsule().fill(.white.opacity(0.32)).frame(height: 4).overlay(alignment: .leading) {
-                            GeometryReader { Capsule().fill(tint).frame(width: $0.size.width * CGFloat(cell.done) / 100) }
+                            GeometryReader { Capsule().fill(accent).frame(width: $0.size.width * CGFloat(cell.done) / 100) }
                         }
                     }
                 }

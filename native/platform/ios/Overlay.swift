@@ -43,7 +43,7 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
         }
         menu.delegate = self
         menu.view.backgroundColor = .clear
-        menu.view.tintColor = UIColor(tint)
+        menu.view.tintColor = UIColor(accent)
         root.addChild(menu)
         menu.view.frame = bounds
         menu.view.autoresizingMask = autoresizingMask
@@ -126,7 +126,7 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
 
     private func show(_ a: UIAlertController) {
         guard let root = Overlay.root, root.presentedViewController == nil else { return }
-        a.view.tintColor = UIColor(tint)
+        a.view.tintColor = UIColor(accent)
         if let from = a.popoverPresentationController, let mark {
             from.sourceView = mark
             from.sourceRect = mark.bounds
