@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- The package for LG TVs installs on webOS 5, where the TV turned it down ("ipk verified failed", code -5) because the dates of the files in it were all 0. Thanks to [@werat](https://github.com/werat) for finding and fixing it
+
 ## 1.4.0
 
 - KPuppy runs on Android 7 and later: TVs, tablets and phones. Each release has an `.apk` for them next to the TV's `.ipk`
