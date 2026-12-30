@@ -2,6 +2,7 @@
 #include "home.h"
 #include "log.h"
 #include "net.h"
+#include "scene.h"
 #include "title.h"
 #include "ui.h"
 #include "words.h"
@@ -73,6 +74,7 @@ static int card_at(int row, int k) { return strips[row].times * 100000 + row * 1
 
 static void keep_posters(void)
 {
+    if (scene_native()) return; /* the views have their own */
     int here = place(P.row);
     for (int i = 0; i < rows_n; i++) {
         Strip *s = &strips[i];

@@ -303,10 +303,11 @@ static void keep_together(char *s, size_t cap)
     for (char *c = s; (c = strchr(c, ' ')) && strlen(s) + 1 < cap; c += 2) memmove(c + 2, c + 1, strlen(c)), memcpy(c, "\u00a0", 2);
 }
 
-void draw_about(const Item *it, float foot, int tight, float a)
+void about_facts(const Item *it, char *meta, size_t cap)
 {
-    char meta[420] = "", part[60];
-#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (TALL) keep_together(part, sizeof part); if (*part) { size_t n = strlen(meta); snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
+    char part[60];
+    *meta = 0;
+#define ADD(...) do { snprintf(part, sizeof part, __VA_ARGS__); if (TALL) keep_together(part, sizeof part); if (*part) { size_t n = strlen(meta); snprintf(meta + n, cap - n, "%s%s", n ? "  ·  " : "", part); } } while (0)
     if (it->year) ADD("%d", it->year);
     /* before what can be long: the end of a long line is cut */
     if (it->likes + it->dislikes > 0) ADD(T("Кинопаб %d%%"), (int)(100LL * it->likes / (it->likes + it->dislikes)));
@@ -315,10 +316,16 @@ void draw_about(const Item *it, float foot, int tight, float a)
     if (it->minutes >= 60) ADD(T("%d ч %02d мин"), it->minutes / 60, it->minutes % 60);
     else if (it->minutes) ADD(T("%d мин"), it->minutes);
     size_t n = strlen(meta);
-    if (it->genres[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->genres);
+    if (it->genres[0]) snprintf(meta + n, cap - n, "%s%s", n ? "  ·  " : "", it->genres);
     n = strlen(meta);
-    if (it->countries[0]) snprintf(meta + n, sizeof meta - n, "%s%s", n ? "  ·  " : "", it->countries);
+    if (it->countries[0]) snprintf(meta + n, cap - n, "%s%s", n ? "  ·  " : "", it->countries);
 #undef ADD
+}
+
+void draw_about(const Item *it, float foot, int tight, float a)
+{
+    char meta[420];
+    about_facts(it, meta, sizeof meta);
     /* from the bottom up, so its foot stays where it is */
     int plot = put_lines(U.medium, 27, it->plot, 0, 0, FIT(1000), PLOT_LINES, 0, 0, 1);
     float y = foot - (plot - 1) * 38;

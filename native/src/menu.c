@@ -2,6 +2,7 @@
 #include "menu.h"
 #include "app.h"
 #include "grid.h"
+#include "scene.h"
 #include "ui.h"
 #include "words.h"
 
@@ -11,8 +12,7 @@ static float more_in;
 
 static const int icons[PARTS] = { ICON_SEARCH, ICON_HOME, ICON_FILM, ICON_RECENTS, ICON_TILES, ICON_TV, ICON_PERSON, ICON_SETTINGS, ICON_GLOBE };
 /* On a phone the menu is a bar at the foot: these, and "more", which opens a list of the others over it. */
-static const int tabs[] = { HOME_PART, MOVIE_PART, SERIAL_PART, SEARCH_PART }, others[] = { MY_PART, LIVE_PART, MORE_PART, SETTINGS_PART, OTHER_PART };
-enum { TABS = sizeof tabs / sizeof *tabs, OTHERS = sizeof others / sizeof *others };
+const int menu_tabs[] = { HOME_PART, MOVIE_PART, SERIAL_PART, SEARCH_PART }, menu_others[] = { MY_PART, LIVE_PART, MORE_PART, SETTINGS_PART, OTHER_PART };
 
 void menu_let_go(void)
 {
@@ -41,27 +41,28 @@ void menu_draw(void)
 /* ---- a phone's menu ---- */
 
 enum { MORE_W = 420 };
-#define TAB_WIDE (TALL ? (W - 64) / (TABS + 1) : 190)
-#define TABS_X ((W - (TABS + 1) * TAB_WIDE) / 2)
+#define TAB_WIDE (TALL ? (W - 64) / (MENU_TABS + 1) : 190)
+#define TABS_X ((W - (MENU_TABS + 1) * TAB_WIDE) / 2)
 #define MORE_ROW (TALL ? 84 : 72)
-#define MORE_X (TABS_X + (TABS + 1) * TAB_WIDE - MORE_W)
+#define MORE_X (TABS_X + (MENU_TABS + 1) * TAB_WIDE - MORE_W)
 
 int menu_has_tabs(void) { return PHONE && (A.screen == HOME || A.screen == SETTINGS || A.screen == LOADING || (A.screen == GRID && (grid_is_part() || grid_asks_name()))); }
-static int is_other(int part) { for (int i = 0; i < OTHERS; i++) if (others[i] == part) return 1; return 0; }
+const char *menu_other_name(int part) { return part == MORE_PART ? T("Другие разделы") : part == OTHER_PART ? T(other_cinema()->name) : part_name(part); }
+static int is_other(int part) { for (int i = 0; i < MENU_OTHERS; i++) if (menu_others[i] == part) return 1; return 0; }
 static int more_open(void) { return M.more || (M.on && !U.finger && is_other(M.pill)); }
-static int more_rows(void) { int n = 0; for (int i = 0; i < OTHERS; i++) n += part_there(others[i]); return n; }
+static int more_rows(void) { int n = 0; for (int i = 0; i < MENU_OTHERS; i++) n += part_there(menu_others[i]); return n; }
 static int more_y(void) { return TABS_Y - 14 - more_rows() * MORE_ROW - 24; }
 
 /* The part of the menu under a finger: -1: none, PARTS: "more". */
 static int tab_under(int x, int y)
 {
-    if (y >= TABS_Y && x >= TABS_X && x < TABS_X + (TABS + 1) * TAB_WIDE) {
+    if (y >= TABS_Y && x >= TABS_X && x < TABS_X + (MENU_TABS + 1) * TAB_WIDE) {
         int i = (x - TABS_X) / TAB_WIDE;
-        return i < TABS ? tabs[i] : PARTS;
+        return i < MENU_TABS ? menu_tabs[i] : PARTS;
     }
     if (!more_open() || x < MORE_X || x >= MORE_X + MORE_W || y < more_y() + 12) return -1;
     int k = (y - more_y() - 12) / MORE_ROW;
-    for (int i = 0; i < OTHERS; i++) if (part_there(others[i]) && !k--) return others[i];
+    for (int i = 0; i < MENU_OTHERS; i++) if (part_there(menu_others[i]) && !k--) return menu_others[i];
     return -1;
 }
 
@@ -77,28 +78,29 @@ void menu_draw_tabs(void)
     float a = more_in, y = (float)more_y();
     int on = M.on && !U.finger, now = on ? M.pill : A.part;
     if (A.screen == SETTINGS || (A.screen == GRID && grid_is_part())) put(U.bold, 44, part_name(A.part), LEFT, 80, 0, 0, 1);
+    if (scene_native()) return; /* it has a bar of its own over this */
     static Tex *dark; /* what's under the bar is dimmed */
     if (!dark) dark = gfx_gradient(1, 0, 0.9f);
     r_image(dark, (float)-U.side, (float)TABS_Y - 50, (float)(W + 2 * U.side), (float)(H - TABS_Y + 50), 255, 255, 255, 255, 0);
     if (a > 0) {
         r_shape(MORE_X, y, MORE_W, (float)(more_rows() * MORE_ROW + 24), 40, 34, 34, 40, (Uint8)(252 * a), 0, 1, 1);
         y += 12;
-        for (int i = 0; i < OTHERS; i++) {
-            int part = others[i], lit = on && part == M.pill;
+        for (int i = 0; i < MENU_OTHERS; i++) {
+            int part = menu_others[i], lit = on && part == M.pill;
             if (!part_there(part)) continue;
             if (part == now) r_shape(MORE_X + 12, y + 2, MORE_W - 24, MORE_ROW - 4, 28, 255, 255, 255, (Uint8)((lit ? 245 : 40) * a), 0, 1, 1);
             draw_icon(icons[part], MORE_X + 56, y + MORE_ROW / 2.0f, 42, lit ? 20 : 255, a);
-            put_grey(U.semi, 28, part == MORE_PART ? T("Другие разделы") : part == OTHER_PART ? T(other_cinema()->name) : part_name(part), MORE_X + 98, y + MORE_ROW / 2.0f, MORE_W - 120, 0, a, lit ? 20 : 255);
+            put_grey(U.semi, 28, menu_other_name(part), MORE_X + 98, y + MORE_ROW / 2.0f, MORE_W - 120, 0, a, lit ? 20 : 255);
             y += MORE_ROW;
         }
     }
     y = (float)TABS_Y;
-    r_shape(TABS_X, y, (TABS + 1) * TAB_WIDE, TABS_H, TABS_H / 2.0f, 34, 34, 40, 246, 0, 1, 1);
-    for (int i = 0; i <= TABS; i++) {
-        int open = i < TABS ? tabs[i] == now && !M.more : M.more || is_other(now), lit = on && open;
+    r_shape(TABS_X, y, (MENU_TABS + 1) * TAB_WIDE, TABS_H, TABS_H / 2.0f, 34, 34, 40, 246, 0, 1, 1);
+    for (int i = 0; i <= MENU_TABS; i++) {
+        int open = i < MENU_TABS ? menu_tabs[i] == now && !M.more : M.more || is_other(now), lit = on && open;
         float x = (float)(TABS_X + i * TAB_WIDE), mid = x + TAB_WIDE / 2.0f, bright = open ? 1 : 0.7f;
-        const char *name = i < TABS ? part_name(tabs[i]) : T("Ещё");
-        int kind = i < TABS ? icons[tabs[i]] : ICON_MORE;
+        const char *name = i < MENU_TABS ? part_name(menu_tabs[i]) : T("Ещё");
+        int kind = i < MENU_TABS ? icons[menu_tabs[i]] : ICON_MORE;
         if (open) r_shape(x + 6, y + 6, TAB_WIDE - 12, TABS_H - 12, TABS_H / 2.0f - 6, 255, 255, 255, lit ? 245 : 46, 0, 1, 1);
         if (TALL) {
             draw_icon(kind, mid, y + 38, 48, lit ? 20 : 255, bright);
@@ -124,6 +126,7 @@ void menu_key(SDL_Keycode k)
 
 int menu_point(int x, int y)
 {
+    if (menu_has_tabs() && scene_native()) return -1;
     if (menu_has_tabs()) {
         int part = tab_under(x, y), was = M.more;
         if (U.finger) M.more = part == PARTS && !was;

@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "title.h"
 #include "ui.h"
+#include "views.h"
 #include "words.h"
 
 #include <stdio.h>
@@ -154,6 +155,10 @@ void player_screen(int on, int told)
 
 void app_take(Result *r)
 {
+    if (r->tag == TAG_VIEWS) {
+        views_take(r);
+        return;
+    }
     A.dirty = 1;
     /* what the cinema left behind answers is of no use, but for the places that are being saved */
     if (r->from != cinema && !(r->tag >= TAG_PLAYER && r->tag < TAG_GRID)) return;
