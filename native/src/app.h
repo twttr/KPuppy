@@ -4,9 +4,9 @@
 #define KP_APP_H
 #include "cinema.h"
 
-typedef enum { LOGIN, LOADING, HOME, GRID, SETTINGS, TITLE, PLAYER, SCREENS } Screen;
+typedef enum { LOGIN, LOADING, HOME, GRID, SETTINGS, KEPT, TITLE, PLAYER, SCREENS } Screen;
 /* The parts of the menu, as they're numbered; the last leads to the other cinema. */
-enum { SEARCH_PART, HOME_PART, MOVIE_PART, SERIAL_PART, MORE_PART, LIVE_PART, MY_PART, SETTINGS_PART, OTHER_PART, PARTS };
+enum { SEARCH_PART, HOME_PART, MOVIE_PART, SERIAL_PART, MORE_PART, LIVE_PART, MY_PART, KEPT_PART, SETTINGS_PART, OTHER_PART, PARTS };
 
 extern struct App {
     Screen screen;

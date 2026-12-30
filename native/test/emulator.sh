@@ -10,7 +10,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
 echo no | avdmanager create avd --force -n kpuppy -k "$IMAGE" -d pixel_tablet
 emulator -avd kpuppy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >$OUT/emulator.log 2>&1 &
-trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2; wait; rm -rf $OUT/avd || true' EXIT # (the emulator writes there till it has gone)
+trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2 ${KEEPS:-}; wait; rm -rf $OUT/avd || true' EXIT # (the emulator writes there till it has gone)
 mkdir -p $OUT/cinema/posters
 cp test/wide.webp $OUT/cinema/wide.jpg
 for i in $(seq 24); do
@@ -103,3 +103,34 @@ logged 'video: paused' 'back in front'
 keys BACK BACK
 shot 9-back
 adb shell pidof com.kpuppy.app
+# a film kept on the device while another app is in front, a piece and an address refused; then, with the cinema gone, played from there
+adb shell am force-stop com.kpuppy.app
+KPUPPY_LOADS=1 python3 test/fake_kinopub.py $OUT/cinema 8098 >$OUT/kinopub2.log 2>&1 &
+KEEPS=$!
+adb reverse tcp:8098 tcp:8098
+adb logcat -c
+adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
+logged 'rows: '
+sleep 5
+touch 200 800
+logged 'page of title'
+sleep 5
+touch 890 690
+sleep 2
+shot 10-choice
+touch 960 560
+logged 'loader: status 429'
+keys HOME
+logged 'loader: stopped, status 403'
+sleep 3
+adb shell am start -W -n com.kpuppy.app/.KPuppyActivity # (what's asked anew after that is asked in front)
+logged 'is there, '
+kill $KEEPS
+adb shell am force-stop com.kpuppy.app
+adb logcat -c
+adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
+logged 'downloads: 1'
+shot 11-downloads 8
+touch 300 260
+logged 'video: playing, shown'
+shot 12-kept 3

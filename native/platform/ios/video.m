@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "log.h"
+#include "serve.h"
 #include "video.h"
 
 @interface Film : UIView
@@ -111,7 +112,7 @@ void video_play(const char *url, int from_ms, int voice)
         from = from_ms, track = voice;
         begun = paused = ended = 0;
         told = 0;
-        NSURL *address = [NSURL URLWithString:@(url)];
+        NSURL *address = [NSURL URLWithString:*url == '/' ? serve_file(@(url)) : @(url)]; /* AVPlayer takes no playlist from the disk */
         if (!address) {
             wrong = @"not an address";
             return;

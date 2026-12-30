@@ -8,6 +8,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef ITS_OWN_DOWNLOADS /* nothing is kept */
+#include "downloads.h"
+int downloads_there(void) { return 0; }
+Download *downloads_find(int id, int season, int video) { (void)id; (void)season; (void)video; return NULL; }
+void downloads_add(const Download *d) { (void)d; }
+void downloads_remove(Download *d) { (void)d; }
+const char *download_file(const Download *d, const char *name) { (void)d; return name; }
+void downloads_play(int id, Play *p) { (void)id; (void)p; }
+void downloads_place(int id, int season, int video, int seconds, int length) { (void)id; (void)season; (void)video; (void)seconds; (void)length; }
+void downloads_told(int id, int season, int video, int seconds) { (void)id; (void)season; (void)video; (void)seconds; }
+Reply downloads_title(int id) { (void)id; return (Reply){ 0 }; }
+void downloads_learn(Title *t, int fresh) { (void)t; (void)fresh; }
+#endif
+
 static struct { char path[300], post[100]; int tag, a, b; } jobs[60];
 static int jobs_n;
 static char done[200];
@@ -21,7 +35,9 @@ void job_api(const char *path, const char *post, int tag, int a, int b)
     jobs[jobs_n].tag = tag, jobs[jobs_n].a = a, jobs[jobs_n++].b = b;
 }
 void net_hold(int on) { (void)on; }
+#ifndef ITS_OWN_HTTP
 Reply http(const char *url, const char *post, const char *bearer) { (void)url; (void)post; (void)bearer; return (Reply){ 0 }; }
+#endif
 Reply http_piece(const char *url, int n) { (void)url; (void)n; return (Reply){ 0 }; }
 int stream_status(const char *url) { (void)url; return 0; }
 void message(const char *s, Uint32 ms) { (void)ms; snprintf(done, sizeof done, "says %s", s); }

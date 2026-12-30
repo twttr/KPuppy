@@ -117,7 +117,7 @@ def walk(number, keys, wanted, more):
         there = more.pop("VOKINO", None)  # "in": signed in there already
         if there == "in":
             open(d + "/vokino.json", "w").write('{"token":"t0k+en=","email":"kinoman","device":"7"}')
-        first = more.pop("FIRST", None)
+        first, before = more.pop("FIRST", None), more.pop("BEFORE", "6000 quit")  # what the run before does
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":%s}' % more.pop("EXPIRES", "9999999999"))
         server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.asked" % (shots, number), **more))
@@ -128,7 +128,7 @@ def walk(number, keys, wanted, more):
             script = re.sub("/dev/null", lambda _: "%s/%02d-%02d.ppm" % (shots, number, next(count)), script)
             env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_VOKINO="127.0.0.1:%d" % (port + 100), KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
             if first:  # a run before this one, whose rows and pictures are there at once; then KinoPub may be gone
-                subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1200x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT="6000 quit"), timeout=120, stdout=subprocess.DEVNULL)
+                subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1200x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT=before), timeout=120, stdout=subprocess.DEVNULL)
                 if first == "gone":
                     server.kill()
             run = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1200x24", here + "/../build/host/kpuppy"], env=env, timeout=120,
@@ -218,6 +218,11 @@ RUNS += (("1500 drag 600,750,100,750;3500 tap 100,750;6000 quit", ["page of titl
 FOLDER = """1500 tap 567,1261;2300 tap 450,800;4000 drag 300,1100,300,300;5500 drag 300,1100,300,700;7000 drag 600,700,100,700;8500 tap 540,700;9300 tap 300,900;10000 tap 540,700;10800 tap 150,430;
 11500 tap 540,700;12300 tap 500,430;12800 shot /dev/null;12900 type Кино;13500 tap 500,430;15000 shot /dev/null;15500 quit"""
 RUNS += ((FOLDER, ["/v1/bookmarks/create: 200", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
+# a film is chosen to be kept, in another quality, and comes though a piece is refused and an address gets too old; without a network the app opens at it, it plays and it goes
+KEEP = "1500 tap 200,560;2800 tap 441,777;3700 tap 150,690;4300 tap 150,780;4900 tap 150,636;5500 said is there;6000 quit"
+KEPT = "3000 shot /dev/null;3200 tap 200,220;6500 tap 48,80;8000 shot /dev/null;8100 tap 580,220;9000 tap 580,220;10000 shot /dev/null;10500 quit"
+RUNS += ((KEPT, ["downloads: 1", "play: it's kept here", "play: 480p kept", "/film.m3u8, voice -1, from 1834000 ms", "goes", "the end;"],
+          {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94", "KPUPPY_LOADS": "1", "FIRST": "gone", "BEFORE": KEEP}),)
 RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {}),)
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),

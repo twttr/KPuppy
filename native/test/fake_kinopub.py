@@ -3,14 +3,15 @@
 
 The folder has posters/*.jpg and catalog.tsv (poster, year, "Русское / Original"), and may have film/, an HLS stream that all titles play. The first two polls of a sign-in are answered
 "not yet". Odd titles have no wide frame, as some of KinoPub's don't. KPUPPY_ASKED=<file>: writes down what it's asked for."""
-import http.server, json, os, sys, urllib.parse
+import http.server, json, os, sys, time, urllib.parse
 root, port = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8099
 titles = [l.rstrip("\n").split("\t") for l in open(os.path.join(root, "catalog.tsv"), encoding="utf-8") if l[0] != "#"]
 plot = ("Экспедиция возвращается на Землю с грузом, о котором никто не решается говорить вслух. Пока власти ищут объяснение, "
         "в маленьком городке пропадают люди, а единственный свидетель уверен, что времени осталось до рассвета. "
         "Молодой журналист берётся за расследование и понимает, что искать придётся среди своих. "
         "Чем ближе он к разгадке, тем меньше остаётся тех, кому можно верить, и тем чаще ему снится берег, на котором он никогда не был.")
-polls, told = 0, []
+polls, told, tries = 0, [], {}
+left = 34 if "KPUPPY_LOADS" in os.environ and os.path.isdir(root + "/film") else 1834  # where the films were left: the real one is of two minutes
 seen, followed = {(5, 1, 1), (5, 1, 2)}, {10}  # (title, season, episode); titles
 folders = [{"id": 1, "title": "Посмотреть вечером", "count": 12}, {"id": 2, "title": "Для всей семьи", "count": 3}, {"id": 3, "title": "Документальное", "count": 0}]
 votes, voted = [[2365, 83], [5, 0], [0, 0]], set()  # for and against, of every third title; who has voted
@@ -54,7 +55,7 @@ def item(i, full):
                      watching={"status": 1 if (i + 1, s, e) in seen else 0 if (s, e) == (1, 3) else -1, "time": 1834 if (s, e) == (1, 3) else 0})
                 for e in range(1, 11)]} for s in range(1, 4 + i)]
         else:
-            it["videos"] = [dict(video, watching={"status": 1 if (i + 1, 0, 1) in seen else 0, "time": 1834})]
+            it["videos"] = [dict(video, watching={"status": 1 if (i + 1, 0, 1) in seen else 0, "time": left})]
     return it
 
 
@@ -123,11 +124,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         p = url.path
         if p.startswith("/posters/") or p in ("/wide.jpg", "/catalog.tsv"):
             return self.answer(200, open(os.path.join(root, p.lstrip("/")), "rb").read(), "image/jpeg")
+        if p.endswith(".ts") and "KPUPPY_LOADS" in os.environ:  # they're to be kept: one is refused at first, and another once its address is too old
+            tries[p] = tries.get(p, 0) + 1
+            time.sleep(0.2)
+            if tries[p] == 1 and p.endswith(("2.ts", "9.ts")) and not p.endswith(("12.ts", "19.ts")):
+                return self.answer(429 if p.endswith("2.ts") else 403, {})
         if p.endswith((".m3u8", ".ts")) and os.path.isdir(root + "/film"):  # a real one, for a player that plays (emulator.sh)
             return self.answer(200, open(os.path.join(root, "film", "index.m3u8" if p.endswith(".m3u8") else os.path.basename(p)), "rb").read())
         if p.endswith(".m3u8"):
             name = p.split("/")[-1]
-            return self.answer(200, ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"\n/index-v1.m3u8?t=1\n" if name != "index-v1.m3u8" else "#EXTM3U\r\n#EXTINF:9,\r\nseg-1.ts\r\n").encode())
+            return self.answer(200, ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"\n/index-v1.m3u8?t=1\n" if name != "index-v1.m3u8" else "#EXTM3U\r\n" + "".join("#EXTINF:9,\r\nseg-%d.ts\r\n" % k for k in range(1, 13 if "KPUPPY_LOADS" in os.environ else 2))).encode())
+        if p.startswith("/seg-") and "KPUPPY_LOADS" in os.environ:
+            return self.answer(200, b"piece" * 300000, "video/mp2t")
         if p == "/seg-1.ts":
             return self.answer(200 if server_now() == 3 else 403, {})  # only one server has the films
         if p.startswith("/catalog/series/top/search="):  # Cinemeta's: near names, and the same one of another year

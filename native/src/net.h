@@ -10,8 +10,9 @@ typedef struct {
     size_t len;
 } Reply;
 
-/* Blocking. post NULL: GET; a form, or JSON when it begins with a brace. bearer may be NULL. */
+/* Blocking. post NULL: GET; a form, or JSON when it begins with a brace. bearer may be NULL. A url that's a path: the file on the disk (404: there's none). */
 Reply http(const char *url, const char *post, const char *bearer);
+void net_beside(const char *playlist, const char *name, size_t n, char *out, size_t cap); /* the address a playlist names, whole */
 Reply http_piece(const char *url, int n); /* only the first n bytes of a file: status 200, or a mistake's */
 
 typedef struct Result {

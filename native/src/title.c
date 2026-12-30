@@ -9,6 +9,7 @@
 
 #include "cinema.h"
 #include "log.h"
+#include "offer.h"
 #include "ui.h"
 #include "words.h"
 
@@ -41,7 +42,7 @@ typedef struct View {
     int low;               /* a finger has moved it below the buttons */
     float in, y, yv; /* y: 0 at the buttons, 1 below them */
     int touched; /* by the keys, so the page no longer chooses the focus */
-    enum { NO_LIST, FOLDER_LIST, PEOPLE_LIST, MENU_LIST, EPISODE_LIST, PLOT } list, drawn; /* over the page; drawn: goes on while it fades out */
+    enum { NO_LIST, FOLDER_LIST, PEOPLE_LIST, MENU_LIST, EPISODE_LIST, LOAD_LIST, PLOT } list, drawn; /* over the page; drawn: goes on while it fades out */
     int line, line_first;
     float list_in;
     Uint32 sure_at;        /* the yellow key on a season is to be pressed once more */
@@ -49,6 +50,7 @@ typedef struct View {
 } View;
 
 static View *top;
+static void offered(View *v, int more);
 static View *shown(void) { return top && top->menu ? top->under : top; }
 
 /* What's drawn that the pointer can take. */
@@ -151,6 +153,12 @@ void title_refresh(void)
     page_refresh(v->p);
 }
 int title_menu(void) { return top && top->menu; }
+
+void title_offer(const Result *r)
+{
+    offer_take(r);
+    if (top && top->list == LOAD_LIST) offered(top, offer_lines());
+}
 
 int title_asked(const Result *r) { return page_asked(r) != NULL; }
 
@@ -300,6 +308,7 @@ static void press(View *v)
     if (v->zone == LIKE) title_open(&v->p->like[v->likes.focus]);
     else if (v->zone == EPISODES || v->zone == SEASONS) page_episode_do(v->p, episode_now(v), EPISODE_PLAY);
     else if (v->button == PEOPLE) open_list(v, PEOPLE_LIST);
+    else if (v->button == LOAD) page_load(v->p, -1), open_list(v, LOAD_LIST);
     else page_do(v->p, v->button);
 }
 
@@ -307,6 +316,11 @@ static void episode_press(View *v)
 {
     int what[EPISODE_ACTIONS];
     page_episode_menu(v->p, what);
+    if (what[v->line] == EPISODE_LOAD) {
+        page_load(v->p, episode_now(v));
+        open_list(v, LOAD_LIST);
+        return;
+    }
     v->list = NO_LIST;
     page_episode_do(v->p, episode_now(v), what[v->line]);
 }
@@ -334,14 +348,30 @@ int title_yellow(void)
 static int lines(const View *v)
 {
     int what[PAGE_ACTIONS];
-    return v->drawn == FOLDER_LIST ? v->p->folders_n : v->drawn == PEOPLE_LIST ? v->p->people : v->drawn == MENU_LIST ? page_menu(v->p, what) : v->drawn == EPISODE_LIST ? page_episode_menu(v->p, what) : 0;
+    return v->drawn == FOLDER_LIST ? v->p->folders_n : v->drawn == PEOPLE_LIST ? v->p->people : v->drawn == MENU_LIST ? page_menu(v->p, what) : v->drawn == EPISODE_LIST ? page_episode_menu(v->p, what) : v->drawn == LOAD_LIST ? offer_lines() : 0;
 }
 
 /* The page shows only the beginning of what it's about. */
 static int long_plot(const View *v) { return put_lines(U.medium, 27, v->p->t.it.plot, 0, 0, FIT(1000), PLOT_LINES + 1, 0, 0, 1) > PLOT_LINES; }
 
+/* After a key or an answer: other lines, or none. */
+static void offered(View *v, int more)
+{
+    if (!more) {
+        v->list = NO_LIST;
+        return;
+    }
+    v->line = v->line_first = 0;
+    for (int k = 0; k < offer_lines(); k++) if (offer_now(k)) v->line = k;
+    if (v->line >= LINES_SEEN) v->line_first = v->line - LINES_SEEN + 1;
+}
+
 static void list_key(View *v, SDL_Keycode k)
 {
+    if (v->list == LOAD_LIST && (k == SDLK_ESCAPE || k == SDLK_RETURN)) {
+        if (k == SDLK_ESCAPE || offer_lines()) offered(v, k == SDLK_ESCAPE ? offer_back() : offer_press(v->line));
+        return;
+    }
     if (k == SDLK_ESCAPE && v->menu && v->list == FOLDER_LIST) open_list(v, MENU_LIST);
     else if (k == SDLK_ESCAPE && v->menu) close_view();
     else if (k == SDLK_ESCAPE || v->list == PLOT) v->list = NO_LIST;
@@ -531,6 +561,7 @@ static void check(float x, float y, float size, float alpha)
 }
 
 enum { THUMB = 34 };
+#define MORE_ROWS (PHONE || U.touch)
 
 /* What's on the buttons, how wide that is, and what's around it. */
 static float button_sizes(const View *v, char s[][100], float *w)
@@ -543,12 +574,12 @@ static float button_sizes(const View *v, char s[][100], float *w)
         all += w[b] = (float)text_w(U.semi, 28, s[b]) + (b >= GOOD ? THUMB + 14 : 0);
         n++;
     }
-    /* all in one row: what's around the words gives way. On a phone there may be more rows */
+    /* all in one row: what's around the words gives way. For fingers there may be more rows */
     float pad = fminf(72, (W - 2 * LEFT - all - (float)(n - 1) * 16) / (float)n);
-    return PHONE && pad < 36 ? TALL ? 44 : 56 : pad;
+    return MORE_ROWS && pad < 36 ? TALL ? 44 : 56 : pad;
 }
 
-static int past_the_end(float x, float w) { return PHONE && x > LEFT && x + w > W - LEFT + 1; }
+static int past_the_end(float x, float w) { return MORE_ROWS && x > LEFT && x + w > W - LEFT + 1; }
 
 static int button_rows(const View *v)
 {
@@ -642,25 +673,28 @@ static void draw_list(const View *v, float a)
     int n = lines(v), shown = n < LINES_SEEN ? n : LINES_SEEN, what[PAGE_ACTIONS];
     if (v->drawn == MENU_LIST) page_menu(v->p, what);
     if (v->drawn == EPISODE_LIST) page_episode_menu(v->p, what);
-    if (v->drawn == MENU_LIST && !n) shown = 3; /* about as many as there will be */
+    int waits = !n && (v->drawn == MENU_LIST || (v->drawn == LOAD_LIST && v->list));
+    if (waits) shown = 3; /* about as many as there will be */
     const Episode *e = v->drawn == EPISODE_LIST ? &v->p->t.ep[season_begin(v) + v->episode.focus] : NULL;
     char name[220];
     if (e) snprintf(name, sizeof name, e->title[0] ? "%d. %s" : T("Серия %d"), e->number, e->title);
-    float w = FIT(v->drawn == MENU_LIST || e ? 860 : 720), h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
+    float w = FIT(v->drawn == MENU_LIST || v->drawn == LOAD_LIST || e ? 860 : 720), h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);
     r_shape(x, y, w, h, 48, 24, 24, 28, (Uint8)(150 * a), 0, 1, 1);
-    const char *head = e ? name : v->drawn == MENU_LIST ? v->p->t.it.title : v->drawn == FOLDER_LIST ? T("Закладки") : T("Другие фильмы и сериалы");
+    const char *head = e ? name : v->drawn == MENU_LIST ? v->p->t.it.title : v->drawn == LOAD_LIST ? offer_head() : v->drawn == FOLDER_LIST ? T("Закладки") : T("Другие фильмы и сериалы");
     put(U.bold, v->drawn == PEOPLE_LIST ? px_for(U.bold, 38, head, (int)w - 96) : 38, head, x + 48, y + 62, (int)w - 96, 0, a);
-    if ((v->drawn == MENU_LIST && !n) || (v->menu && v->p->busy)) draw_spinner(x + w / 2, n ? y + h - 40 : y + h / 2 + 40, n ? 12 : 26, a);
+    if (waits || (v->menu && v->p->busy)) draw_spinner(x + w / 2, n ? y + h - 40 : y + h / 2 + 40, n ? 12 : 26, a);
     for (int k = v->line_first; k < n && k < v->line_first + shown; k++) {
         float fy = y + 112 + (k - v->line_first) * LINE_H;
         int on = k == v->line && !U.finger;
         char s[160];
         if (on) r_shape(x + 24, fy, w - 48, LINE_H - 6, 24, 255, 255, 255, (Uint8)(245 * a), 0, 1, 1);
         hit(x + 24, fy, w - 48, LINE_H - 6, ZONES, k);
-        if (v->drawn == MENU_LIST || e) {
-            if (e) page_episode_says(v->p, episode_now(v), what[k], s, sizeof s);
+        if (v->drawn == LOAD_LIST && offer_now(k)) put_grey(U.bold, 28, "✓", x + w - 60, fy + 33, 0, 1, a, on ? 20 : 255);
+        if (v->drawn == MENU_LIST || v->drawn == LOAD_LIST || e) {
+            if (v->drawn == LOAD_LIST) offer_says(k, s, sizeof s);
+            else if (e) page_episode_says(v->p, episode_now(v), what[k], s, sizeof s);
             else page_menu_says(v->p, what[k], s, sizeof s);
             put_grey(U.semi, px_for(U.semi, 28, s, (int)w - 100), s, x + 50, fy + 33, (int)w - 100, 0, a, on ? 20 : 255);
             continue;

@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "loader.h"
+#include "log.h"
 #include "platform.h"
 
 const unsigned platform_window = 0;
@@ -31,3 +33,8 @@ int platform_side(void) { return getenv("KPUPPY_SIDE") ? atoi(getenv("KPUPPY_SID
 void platform_log(const char *line) { (void)line; }
 int platform_key(int sym) { return sym; }
 const char *platform_typed(const char *text) { return text; }
+
+/* loader.h's: only when it's asked for, as the menu has one part more then. */
+int loader_there(void) { return getenv("KPUPPY_LOADS") != NULL; }
+int loader_may(void) { return 1; }
+void loader_busy(int on) { say(on ? "loader: begins" : "loader: is done"); }

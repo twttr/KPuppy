@@ -16,6 +16,7 @@ const Item *title_item(void);  /* the page on top, or NULL */
 void title_refresh(void);      /* what's watched may have changed */
 int title_asked(const Result *r); /* an API answer for a page still open */
 void title_take(Result *r);
+void title_offer(const Result *r); /* TAG_OFFER */
 void title_key(SDL_Keycode k); /* arrows, Return, and Escape for Back, which closes the page in the end */
 int title_on_episode(void);
 void title_hold(void);         /* opens what can be done with the episode in focus */
