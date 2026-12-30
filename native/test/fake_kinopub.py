@@ -123,15 +123,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         p = url.path
         if p.startswith("/posters/") or p in ("/wide.jpg", "/catalog.tsv"):
             return self.answer(200, open(os.path.join(root, p.lstrip("/")), "rb").read(), "image/jpeg")
+        if p.endswith(".ts") and "KPUPPY_LOADS" in os.environ:  # they're to be kept: one is refused at first, and another once its address is too old
+            tries[p] = tries.get(p, 0) + 1
+            time.sleep(0.2)
+            if tries[p] == 1 and p.endswith(("2.ts", "9.ts")) and not p.endswith(("12.ts", "19.ts")):
+                return self.answer(429 if p.endswith("2.ts") else 403, {})
         if p.endswith((".m3u8", ".ts")) and os.path.isdir(root + "/film"):  # a real one, for a player that plays (emulator.sh)
             return self.answer(200, open(os.path.join(root, "film", "index.m3u8" if p.endswith(".m3u8") else os.path.basename(p)), "rb").read())
         if p.endswith(".m3u8"):
             name = p.split("/")[-1]
             return self.answer(200, ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"\n/index-v1.m3u8?t=1\n" if name != "index-v1.m3u8" else "#EXTM3U\r\n" + "".join("#EXTINF:9,\r\nseg-%d.ts\r\n" % k for k in range(1, 13 if "KPUPPY_LOADS" in os.environ else 2))).encode())
-        if p.startswith("/seg-") and "KPUPPY_LOADS" in os.environ:  # they're to be kept: one is refused at first, and another once its address is too old
-            tries[p] = tries.get(p, 0) + 1
-            time.sleep(0.2)
-            return self.answer(429 if p == "/seg-2.ts" and tries[p] == 1 else 403 if p == "/seg-9.ts" and tries[p] == 1 else 200, b"piece" * 300000, "video/mp2t")
+        if p.startswith("/seg-") and "KPUPPY_LOADS" in os.environ:
+            return self.answer(200, b"piece" * 300000, "video/mp2t")
         if p == "/seg-1.ts":
             return self.answer(200 if server_now() == 3 else 403, {})  # only one server has the films
         if p.startswith("/catalog/series/top/search="):  # Cinemeta's: near names, and the same one of another year
