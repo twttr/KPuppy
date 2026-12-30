@@ -10,6 +10,7 @@ void loader_go(const char *folder);   /* also the next time the app is started, 
 void loader_drop(const char *folder); /* nothing is put there any more */
 int loader_waits(void);               /* there's no network it may use for that */
 long long loader_room(const char *folder); /* free bytes */
+#define LOADER_SPARE (200LL << 20) /* it leaves so many to the system, and stops: there's no room */
 
 /* What platform/loader.c, which works on threads of the app's own, asks of a system that uses it. */
 int loader_may(void);                 /* the network that's there may be used for films */

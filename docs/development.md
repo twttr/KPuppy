@@ -32,14 +32,14 @@ history up to the tag `v0.0.9`.
 The app in `src/` asks nowhere which system it runs on. What differs is behind two headers: `platform.h` (the device's name, the language, the
 folders, the log, the remote's own keys, reading pictures) and `video.h` (the film). The screens know keys by SDL's names; `platform_key()` turns
 what a system's remote sends into those (LG's numbers and scancodes are in `platform/webos`). For another system, write both in `platform/<system>/` and give its build
-`platform/no_views.c`, `src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
+`platform/no_views.c`, `platform/no_loader.c`, `src/*.c`, `homeplus/*.c`, `third_party/cJSON.c` and that folder. It needs SDL2, OpenGL ES and OpenSSL. A system is chosen when the app is built, not while it runs.
 
 ## Screens
 
 A screen is two files: what it holds and what can be done with it, and how that's drawn, moved and pointed at. The first knows no focus, no finger
 and no place on the screen, so keys, fingers and a system's own controls all call the same, and it's tested by itself (`test/rows_test.c`, `test/catalogue_test.c`,
 `test/settings_test.c`, `test/scene_test.c`, `test/page_test.c`, `test/film_test.c`). `rows.c` with `home.c`, `catalogue.c` with `grid.c`, `settings.c` with `settings_screen.c`,
-`page.c` with `title.c` and `film.c` with `player.c` are such pairs, and `app.c` leads from one screen to another
+`page.c` with `title.c`, `downloads.c` with `downloads_screen.c` and `film.c` with `player.c` are such pairs, and `app.c` leads from one screen to another
 (what a system's own tab bar needs of it are `part_there()`, `part_name()` and `app_open()`).
 
 On an iPhone, in the view for fingers, the rows (Home, Movies, Series, the other sections, My list) and the menu's bar aren't drawn but are UIKit's own views:
@@ -97,6 +97,16 @@ Films are played by AVPlayer, which can't read Matroska.
 
 `video_casts()`, `video_cast()` and the TV's name in `VideoInfo` (`video.h`) are all that the player knows of it. On iPads and iPhones AVPlayer hands the address to the TV
 (`platform/ios/video.m`); on Android `Cast.java` does it with Google's own receiver, and `Film.java` changes between that and ExoPlayer. The desktop's `video.c` pretends (`walk.py`).
+
+## Films kept on the device
+
+`downloads.c` has the list (`films/list.json` in the app's data), the addresses and the places, `offer.c` the choice before and `downloads_screen.c` the screen. KinoPub's `hls` address is
+taken, which is one quality with one voice: its playlist is written anew with names of the folder's own, and the addresses of its pieces go to `pieces`. `loader.h` is what a system does with
+that: put the pieces there, also while the app isn't in front. On iPads and iPhones it's a background `NSURLSession` (`platform/ios/loader.m`), elsewhere three threads (`platform/loader.c`). KinoPub
+answers 429 when it's asked too fast, and its addresses get too old: then the title is asked about once more, and what's there already stays.
+
+A kept film is played from its folder; AVPlayer takes no playlist from the disk, so `platform/ios/serve.m` serves that folder on 127.0.0.1. On the computer `KPUPPY_LOADS=1` turns all of it on, with a
+stand-in that refuses a piece and an address (`walk.py`, `test/downloads_test.c`).
 
 ## Cinemas
 

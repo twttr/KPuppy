@@ -31,6 +31,7 @@
 - Skips intros and credits, and goes on by itself when the stream breaks off
 - Continue watching, new episodes, history and bookmark folders, shared with your account at the cinema
 - Ratings from Kinopoisk, IMDb and the cinema's own viewers, likes and dislikes
+- Films and episodes of KinoPub kept on a phone or a tablet, to watch without a network
 - Search for titles, actors and directors, and a catalogue filtered by genre, country, year, rating, 4K and finished series
 - Several cinemas in one app, with a button in the menu to go from one to the other
 - Made for a remote on a TV and for fingers on a tablet or a phone

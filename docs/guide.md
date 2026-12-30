@@ -27,7 +27,7 @@ On a tablet or a phone the app has a view for fingers. "View" in the settings ch
 | Tap | open | show or hide the buttons and the film's bar; on the bar: go there |
 | Two taps at the left or the right side | | 10 seconds back or forward, and 10 more with each further tap |
 | Up or down | move the page or the list | on the left side: the brightness, in this app only; on the right side: the volume |
-| Hold | a title's menu; on an episode: play, watched or not, the same for the whole season | |
+| Hold | a title's menu; on an episode: play, download, watched or not, the same for the whole season | |
 
 A tap on the field in Search opens the device's keyboard, and so does "+ New folder" in My list. A bookmark folder can't be deleted with fingers yet, nor a title taken out of one.
 
@@ -43,6 +43,15 @@ and the next episode work from there, and on Android the sound. With AirPlay the
 
 Both have to be in the same network, and one that keeps its guests apart, as in many hotels, won't let them find each other. The TV gets the film from the cinema by itself.
 The app's subtitles stay on the device. With the iPad's or the iPhone's screen mirrored to the TV they're seen there too.
+
+### Without a network
+
+"Download" on a film's page, or in the menu of an episode, keeps it on the iPad, the iPhone, the Android tablet or phone; TVs don't have it. The quality (720p at first) and the voice are
+chosen before; the poster and the subtitles come too. A film of two hours takes about 2 GB in 720p. It comes by Wi-Fi only, goes on while another app is in front, and after the app
+was closed once it's opened again.
+
+"Downloads", under "More" on a phone, has what's there and how far the rest is; the cross takes one away. When the cinema doesn't answer at the start, the app opens there. The place a film is left
+at is kept, and goes to KinoPub once there's a network again, unless the film was watched further elsewhere. VoKino's films can't be kept.
 
 ## Playing
 

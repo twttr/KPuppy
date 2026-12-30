@@ -640,7 +640,7 @@ int main(int argc, char *argv[])
                 if (S.ok_at) key(SDLK_RETURN, 0);
                 S.ok_at = S.ok_done = 0;
                 break;
-            case SDL_MOUSEMOTION: point((int)across(e.motion.x), (int)below((float)e.motion.y)); break;
+            case SDL_MOUSEMOTION: if (e.motion.xrel || e.motion.yrel) point((int)across(e.motion.x), (int)below((float)e.motion.y)); break; /* (the first only tells where it is) */
             case SDL_MOUSEBUTTONDOWN:
                 if (A.screen == LOGIN) login_point((int)across(e.button.x), (int)below((float)e.button.y));
                 else if (point((int)across(e.button.x), (int)below((float)e.button.y)) || (A.screen == LOADING && A.message[0])) {

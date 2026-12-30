@@ -32,7 +32,7 @@ target_compile_definitions(KPuppy PRIVATE _GNU_SOURCE GLES_SILENCE_DEPRECATION K
 target_compile_options(KPuppy PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>)
 target_include_directories(KPuppy PRIVATE ${NATIVE}/src ${NATIVE}/homeplus ${NATIVE}/third_party ${SSL}/include)
 target_link_libraries(KPuppy PRIVATE SDL2::SDL2main SDL2::SDL2-static ${SSL}/lib/libssl.a ${SSL}/lib/libcrypto.a
-    "-framework AVFoundation" "-framework AVKit" "-framework CoreMedia" "-framework ImageIO" "-framework MediaPlayer" "-framework QuartzCore" "-framework UIKit")
+    "-framework AVFoundation" "-framework AVKit" "-framework CoreMedia" "-framework ImageIO" "-framework MediaPlayer" "-framework Network" "-framework QuartzCore" "-framework UIKit")
 set_target_properties(KPuppy PROPERTIES
     C_STANDARD 11
     OBJC_STANDARD 11

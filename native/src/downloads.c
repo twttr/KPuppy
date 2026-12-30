@@ -407,7 +407,7 @@ static int look(Download *d)
         save();
         changed = 1;
     } else if (why.status == 200) {
-        int status = why.body ? atoi(why.body) : 0, room = !status && loader_room(films) > 300LL << 20;
+        int status = why.body ? atoi(why.body) : 0, room = !status && loader_room(films) > LOADER_SPARE * 3 / 2;
         changed |= d->full != (!status && !room);
         d->full = !status && !room;
         if (status || room) {

@@ -57,6 +57,7 @@ static void stop(Film *f, int status)
 static int fetch(const Film *f, int k)
 {
     char path[720], fresh[730];
+    if (loader_room(f->folder) < LOADER_SPARE) return -1;
     Reply r = http(f->url[k], NULL, NULL);
     int is = r.status == 200 && r.len ? 0 : r.status && r.status != 200 ? r.status : -2;
     snprintf(path, sizeof path, "%s/%d.ts", f->folder, k);
