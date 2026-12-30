@@ -55,13 +55,14 @@ void message(const char *s, Uint32 ms)
     A.dirty = 1;
 }
 
-/* The rows' screen opens once those it starts with are known. */
+/* The rows' screen opens once those it starts with are known; a system's own views have places for what's still to come, and more than the rows. */
 static void first_screen(void)
 {
-    if (A.screen != LOADING) return;
+    int native = scene_native();
+    if (A.screen != LOADING && !(native && A.screen == HOME)) return;
     int known = home_known();
-    if (known > 0) A.screen = HOME;
-    else if (known) message(known == -2 ? T("Здесь пока пусто") : named(U.touch ? "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз." : "%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 7 * 86400000);
+    A.screen = known > 0 || (native && known != -1) ? HOME : LOADING;
+    if (known < 0) message(known == -2 ? T("Здесь пока пусто") : named(U.touch ? "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз." : "%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 7 * 86400000);
 }
 
 static void to_other_cinema(void);
