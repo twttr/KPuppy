@@ -139,6 +139,7 @@ private struct StripView: View {
                 }
                 .padding(.horizontal, pad)
             }
+            .id(strip.waits) // (else the lazy row goes on showing the places that stood for its cards)
         }
     }
 

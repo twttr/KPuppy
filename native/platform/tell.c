@@ -19,7 +19,8 @@ static void parts(cJSON *in, const char *name, const int *part, int n)
     for (int i = 0; i < n; i++) {
         cJSON *one = cJSON_CreateArray();
         number(one, part[i]);
-        word(one, part_name(part[i]));
+        const char *said = part_name(part[i]), *arrow = "↔ "; /* the views have pictures of their own */
+        word(one, strncmp(said, arrow, strlen(arrow)) ? said : said + strlen(arrow));
         cJSON_AddItemToArray(all, one);
     }
 }
