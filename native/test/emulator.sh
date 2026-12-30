@@ -57,11 +57,16 @@ sys.exit(1)
 END
         sleep 1
     done
-    echo "not on the screen: $1" >&2
+    {
+        echo "not on the screen: $1; what is:"
+        grep -o '\(text\|content-desc\)="[^"]\+"[^>]*bounds="[^"]*"' $OUT/views.xml | sed 's/" .*bounds=/" /' | head -60
+        adb logcat -d -s 'KPuppy:*' | tail -40
+        adb exec-out screencap -p >$OUT/missing.png
+    } >&2
     return 1
 }
-press() { local at; at=$(where "$1"); adb shell input tap $at; }
-hold() { local at; at=$(where "$1"); adb shell input swipe $at $at 900; }
+press() { local at; echo "pressed: $1"; at=$(where "$1"); adb shell input tap $at; }
+hold() { local at; echo "held: $1"; at=$(where "$1"); adb shell input swipe $at $at 900; }
 begin() {
     adb logcat -c
     adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099 -e KPUPPY_SKIPS http://127.0.0.1:8099 # (else the real introdb.app is asked, and its intro ends the short film early)
