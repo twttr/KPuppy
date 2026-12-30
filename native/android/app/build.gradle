@@ -1,4 +1,8 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
 
 def native_ = rootProject.file('..')
 def sdl = new File(native_, 'build/android/SDL2')
@@ -34,7 +38,10 @@ android {
     buildTypes {
         release { signingConfig key ? signingConfigs.own : signingConfigs.debug }
     }
-    buildFeatures { buildConfig true }
+    buildFeatures {
+        buildConfig true
+        compose true
+    }
     externalNativeBuild { cmake { path '../CMakeLists.txt' } }
     sourceSets.main {
         java.srcDir new File(sdl, 'android-project/app/src/main/java')
@@ -44,10 +51,14 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    kotlinOptions { jvmTarget = '17' }
     lint { checkReleaseBuilds false } // most of it is SDL's code
 }
 
 dependencies {
+    implementation platform('androidx.compose:compose-bom:2026.06.01') // the last for Android 16's SDK
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.media3:media3-exoplayer:1.10.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.10.1'
     implementation 'com.google.android.gms:play-services-cast-framework:22.1.0'

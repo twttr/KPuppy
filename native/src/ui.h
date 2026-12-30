@@ -17,7 +17,7 @@ enum { CARD_W = 212, CARD_H = 318 };
 #define PHONE (DOWN < 0 || TALL)
 /* The bar at the foot of a phone's screen, which has the parts of the menu. */
 #define TABS_H (TALL ? 102 : 76)
-#define TABS_Y (H - TABS_H - (U.foot ? 36 : 20))
+#define TABS_Y (H - (U.beside ? 0 : TABS_H + (U.foot ? 36 : 20)))
 #define CARDS_ACROSS ((W - LEFT - 20 + PITCH - CARD_W) / PITCH) /* 7 on a TV */
 #define PLOT_LINES (DOWN < 0 ? 2 : 4) /* of draw_about()'s */
 
@@ -27,6 +27,7 @@ extern struct Ui {
     float blurred; /* how blurred the picture under the glass is shown */
     int measure; /* part() counts */
     int w, h;
+    int beside;    /* the menu is the system's own and lies beside what's drawn */
     int top, foot; /* upright: how high what's left free over it is (the camera's), and what's under the system's line at its foot */
     int side, over; /* the picture behind everything goes so far past the space that's drawn in: at either side, or upright at the top */
     int touch;  /* the view for fingers: there are buttons for what a remote has keys for */

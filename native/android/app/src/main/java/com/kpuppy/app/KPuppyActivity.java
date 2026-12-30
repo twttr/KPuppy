@@ -14,9 +14,12 @@ import android.system.ErrnoException;
 import android.system.Os;
 import android.view.DisplayCutout;
 import android.view.KeyEvent;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
+
+import androidx.lifecycle.Lifecycle;
 
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
@@ -26,6 +29,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Objects;
 
 public class KPuppyActivity extends SDLActivity {
     @Override
@@ -49,7 +53,36 @@ public class KPuppyActivity extends SDLActivity {
         mSurface.setZOrderMediaOverlay(true);
         mSurface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
         mLayout.addView(Film.view(this), 0, new RelativeLayout.LayoutParams(-1, -1));
+        if (isAndroidTV()) return;
+        overlay = new Overlay(this, this::taken);
+        overlay.at(Lifecycle.State.CREATED);
+        mLayout.addView(overlay.getView(), new RelativeLayout.LayoutParams(-1, -1));
     }
+
+    private Overlay overlay; // Views.kt's, over SDL's surface; a TV has none
+    private Taken taken;     // of the window by its menu; null: nothing, all is SDL's
+
+    @Override protected void onResume() { super.onResume(); if (overlay != null) overlay.at(Lifecycle.State.RESUMED); }
+    @Override protected void onPause() { if (overlay != null) overlay.at(Lifecycle.State.STARTED); super.onPause(); }
+    @Override protected void onStop() { if (overlay != null) overlay.at(Lifecycle.State.CREATED); super.onStop(); }
+    @Override protected void onDestroy() { if (overlay != null) overlay.at(Lifecycle.State.DESTROYED); super.onDestroy(); }
+
+    /** The system's bars are there with the menu, and go when a title or a film has the screen. */
+    private void taken(Taken its, boolean covers) {
+        bars = its != null || covers;
+        mSurface.getRootView().setSystemUiVisibility(bars ? UNDER_BARS : UNDER_BARS | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        if (bars) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        if (Objects.equals(taken, its)) return;
+        taken = its;
+        mSurface.requestLayout();
+    }
+
+    private static final int UNDER_BARS = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    private boolean bars;
+
+    /** (else SDL hides them again after two seconds) */
+    @Override public void onSystemUiVisibilityChange(int how) { if (!bars) super.onSystemUiVisibilityChange(how); }
 
     /** The native code reads files, not what's inside the package. */
     private void unpack(String name) throws IOException {
@@ -75,6 +108,15 @@ public class KPuppyActivity extends SDLActivity {
                 WindowInsets around = getRootWindowInsets();
                 DisplayCutout camera = Build.VERSION.SDK_INT >= 28 && around != null ? around.getDisplayCutout() : null;
                 boolean upright = h > w && isPhone();
+                Taken its = taken;
+                setTranslationX(its == null ? 0 : (its.getLeft() - its.getRight()) / 2f); // (it's in the middle)
+                setTranslationY(its == null ? 0 : (its.getTop() - its.getBottom()) / 2f);
+                if (its != null) {
+                    w -= its.getLeft() + its.getRight();
+                    h -= its.getTop() + its.getBottom();
+                    setMeasuredDimension(w, upright ? h : Math.min(h, w * 3 / 4));
+                    return;
+                }
                 if (camera != null && upright) h -= 2 * Math.max(camera.getSafeInsetTop(), camera.getSafeInsetBottom());
                 else if (camera != null) w -= 2 * Math.max(camera.getSafeInsetLeft(), camera.getSafeInsetRight());
                 setMeasuredDimension(w, upright ? h : Math.min(h, w * 3 / 4));

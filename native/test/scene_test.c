@@ -11,8 +11,10 @@ struct App A;
 struct Ui U;
 void grid_open(const char *type, const char *name, int genre) { (void)type; (void)name; (void)genre; snprintf(done, sizeof done, "catalogue"); }
 void grid_list(int what, int id, const char *name) { (void)what; (void)id; (void)name; }
+void grid_whole(const List *l, const char *name) { (void)l; snprintf(done, sizeof done, "all of %s", name); }
 void grid_name(void) { assert(!"it's asked for by the views"); }
-void about_facts(const Item *it, char *s, size_t cap) { snprintf(s, cap, "%d", it->year); }
+const char *part_name(int part) { static char s[9]; snprintf(s, sizeof s, "%d", part); return s; }
+int part_there(int part) { return part != LIVE_PART; }
 int menu_has_tabs(void) { return 1; }
 int player_asked(void) { return 0; }
 Screen app_under(void) { return TITLE; }
@@ -41,11 +43,9 @@ int main(void)
     U.touch = 1;
     answer(TAG_ROW, 0, "{\"items\":[]}");
     answer(TAG_ROW, 1, "{\"items\":[{\"id\":1,\"title\":\"a\",\"new\":0},{\"id\":2,\"title\":\"b\",\"new\":3,\"year\":1999}]}");
-    int was = jobs_n;
-    scene_show();
     scene_show();
     assert(there && shown.n == 6 && !shown.s[0].waits && shown.s[2].waits); /* an empty row isn't told of */
-    assert(shown.row == 1 && shown.top.id == 2 && !strcmp(shown.facts, "1999") && jobs_n == was + 1); /* its wide picture is asked for once */
+    assert(!shown.s[0].wide && !shown.beside_n && !shown.links_n && shown.s[2].whole && !shown.s[0].whole);
     Cell c = scene_cell(shown.s[0].row, 0);
     assert(c.id == 2 && c.badge == 3 && !strcmp(c.name, "b"));
 
@@ -64,5 +64,44 @@ int main(void)
     assert(jobs[jobs_n - 1].tag != TAG_NEW_FOLDER);
     scene_folder("g");
     assert(jobs[jobs_n - 1].tag == TAG_NEW_FOLDER);
+    /* what was watched last, with where each was left: what's watched to the end isn't there, and nothing is shown before it's known */
+    A.part = HOME_PART;
+    rows_places_too = 1;
+    disk_clear();
+    rows_open(HOME_ROWS, "Главная");
+    answer(TAG_ROW, 0, "{\"history\":[{\"item\":{\"id\":7,\"title\":\"film\"}},{\"item\":{\"id\":8,\"title\":\"series\"}},{\"item\":{\"id\":9,\"title\":\"over\"}}]}");
+    scene_show();
+    scene_show();
+    assert(shown.s[0].waits && shown.s[0].wide && jobs[jobs_n - 1].a == 7 && jobs[jobs_n - 3].a == 9 && jobs[jobs_n - 4].tag != TAG_LEFT);
+    answer(TAG_LEFT, 8, "{\"item\":{\"id\":8,\"seasons\":[{\"number\":2,\"episodes\":[{\"number\":1,\"duration\":3000,\"watching\":{\"status\":1}},{\"number\":2,\"duration\":3000,\"thumbnail\":\"frame\",\"watching\":{\"status\":0,\"time\":1500}}]}]}}");
+    scene_show();
+    assert(!shown.s[0].waits && shown.s[0].n == 3 && !scene_cell(0, 0).id);
+    c = scene_cell(0, 1);
+    assert(c.id == 8 && c.done == 50 && !strcmp(c.picture, "frame") && !strcmp(c.note, "Сезон 2, серия 2 · осталось 25 мин"));
+    answer(TAG_LEFT, 7, "{\"item\":{\"id\":7,\"videos\":[{\"number\":1,\"duration\":7200,\"watching\":{\"status\":0,\"time\":60}}]}}");
+    c = scene_cell(0, 0);
+    assert(c.id == 7 && c.done == 0 && !strcmp(c.note, "осталось 1 ч 59 мин"));
+    answer(TAG_LEFT, 9, "{\"item\":{\"id\":9,\"videos\":[{\"number\":1,\"duration\":7200,\"watching\":{\"status\":1}}]}}");
+    assert(!scene_cell(0, 2).id && !scene_press(0, 2, 0) && A.screen == HOME);
+    /* once something was watched only the first is asked for again */
+    int was = jobs_n;
+    scene_show();
+    assert(jobs_n == was);
+    rows_stale();
+    rows_tick();
+    was = jobs_n;
+    scene_show();
+    scene_show();
+    assert(jobs_n == was + 1 && jobs[was].a == 7);
+
+    A.part = SERIAL_PART;
+    assert(scene_tab() == CATALOGUE_TAB && scene_to_tab(CATALOGUE_TAB) && A.part == MOVIE_PART && !scene_to_tab(CATALOGUE_TAB));
+    scene_show();
+    assert(shown.beside_n == 3 && !shown.links_n); /* no channels here */
+    A.screen = HOME;
+    scene_all(0); /* it has no list of a type behind it */
+    assert(A.screen == HOME);
+    scene_all(3);
+    assert(!strcmp(done, "all of Популярные фильмы") && A.screen == TITLE);
     puts("scene: ok");
 }

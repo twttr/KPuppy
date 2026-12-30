@@ -1,36 +1,73 @@
 /* See scene.h. */
 #include "scene.h"
 #include "app.h"
+#include "grid.h"
 #include "menu.h"
 #include "player.h"
 #include "ui.h"
 #include "views.h"
 #include "words.h"
 
+#include <stdio.h>
 #include <string.h>
 
 int scene_native(void) { return U.touch && views_there(); }
 int scene_covers(void) { return A.screen == HOME && scene_native(); }
 
+int scene_tab(void)
+{
+    static const int of[PARTS] = { [SEARCH_PART] = SEARCH_TAB, [HOME_PART] = HOME_TAB, [MOVIE_PART] = CATALOGUE_TAB, [SERIAL_PART] = CATALOGUE_TAB, [MORE_PART] = CATALOGUE_TAB,
+                                   [LIVE_PART] = CATALOGUE_TAB, [MY_PART] = MY_TAB, [KEPT_PART] = MY_TAB, [SETTINGS_PART] = MY_TAB };
+    return of[A.part];
+}
+
+const char *scene_tab_name(int tab) { return tab == CATALOGUE_TAB ? T("Каталог") : part_name((const int[]){ HOME_PART, 0, MY_PART, SEARCH_PART }[tab]); }
+
+/* Where it was left, in words. */
+static void place_says(const Item *it, char *s, size_t cap)
+{
+    char where[60] = "", left[40] = "";
+    int min = it->time > 0 && it->seconds > it->time ? (it->seconds - it->time + 59) / 60 : 0;
+    if (it->season) snprintf(where, sizeof where, T("Сезон %d, серия %d"), it->season, it->number);
+    else if (it->number) snprintf(where, sizeof where, T("Часть %d"), it->number);
+    if (min >= 60) snprintf(left, sizeof left, T("осталось %d ч %d мин"), min / 60, min % 60);
+    else if (min) snprintf(left, sizeof left, T("осталось %d мин"), min);
+    snprintf(s, cap, "%s%s%s", where, where[0] && left[0] ? " · " : "", left);
+}
+
 Cell scene_cell(int row, int k)
 {
-    const Item *it = &rows[row].items[k];
-    return (Cell){ it->id, it->fresh, it->title, it->poster };
+    const Row *r = &rows[row];
+    const Item *it = &r->items[k];
+    Cell c = { it->id, it->fresh, -1, it->title, it->poster, "" };
+    if (it->id < 0) snprintf(c.note, sizeof c.note, "%s", it->original); /* (a folder's has how many are in it) */
+    if (!r->places) return c;
+    if (rows_placed(row, k) <= 0) c.id = 0;
+    c.picture = it->thumb[0] ? it->thumb : it->wide[0] ? it->wide : it->big[0] ? it->big : it->poster;
+    c.done = it->placed && it->seconds > 0 && it->time > 0 ? SDL_min(100, it->time * 100 / it->seconds) : -1;
+    place_says(it, c.note, sizeof c.note);
+    return c;
 }
 
 static void of_rows(Scene *s)
 {
-    *s = (Scene){ .part = A.part, .row = -1 };
+    static const int catalogue[] = { MOVIE_PART, SERIAL_PART, LIVE_PART, MORE_PART }, mine[] = { KEPT_PART, SETTINGS_PART, OTHER_PART };
+    int tab = scene_tab();
+    *s = (Scene){ .title = scene_tab_name(tab), .part = A.part };
+    for (int i = 0; i < 4 && tab == CATALOGUE_TAB; i++) if (part_there(catalogue[i])) s->beside[s->beside_n++] = catalogue[i];
+    for (int i = 0; i < 3 && tab == MY_TAB; i++) if (part_there(mine[i])) s->links[s->links_n++] = mine[i];
     for (int i = 0; i < rows_n; i++) {
         const Row *r = &rows[i];
         if (r->state == 2) continue;
-        s->s[s->n++] = (Section){ T(r->title), i, r->state ? r->n : 0, !r->state };
-        if (s->row >= 0 || !r->state || r->items[0].id < 0) continue;
-        const Item *it = &r->items[0];
-        s->row = i;
-        if (!it->detailed && !it->wide[0]) rows_details(i, 0);
-        s->top = (Cell){ it->id, it->fresh, it->title, it->wide[0] ? it->wide : it->big[0] ? it->big : it->poster };
-        about_facts(it, s->facts, sizeof s->facts);
+        int there = 0, waits = !r->state;
+        rows_places(i);
+        for (int k = 0; k < r->n && r->state; k++) {
+            int placed = rows_placed(i, k);
+            there += placed > 0;
+            waits |= !placed;
+        }
+        if (!there && !waits) continue; /* all of it is watched */
+        s->s[s->n++] = (Section){ T(r->title), i, there ? r->n : 0, !there, r->places, r->list.type && r->list.what != KP_GENRES };
     }
 }
 
@@ -77,6 +114,22 @@ Page *scene_hold(int row, int k, int id)
     if (held) page_close(held);
     A.dirty = A.touched = 1;
     return held = page_open(&rows[row].items[k], 0);
+}
+
+void scene_all(int row)
+{
+    if (!scene_covers() || row < 0 || row >= rows_n || !rows[row].list.type) return;
+    A.dirty = A.touched = 1;
+    grid_whole(&rows[row].list, T(rows[row].title));
+    A.screen = app_under();
+}
+
+int scene_to_tab(int tab)
+{
+    static const int first[TABS] = { HOME_PART, MOVIE_PART, MY_PART, SEARCH_PART };
+    if (A.part == first[tab]) return 0;
+    scene_part(first[tab]);
+    return 1;
 }
 
 void scene_part(int part)

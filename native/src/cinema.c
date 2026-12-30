@@ -312,6 +312,26 @@ int kp_next(const Title *t)
     return first >= 0 ? first : t->n ? 0 : -1;
 }
 
+int kp_place(const char *json, Item *it)
+{
+    Title t = { 0 };
+    if (!kp_title(json, &t)) return 0;
+    int k = kp_next(&t);
+    const Episode *e = k < 0 ? NULL : &t.ep[k];
+    kp_details(json, it);
+    it->placed = !e ? 0 : over(e) ? -1 : 1; /* (after the last one it's the first again) */
+    if (e) {
+        it->season = e->season;
+        it->number = e->season || t.n > 1 ? e->number : 0;
+        it->time = e->time;
+        it->seconds = e->seconds ? e->seconds : t.n == 1 ? it->minutes * 60 : 0;
+        strcpy(it->thumb, e->thumb);
+    }
+    free(t.ep);
+    kp_item_free(&t.it);
+    return 1;
+}
+
 const char *kp_language(const char *code)
 {
     static const char *const names[][2] = { { "rus", "русский" }, { "ukr", "украинский" }, { "eng", "английский" }, { "fre", "французский" }, { "fra", "французский" },

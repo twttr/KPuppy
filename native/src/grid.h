@@ -11,6 +11,7 @@ enum { TAG_GRID = 60 /* catalogue.h's first */ }; /* its answers' tags begin her
 void grid_open(const char *type, const char *name, int genre);
 void grid_search(void);          /* with the words of the last time */
 void grid_list(int what, int id, const char *name); /* KP_COLLECTION or KP_FOLDER */
+void grid_whole(const List *l, const char *name);  /* all of that list */
 void grid_channels(void);
 void grid_channel_stays(void);     /* the one that plays is among the ones watched last */
 void grid_next_channel(int way);  /* the one after or before that plays */

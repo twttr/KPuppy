@@ -8,6 +8,7 @@
 enum { TAG_VIEWS = 10 }; /* the pictures they ask for */
 
 int views_there(void);           /* 1: this system has them. 0: nothing below is called */
+int views_beside(void);          /* 1: their menu lies beside what's drawn, which gets the rest of the window; 0: over it */
 /* s: what's to be shown, over all that's drawn; NULL: nothing is. bar: the menu's bar is at the foot, over what's drawn too. said: a message
  * over the screen, or "". busy: something is awaited, and nothing can be pressed. What's as it was costs next to nothing. */
 void views_show(const Scene *s, int bar, const char *said, int busy);

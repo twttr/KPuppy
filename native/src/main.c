@@ -143,7 +143,7 @@ static void render(float dt, const VideoInfo *v)
                 title_draw();
                 if (U.finger) draw_back(1);
             } else {
-                if (!PHONE) menu_draw();
+                if (!PHONE && !scene_native()) menu_draw();
                 part("menu");
                 home_draw();
             }
@@ -157,7 +157,7 @@ static void render(float dt, const VideoInfo *v)
             if (A.screen == GRID) grid_draw(!M.on);
             if (A.screen == GRID && U.finger && !grid_is_part()) draw_back(1);
             if (A.screen != LOGIN) draw_clock();
-            if (A.screen != LOGIN && !PHONE && (!grid_is_open() || grid_is_part())) menu_draw();
+            if (A.screen != LOGIN && !PHONE && !scene_native() && (!grid_is_open() || grid_is_part())) menu_draw();
             if (A.screen == LOGIN) login_draw();
             else if (A.screen == GRID) part("the rest of the catalogue");
             else if (A.screen == SETTINGS) settings_draw(!M.on);
@@ -282,6 +282,7 @@ static int key(SDL_Keycode sym, int scancode)
         M.more = 0;
         if (is_back(k)) return 1;
     }
+    if (scene_covers() && !is_back(k)) return 1; /* its focus isn't seen */
     int arrow = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
     if (!arrow && k != SDLK_RETURN && !is_back(k)) {
         say("key %d (scancode %d) does nothing", (int)sym, scancode);
@@ -545,7 +546,7 @@ static int finger(const SDL_TouchFingerEvent *f)
 static void finger_rests(void)
 {
     S.pressed = 0;
-    if ((A.screen != HOME && A.screen != GRID && A.screen != TITLE) || title_menu() || M.more || (A.screen == GRID && grid_asks_name()) || (menu_has_tabs() && S.pressed_y >= TABS_Y) || !point(S.pressed_x, S.pressed_y)) return;
+    if ((A.screen != HOME && A.screen != GRID && A.screen != TITLE) || title_menu() || M.more || (A.screen == GRID && grid_asks_name()) || (PHONE && menu_has_tabs() && S.pressed_y >= TABS_Y) || !point(S.pressed_x, S.pressed_y)) return;
     if (holdable()) hold(), S.ok_done = 1;
 }
 
@@ -593,6 +594,7 @@ int main(int argc, char *argv[])
     player_init(data);
     settings_init(data); /* (it knows which cinema it was) */
     U.touch = U.finger = settings_touch();
+    U.beside = views_beside();
     net_start(ca);
     downloads_init(data);
     video_see_through(S.win);
@@ -606,7 +608,8 @@ int main(int argc, char *argv[])
         SDL_Event e;
         int wait = moving || A.dirty ? 0 : S.hidden ? 500 : A.screen == PLAYER ? 100 : 60;
         int views = scene_covers();
-        if (views) views_wait(wait = S.hidden ? 500 : 30);
+        if (views) wait = S.hidden ? 500 : 30;
+        if (scene_native()) views_wait(views ? wait : 0); /* (the menu is theirs over what's drawn, too) */
         int got = wait && !views ? SDL_WaitEventTimeout(&e, wait) : SDL_PollEvent(&e);
         for (; got; got = SDL_PollEvent(&e)) {
             switch (e.type) {

@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "title.h"
 #include "rows.h"
+#include "scene.h"
 #include "ui.h"
 #include "views.h"
 #include "words.h"
@@ -77,6 +78,7 @@ void app_open(int part)
     title_close();
     grid_close();
     kept_close();
+    rows_places_too = scene_native();
     home_open(parts[part].rows, T(parts[part].name));
     if (part == SEARCH_PART || part == LIVE_PART) {
         A.screen = GRID;

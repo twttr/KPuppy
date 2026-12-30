@@ -40,6 +40,28 @@ logged() { # waits till the app's log has it, below $2 if that's given
     exit 1
 }
 keys() { for k; do adb shell input keyevent $k; sleep 0.3; done; }
+# The middle of what the system's own views have by that name; they're waited for.
+where() {
+    for _ in $(seq 20); do
+        adb shell uiautomator dump /sdcard/views.xml >/dev/null 2>&1 || true
+        adb exec-out cat /sdcard/views.xml >$OUT/views.xml || true
+        python3 - "$1" $OUT/views.xml <<'END' && return
+import re, sys, xml.etree.ElementTree as x
+for n in x.parse(sys.argv[2]).iter("node"):
+    if sys.argv[1] in (n.get("text"), n.get("content-desc")):
+        a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+        if c > a and d > b:
+            print((a + c) // 2, (b + d) // 2)
+            sys.exit()
+sys.exit(1)
+END
+        sleep 1
+    done
+    echo "not on the screen: $1" >&2
+    return 1
+}
+press() { local at; at=$(where "$1"); adb shell input tap $at; }
+hold() { local at; at=$(where "$1"); adb shell input swipe $at $at 900; }
 begin() {
     adb logcat -c
     adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099 -e KPUPPY_SKIPS http://127.0.0.1:8099 # (else the real introdb.app is asked, and its intro ends the short film early)
@@ -55,18 +77,23 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
     done
     logged 'rows: ' # (begun anew, they're as they were the last time)
     shot 1-home 5
-    keys DPAD_DOWN DPAD_RIGHT
-    shot 2-remote
     read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
     adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 400
     shot 3-swipe
     touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
-    touch 200 800
-    sleep 8
+    sleep 4
     adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
     grep -q 'the end;' $OUT/kpuppy.log || break
     begin
 done
+press Catalogue
+shot 2-catalogue 5
+press Home
+hold 'Название 10'
+shot 3-held 4
+keys BACK
+sleep 1
+press 'Название 10'
 logged 'page of title'
 shot 4-title 5
 touch 300 960 # its first episode, from the start; by finger, as Android keeps the first key after one for itself
@@ -111,8 +138,7 @@ adb reverse tcp:8098 tcp:8098
 adb logcat -c
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
 logged 'rows: '
-sleep 5
-touch 200 800
+press 'Название 10'
 logged 'page of title'
 sleep 5
 touch 890 690
@@ -131,6 +157,6 @@ adb logcat -c
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
 logged 'downloads: 1'
 shot 11-downloads 8
-touch 300 260
+adb shell input tap $((w / 4)) $((h / 5)) # (beside the menu)
 logged 'video: playing, shown'
 shot 12-kept 3

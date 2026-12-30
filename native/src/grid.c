@@ -117,6 +117,13 @@ void grid_list(int what, int id, const char *name)
     opened(CARDS);
 }
 
+void grid_whole(const List *l, const char *name)
+{
+    grid_close();
+    catalogue_list(LIST, *l, name);
+    opened(CARDS);
+}
+
 void grid_channels(void)
 {
     grid_close();
