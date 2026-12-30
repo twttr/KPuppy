@@ -22,8 +22,10 @@ class Overlay(activity: Activity, takes: Takes) : LifecycleOwner, SavedStateRegi
 
     val view = ComposeView(activity).also {
         state.performRestore(null) // SDL's process doesn't outlive the screen's either
-        it.setViewTreeLifecycleOwner(this)
-        it.setViewTreeSavedStateRegistryOwner(this)
+        activity.window.decorView.let { root -> // Compose asks the window's content for them, not only its own view
+            root.setViewTreeLifecycleOwner(this)
+            root.setViewTreeSavedStateRegistryOwner(this)
+        }
         // shortcut: keys go to SDL, which knows only of Back over these views; a keyboard's arrows need the focus to be given to them
         it.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         it.setContent { Screen(Views.shown, takes::taken) }
