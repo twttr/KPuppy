@@ -6,6 +6,8 @@
 #include "ui.h"
 #include "words.h"
 
+#include <math.h>
+
 struct Menu M;
 static float pill_x[PARTS + 1];  /* where the strip's words lie */
 static float more_in;
@@ -23,8 +25,10 @@ void menu_let_go(void)
 /* The parts in one strip of glass; the open one is marked, the one in focus is white. */
 void menu_draw(void)
 {
-    float x = LEFT;
-    const float pad = 56;
+    float x = LEFT, all = 0;
+    int n = 0;
+    for (int i = 0; i < PARTS; i++) if (part_there(i)) all += (float)text_w(U.semi, 28, part_name(i)), n++;
+    const float pad = fminf(56, (W - 200 - LEFT - all) / (float)n); /* up to the clock at most */
     for (int i = 0; i < PARTS; i++) pill_x[i] = x, x += part_there(i) ? (float)text_w(U.semi, 28, part_name(i)) + pad : 0;
     pill_x[PARTS] = x;
     glass(pill_x[0], 52, x - pill_x[0], 57, 28.5f, 1, 1);

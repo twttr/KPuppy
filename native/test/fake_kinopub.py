@@ -11,6 +11,7 @@ plot = ("Экспедиция возвращается на Землю с гру
         "Молодой журналист берётся за расследование и понимает, что искать придётся среди своих. "
         "Чем ближе он к разгадке, тем меньше остаётся тех, кому можно верить, и тем чаще ему снится берег, на котором он никогда не был.")
 polls, told, tries = 0, [], {}
+left = 34 if "KPUPPY_LOADS" in os.environ and os.path.isdir(root + "/film") else 1834  # where the films were left: the real one is of two minutes
 seen, followed = {(5, 1, 1), (5, 1, 2)}, {10}  # (title, season, episode); titles
 folders = [{"id": 1, "title": "Посмотреть вечером", "count": 12}, {"id": 2, "title": "Для всей семьи", "count": 3}, {"id": 3, "title": "Документальное", "count": 0}]
 votes, voted = [[2365, 83], [5, 0], [0, 0]], set()  # for and against, of every third title; who has voted
@@ -54,7 +55,7 @@ def item(i, full):
                      watching={"status": 1 if (i + 1, s, e) in seen else 0 if (s, e) == (1, 3) else -1, "time": 1834 if (s, e) == (1, 3) else 0})
                 for e in range(1, 11)]} for s in range(1, 4 + i)]
         else:
-            it["videos"] = [dict(video, watching={"status": 1 if (i + 1, 0, 1) in seen else 0, "time": 1834})]
+            it["videos"] = [dict(video, watching={"status": 1 if (i + 1, 0, 1) in seen else 0, "time": left})]
     return it
 
 

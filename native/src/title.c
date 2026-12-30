@@ -561,6 +561,7 @@ static void check(float x, float y, float size, float alpha)
 }
 
 enum { THUMB = 34 };
+#define MORE_ROWS (PHONE || U.touch)
 
 /* What's on the buttons, how wide that is, and what's around it. */
 static float button_sizes(const View *v, char s[][100], float *w)
@@ -573,12 +574,12 @@ static float button_sizes(const View *v, char s[][100], float *w)
         all += w[b] = (float)text_w(U.semi, 28, s[b]) + (b >= GOOD ? THUMB + 14 : 0);
         n++;
     }
-    /* all in one row: what's around the words gives way. On a phone there may be more rows */
+    /* all in one row: what's around the words gives way. For fingers there may be more rows */
     float pad = fminf(72, (W - 2 * LEFT - all - (float)(n - 1) * 16) / (float)n);
-    return PHONE && pad < 36 ? TALL ? 44 : 56 : pad;
+    return MORE_ROWS && pad < 36 ? TALL ? 44 : 56 : pad;
 }
 
-static int past_the_end(float x, float w) { return PHONE && x > LEFT && x + w > W - LEFT + 1; }
+static int past_the_end(float x, float w) { return MORE_ROWS && x > LEFT && x + w > W - LEFT + 1; }
 
 static int button_rows(const View *v)
 {
