@@ -297,6 +297,9 @@ static int icon_inside(int kind, float x, float y)
         if (in_rrect(x, y, 0, 0, 0.17f, 0.33f - T, 0.02f)) return 0;
         for (int i = -1; i < 2; i++) if (in_rrect(fabsf(x), y, 0.29f, i * 0.19f, 0.052f, 0.052f, 0.015f)) return 0;
         return 1;
+    case ICON_DOWNLOAD: /* an arrow down into a tray */
+        return sd_segment(x, y, 0, -0.38f, 0, 0.12f) < T / 2 || sd_segment(x, y, 0, 0.12f, -0.17f, -0.05f) < T / 2 || sd_segment(x, y, 0, 0.12f, 0.17f, -0.05f) < T / 2 ||
+               sd_segment(x, y, -0.34f, 0.34f, 0.34f, 0.34f) < T / 2;
     case ICON_MORE: /* three dots */
         for (int i = -1; i < 2; i++) if ((x - i * 0.3f) * (x - i * 0.3f) + y * y < 0.085f * 0.085f) return 1;
         return 0;

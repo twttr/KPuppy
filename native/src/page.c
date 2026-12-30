@@ -1,5 +1,7 @@
 #include "page.h"
+#include "downloads.h"
 #include "log.h"
+#include "offer.h"
 #include "player.h"
 #include "words.h"
 
@@ -103,10 +105,16 @@ static void people(Page *p, const char *names, int directs)
 
 static void take_title(Page *p, const Result *r)
 {
-    int before = p->t.n;
-    if (!kp_title(r->body, &p->t)) {
+    int before = p->t.n, fresh = kp_title(r->body, &p->t);
+    if (!fresh && !before) { /* what's kept here can be watched all the same */
+        Reply kept = downloads_title(p->t.it.id);
+        kp_title(kept.body, &p->t);
+        free(kept.body);
+    }
+    downloads_learn(&p->t, fresh);
+    if (!fresh && !p->t.n) {
         p->t.it.detailed = 1; /* what the list said will do */
-        if (!before) message(named("%s не отвечает"), 4000);
+        message(named("%s не отвечает"), 4000);
         return;
     }
     p->answers++;
@@ -280,6 +288,7 @@ int page_can(const Page *p, int what)
 {
     switch (what) {
     case ANEW: return begun(p) >= 0;
+    case LOAD: return downloads_there() && kp_next(&p->t) >= 0;
     case FOLDERS: return cinema->ask_folders_of != NULL;
     case FOLLOW: return cinema->tell_follow && p->t.it.serial;
     case SEEN: return cinema->tell_seen && is_film(p);
@@ -289,6 +298,12 @@ int page_can(const Page *p, int what)
     case REMOVE: return cinema->tell_forget && is_film(p) && (p->t.ep[0].seen || p->t.ep[0].time);
     default: return 1;
     }
+}
+
+void page_load(Page *p, int k)
+{
+    if (k < 0) k = kp_next(&p->t);
+    if (k >= 0) offer_ask(&p->t.it, &p->t.ep[k]);
 }
 
 void page_do(Page *p, int what)
@@ -328,6 +343,7 @@ void page_says(const Page *p, int what, char *s, size_t cap)
         else snprintf(s, cap, T("Смотреть"));
         break;
     case ANEW: snprintf(s, cap, T("Смотреть с начала")); break;
+    case LOAD: if (e) offer_state(p->t.it.id, e, s, cap); break;
     case FOLDERS: snprintf(s, cap, p->in_folder ? T("✓  В закладках") : T("В закладки")); break;
     case FOLLOW: snprintf(s, cap, p->followed ? T("✓  Буду смотреть") : T("Буду смотреть")); break;
     case SEEN: snprintf(s, cap, e && e->seen ? T("✓  Просмотрено") : T("Отметить просмотренным")); break;
@@ -366,6 +382,7 @@ int page_episode_menu(const Page *p, int what[EPISODE_ACTIONS])
 {
     int n = 0;
     what[n++] = EPISODE_PLAY;
+    if (downloads_there()) what[n++] = EPISODE_LOAD;
     if (cinema->tell_seen) what[n++] = EPISODE_SEEN;
     if (cinema->tell_season && p->t.ep[0].season) what[n++] = EPISODE_SEASON;
     return n;
@@ -374,7 +391,8 @@ int page_episode_menu(const Page *p, int what[EPISODE_ACTIONS])
 void page_episode_says(const Page *p, int k, int what, char *s, size_t cap)
 {
     const Episode *e = &p->t.ep[k];
-    if (what == EPISODE_SEASON) snprintf(s, cap, T("Изменить отметку у всего сезона %d"), e->season);
+    if (what == EPISODE_LOAD) offer_state(p->t.it.id, e, s, cap);
+    else if (what == EPISODE_SEASON) snprintf(s, cap, T("Изменить отметку у всего сезона %d"), e->season);
     else snprintf(s, cap, "%s", what == EPISODE_SEEN ? e->seen ? T("Снять отметку о просмотре") : T("Отметить просмотренной") : e->time > 0 && !e->seen ? T("Продолжить") : T("Смотреть"));
 }
 

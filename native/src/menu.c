@@ -10,9 +10,9 @@ struct Menu M;
 static float pill_x[PARTS + 1];  /* where the strip's words lie */
 static float more_in;
 
-static const int icons[PARTS] = { ICON_SEARCH, ICON_HOME, ICON_FILM, ICON_RECENTS, ICON_TILES, ICON_TV, ICON_PERSON, ICON_SETTINGS, ICON_GLOBE };
+static const int icons[PARTS] = { ICON_SEARCH, ICON_HOME, ICON_FILM, ICON_RECENTS, ICON_TILES, ICON_TV, ICON_PERSON, ICON_DOWNLOAD, ICON_SETTINGS, ICON_GLOBE };
 /* On a phone the menu is a bar at the foot: these, and "more", which opens a list of the others over it. */
-const int menu_tabs[] = { HOME_PART, MOVIE_PART, SERIAL_PART, SEARCH_PART }, menu_others[] = { MY_PART, LIVE_PART, MORE_PART, SETTINGS_PART, OTHER_PART };
+const int menu_tabs[] = { HOME_PART, MOVIE_PART, SERIAL_PART, SEARCH_PART }, menu_others[] = { MY_PART, KEPT_PART, LIVE_PART, MORE_PART, SETTINGS_PART, OTHER_PART };
 
 void menu_let_go(void)
 {
@@ -46,7 +46,7 @@ enum { MORE_W = 420 };
 #define MORE_ROW (TALL ? 84 : 72)
 #define MORE_X (TABS_X + (MENU_TABS + 1) * TAB_WIDE - MORE_W)
 
-int menu_has_tabs(void) { return PHONE && (A.screen == HOME || A.screen == SETTINGS || A.screen == LOADING || (A.screen == GRID && (grid_is_part() || grid_asks_name()))); }
+int menu_has_tabs(void) { return PHONE && (A.screen == HOME || A.screen == SETTINGS || A.screen == KEPT || A.screen == LOADING || (A.screen == GRID && (grid_is_part() || grid_asks_name()))); }
 const char *menu_other_name(int part) { return part == MORE_PART ? T("Другие разделы") : part == OTHER_PART ? T(other_cinema()->name) : part_name(part); }
 static int is_other(int part) { for (int i = 0; i < MENU_OTHERS; i++) if (menu_others[i] == part) return 1; return 0; }
 static int more_open(void) { return M.more || (M.on && !U.finger && is_other(M.pill)); }
@@ -77,7 +77,7 @@ void menu_draw_tabs(void)
 {
     float a = more_in, y = (float)more_y();
     int on = M.on && !U.finger, now = on ? M.pill : A.part;
-    if (A.screen == SETTINGS || (A.screen == GRID && grid_is_part())) put(U.bold, 44, part_name(A.part), LEFT, 80, 0, 0, 1);
+    if (A.screen == SETTINGS || A.screen == KEPT || (A.screen == GRID && grid_is_part())) put(U.bold, 44, part_name(A.part), LEFT, 80, 0, 0, 1);
     if (scene_native()) return; /* it has a bar of its own over this */
     static Tex *dark; /* what's under the bar is dimmed */
     if (!dark) dark = gfx_gradient(1, 0, 0.9f);
@@ -134,7 +134,7 @@ int menu_point(int x, int y)
         if (part >= 0 && part < PARTS) return M.on = 1, M.pill = part, 1;
         return part == PARTS || was ? 0 : -1;
     }
-    if ((A.screen != HOME && A.screen != SETTINGS && A.screen != LOADING && !grid_is_part()) || y < 40 || y >= 120) return -1;
+    if ((A.screen != HOME && A.screen != SETTINGS && A.screen != KEPT && A.screen != LOADING && !grid_is_part()) || y < 40 || y >= 120) return -1;
     for (int i = 0; i < PARTS; i++) {
         if (x < pill_x[i] || x >= pill_x[i + 1]) continue;
         M.on = A.dirty = 1;

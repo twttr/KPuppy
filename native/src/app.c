@@ -1,6 +1,8 @@
 /* See app.h. */
 #include "app.h"
 #include "disk.h"
+#include "downloads.h"
+#include "downloads_screen.h"
 #include "grid.h"
 #include "home.h"
 #include "log.h"
@@ -12,6 +14,7 @@
 #include "settings_screen.h"
 #include "settings.h"
 #include "title.h"
+#include "rows.h"
 #include "ui.h"
 #include "views.h"
 #include "words.h"
@@ -23,12 +26,12 @@ enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY }; /* (the screens have 
 
 static const struct { const char *name; int rows; } parts[] = {
     { "Поиск", NO_ROWS }, { "Главная", HOME_ROWS }, { "Фильмы", MOVIE_ROWS }, { "Сериалы", SERIAL_ROWS }, { "Ещё", MORE_ROWS },
-    { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Настройки", NO_ROWS }, { "", NO_ROWS },
+    { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Загрузки", NO_ROWS }, { "Настройки", NO_ROWS }, { "", NO_ROWS },
 };
 struct App A;
 static Uint32 poll_at; /* when the cinema is asked about the code again, or for one */
 
-int part_there(int i) { return (i != LIVE_PART && i != MY_PART) || cinema->list_address(&(List){ i == MY_PART ? KP_HISTORY : KP_CHANNELS }, 0); }
+int part_there(int i) { return i == KEPT_PART ? downloads_there() : (i != LIVE_PART && i != MY_PART) || cinema->list_address(&(List){ i == MY_PART ? KP_HISTORY : KP_CHANNELS }, 0); }
 
 const char *part_name(int i)
 {
@@ -73,6 +76,7 @@ void app_open(int part)
     A.message[0] = 0;
     title_close();
     grid_close();
+    kept_close();
     home_open(parts[part].rows, T(parts[part].name));
     if (part == SEARCH_PART || part == LIVE_PART) {
         A.screen = GRID;
@@ -81,6 +85,9 @@ void app_open(int part)
     } else if (part == SETTINGS_PART) {
         A.screen = SETTINGS;
         settings_open();
+    } else if (part == KEPT_PART) {
+        A.screen = KEPT;
+        kept_open();
     } else {
         A.touched = 0;
         A.screen = LOADING;
@@ -101,6 +108,7 @@ static void tell_name(void)
 void sign_out(void)
 {
     cinema->sign_out();
+    if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
     job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
     disk_clear(); /* it's of the account that was here */
     ask_code();
@@ -144,13 +152,25 @@ static void ask_code(void)
     job_call(cinema->ask_code, NULL, TAG_CODE, 0);
 }
 
-Screen app_under(void) { return title_item() ? TITLE : grid_is_open() ? GRID : HOME; }
+Screen app_under(void) { return title_item() ? TITLE : grid_is_open() ? GRID : A.part == KEPT_PART ? KEPT : HOME; }
 
 void player_screen(int on, int told)
 {
     A.screen = on ? PLAYER : app_under();
     if (!on && !told) title_refresh(); /* (else once the cinema has it) */
     A.dirty = 1;
+}
+
+/* The app is started and there's no network: what can be watched all the same. */
+static void without_network(const Result *r)
+{
+    static int done;
+    if (done || r->tag != TAG_ROW) return;
+    done = r->status || A.touched;
+    if (r->status || A.touched || A.part != HOME_PART || (A.screen != HOME && A.screen != LOADING) || !downloads_any()) return;
+    done = 1;
+    app_open(KEPT_PART);
+    message(named("%s не отвечает. Вот что скачано."), 5000);
 }
 
 void app_take(Result *r)
@@ -160,6 +180,12 @@ void app_take(Result *r)
         return;
     }
     A.dirty = 1;
+    if (r->tag >= TAG_DOWNLOADS && r->tag < TAG_TITLE) {
+        if (r->tag == TAG_OFFER) title_offer(r);
+        else if (r->tag == TAG_KEPT_POSTER) kept_take(r);
+        else downloads_take(r);
+        return;
+    }
     /* what the cinema left behind answers is of no use, but for the places that are being saved */
     if (r->from != cinema && !(r->tag >= TAG_PLAYER && r->tag < TAG_GRID)) return;
     if (r->status == 401 && (rows_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (A.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
@@ -189,6 +215,7 @@ void app_take(Result *r)
     }
     if (r->tag >= TAG_HOME) {
         home_take(r, A.touched);
+        without_network(r);
         first_screen();
         return;
     }

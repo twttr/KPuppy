@@ -266,7 +266,28 @@ static Reply http_with(const char *url, const char *post, const char *bearer, co
     return r;
 }
 
-Reply http(const char *url, const char *post, const char *bearer) { return http_with(url, post, bearer, ""); }
+void net_beside(const char *playlist, const char *name, size_t n, char *out, size_t cap)
+{
+    const char *host = strstr(playlist, "://"), *path = host ? strchr(host + 3, '/') : NULL, *end = playlist + strcspn(playlist, "?");
+    if (n > 7 && (!strncmp(name, "http://", 7) || !strncmp(name, "https://", 8))) end = playlist;
+    else if (path && n && *name == '/') end = path;
+    else while (path && end > path + 1 && end[-1] != '/') end--;
+    snprintf(out, cap, "%.*s%.*s", (int)(end - playlist), playlist, (int)n, name);
+}
+
+static Reply on_disk(const char *path)
+{
+    Reply r = { .status = 404 };
+    FILE *f = fopen(path, "rb");
+    if (!f) return r;
+    while (grow(&r, 65536) && !feof(f) && !ferror(f)) r.len += fread(r.body + r.len, 1, 65536, f);
+    r.status = r.body && !ferror(f) && feof(f) ? 200 : 0;
+    if (r.body) r.body[r.len] = 0;
+    fclose(f);
+    return r;
+}
+
+Reply http(const char *url, const char *post, const char *bearer) { return *url == '/' ? on_disk(url) : http_with(url, post, bearer, ""); }
 
 Reply http_piece(const char *url, int n)
 {
@@ -525,16 +546,6 @@ void job_call(void (*fn)(Result *r), const char *about, int tag, int b)
     add(j, tag, 0, b);
 }
 
-/* The address a playlist names, whole. */
-static void beside(const char *playlist, const char *name, size_t n, char *out, size_t cap)
-{
-    const char *host = strstr(playlist, "://"), *path = host ? strchr(host + 3, '/') : NULL, *end = playlist + strcspn(playlist, "?");
-    if (n > 7 && (!strncmp(name, "http://", 7) || !strncmp(name, "https://", 8))) end = playlist;
-    else if (path && n && *name == '/') end = path;
-    else while (path && end > path + 1 && end[-1] != '/') end--;
-    snprintf(out, cap, "%.*s%.*s", (int)(end - playlist), playlist, (int)n, name);
-}
-
 int stream_status(const char *address)
 {
     int status = 0;
@@ -550,7 +561,7 @@ int stream_status(const char *address)
             size_t n = strcspn(s, "\r\n");
             if (!strncmp(s, "#EXT-X-STREAM-INF", 17)) say("look: %.*s", (int)(n > 200 ? 200 : n), s);
             if (n && *s != '#') {
-                beside(url, s, n, next, sizeof next);
+                net_beside(url, s, n, next, sizeof next);
                 named = 1;
             }
             s += n;

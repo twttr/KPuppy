@@ -161,7 +161,7 @@ void picture_start(void)
 
 void picture_behind(float in)
 {
-    int plain = A.screen == LOGIN || A.screen == SETTINGS || (A.screen == GRID && !grid_asks_name());
+    int plain = A.screen == LOGIN || A.screen == SETTINGS || A.screen == KEPT || (A.screen == GRID && !grid_asks_name());
     if (!P.now || plain || TALL || (!P.old && in < 1)) r_fill(12, 12, 15, 255);
     if (plain || !P.now) {
         r_image(P.glow, -500, -700, 1700, 1500, 176, 34, 46, 120, 0);

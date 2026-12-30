@@ -11,6 +11,8 @@
 
 #include "app.h"
 #include "disk.h"
+#include "downloads.h"
+#include "downloads_screen.h"
 #include "gfx.h"
 #include "grid.h"
 #include "home.h"
@@ -100,6 +102,7 @@ static void update(float dt, const VideoInfo *v)
     home_update(dt, !M.on);
     if (A.screen == TITLE || title_menu()) title_update(dt);
     if (A.screen == SETTINGS) settings_update(dt);
+    if (A.screen == KEPT) kept_update(dt);
     if (A.screen == GRID) grid_update(dt);
     picture_update(dt);
     if (A.screen == PLAYER) player_update(dt, v);
@@ -158,6 +161,7 @@ static void render(float dt, const VideoInfo *v)
             if (A.screen == LOGIN) login_draw();
             else if (A.screen == GRID) part("the rest of the catalogue");
             else if (A.screen == SETTINGS) settings_draw(!M.on);
+            else if (A.screen == KEPT) kept_draw(!M.on);
             else if (!A.message[0]) draw_spinner(W / 2.0f, 540, 34, 1);
         }
     }
@@ -311,8 +315,8 @@ static int key(SDL_Keycode sym, int scancode)
         else menu_key(k);
         return 1;
     }
-    if (A.screen == SETTINGS) {
-        if (settings_key(is_back(k) ? SDLK_ESCAPE : k)) return 1;
+    if (A.screen == SETTINGS || A.screen == KEPT) {
+        if ((A.screen == KEPT ? kept_key : settings_key)(is_back(k) ? SDLK_ESCAPE : k)) return 1;
         if (k == SDLK_UP) M.on = 1;
         else app_open(HOME_PART);
         return 1;
@@ -368,8 +372,8 @@ static int point(int x, int y)
     }
     int menu = player_asked() ? -1 : menu_point(x, y);
     if (menu >= 0) return menu;
-    if ((A.screen != SETTINGS && A.screen != GRID && A.screen != HOME) || (A.screen == HOME && player_asked())) return 0;
-    if (!(A.screen == GRID ? grid_point(x, y) : A.screen == SETTINGS ? settings_point(x, y) : home_point(x, y))) return 0;
+    if ((A.screen != SETTINGS && A.screen != KEPT && A.screen != GRID && A.screen != HOME) || (A.screen == HOME && player_asked())) return 0;
+    if (!(A.screen == GRID ? grid_point(x, y) : A.screen == SETTINGS ? settings_point(x, y) : A.screen == KEPT ? kept_point(x, y) : home_point(x, y))) return 0;
     M.on = 0;
     A.dirty = 1;
     return 1;
@@ -524,6 +528,7 @@ static int finger(const SDL_TouchFingerEvent *f)
         else if (A.screen == HOME) home_drag(&d);
         else if (A.screen == GRID) grid_drag(&d);
         else if (A.screen == SETTINGS) settings_drag(&d);
+        else if (A.screen == KEPT) kept_drag(&d);
         if (up) U.held = NULL;
         return 1;
     }
@@ -589,6 +594,7 @@ int main(int argc, char *argv[])
     settings_init(data); /* (it knows which cinema it was) */
     U.touch = U.finger = settings_touch();
     net_start(ca);
+    downloads_init(data);
     video_see_through(S.win);
     video_start();
     app_enter();
@@ -647,7 +653,7 @@ int main(int argc, char *argv[])
                 S.ok_at = 0;
                 break;
             case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: running &= finger(&e.tfinger); break;
-            case SDL_MOUSEWHEEL: if ((A.screen == HOME || A.screen == TITLE || A.screen == SETTINGS || A.screen == GRID || A.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
+            case SDL_MOUSEWHEEL: if ((A.screen == HOME || A.screen == TITLE || A.screen == SETTINGS || A.screen == KEPT || A.screen == GRID || A.screen == PLAYER) && e.wheel.y) key(e.wheel.y < 0 ? SDLK_DOWN : SDLK_UP, 0); break;
             case SDL_APP_DIDENTERBACKGROUND: hide(1); break;
             case SDL_APP_DIDENTERFOREGROUND: hide(0); break;
             case SDL_WINDOWEVENT:
@@ -668,6 +674,7 @@ int main(int argc, char *argv[])
             if (moving) break;
         }
         app_tick(now);
+        if (downloads_tick(now, A.screen == PLAYER)) A.dirty = 1;
         if (A.screen == HOME) rows_tick();
         if (!S.hidden && !scene_covers()) picture_want(now); /* (iOS lets nobody draw in the background) */
         if (A.screen == GRID && grid_tick(now)) A.dirty = 1;
@@ -706,7 +713,7 @@ int main(int argc, char *argv[])
         /* whole refreshes, so even motion is even however late the loop woke */
         render((float)fmin(0.1, fmax(1, floor(gap * 60 + 0.5)) / 60), &v);
         double work = (double)(SDL_GetPerformanceCounter() - t0) / tick * 1000;
-        static const char *const name[] = { "signing in", "loading", "home", "catalogue", "settings", "title", "player" };
+        static const char *const name[] = { "signing in", "loading", "home", "catalogue", "settings", "downloads", "title", "player" };
         static int first;
         struct Pace *p = &pace[A.screen];
         p->frames++;

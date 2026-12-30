@@ -1,9 +1,12 @@
 /* A title's page with no screen, no network and no focus: page.c alone. */
 #include "alone.h"
 #include "page.h"
+#include "film.h"
 #include "player.h"
 
 static int stale;
+int film_voice(int id, const char *key, const Play *p) { (void)id; (void)key; (void)p; return 0; }
+void film_key(const Track *t, char *out, size_t cap) { (void)t; (void)cap; *out = 0; }
 void rows_stale(void) { stale++; }
 void play_title(const Item *it, int season, int video) { snprintf(done, sizeof done, "plays %d %d %d", it->id, season, video); }
 void play_title_anew(const Item *it, int season, int video) { snprintf(done, sizeof done, "anew %d %d %d", it->id, season, video); }

@@ -1,5 +1,6 @@
 /* See film.h. */
 #include "film.h"
+#include "downloads.h"
 #include "mkv.h"
 #include "cJSON.h"
 #include "log.h"
@@ -44,21 +45,22 @@ static cJSON *choices(void)
     return cJSON_CreateObject();
 }
 
-static void key_name(const Track *t, char *out, size_t cap) { snprintf(out, cap, "%s|%s|%s", t->name, t->more, t->lang); }
+void film_key(const Track *t, char *out, size_t cap) { snprintf(out, cap, "%s|%s|%s", t->name, t->more, t->lang); }
 
-static void recall(void)
+static Choice recall(int title)
 {
     char id[24];
-    F.c = (Choice){ 0 };
-    snprintf(id, sizeof id, "%s%d", cinema->key, F.id);
+    Choice its = { 0 };
+    snprintf(id, sizeof id, "%s%d", cinema->key, title);
     cJSON *o = choices();
     const cJSON *c = cJSON_GetObjectItemCaseSensitive(o, id), *v;
-    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "voice"))) snprintf(F.c.voice, sizeof F.c.voice, "%s", v->valuestring);
-    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "subs"))) snprintf(F.c.subs, sizeof F.c.subs, "%s", v->valuestring);
-    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "quality"))) snprintf(F.c.quality, sizeof F.c.quality, "%s", v->valuestring);
-    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "source"))) snprintf(F.c.source, sizeof F.c.source, "%s", v->valuestring);
-    if (cJSON_IsNumber(v = cJSON_GetObjectItemCaseSensitive(c, "delay")) && fabs(v->valuedouble) <= 60000) F.c.delay = (int)v->valuedouble;
+    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "voice"))) snprintf(its.voice, sizeof its.voice, "%s", v->valuestring);
+    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "subs"))) snprintf(its.subs, sizeof its.subs, "%s", v->valuestring);
+    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "quality"))) snprintf(its.quality, sizeof its.quality, "%s", v->valuestring);
+    if (cJSON_IsString(v = cJSON_GetObjectItemCaseSensitive(c, "source"))) snprintf(its.source, sizeof its.source, "%s", v->valuestring);
+    if (cJSON_IsNumber(v = cJSON_GetObjectItemCaseSensitive(c, "delay")) && fabs(v->valuedouble) <= 60000) its.delay = (int)v->valuedouble;
     cJSON_Delete(o);
+    return its;
 }
 
 static void remember(void)
@@ -89,7 +91,7 @@ static int chosen(const Track *t, int n, const char *key, int other)
     size_t name = kp_key_name(key);
     for (int i = n - 1; i >= 0 && *key; i--) {
         char k[250];
-        key_name(&t[i], k, sizeof k);
+        film_key(&t[i], k, sizeof k);
         if (!strcmp(k, key)) return i;
         if (strlen(t[i].name) == name && !strncmp(t[i].name, key, name)) by_name = i;
         if (lang && lang[1] && !strcmp(t[i].lang, lang + 1)) by_lang = i;
@@ -104,6 +106,13 @@ static int in_language(const Track *t, int n, const char *lang, int other)
     for (int i = n - 1; i >= 0; i--) if (kp_same_language(t[i].lang, lang)) signs = i;
     for (int i = 0; i < n; i++) if (kp_same_language(t[i].lang, lang) && !t[i].forced) return i;
     return signs;
+}
+
+int film_voice(int id, const char *key, const Play *p)
+{
+    Choice c = { 0 };
+    if (!key) c = recall(id), key = c.voice;
+    return chosen(p->voice, p->voices, key, in_language(p->voice, p->voices, settings.voice, 0));
 }
 
 static int is_quality(int address, const char *q) { return !strncmp(F.p.from_where[address].kind, q, strlen(q)) && F.p.from_where[address].kind[strlen(q)] == ' '; }
@@ -129,6 +138,7 @@ static int mark_it(int whole)
     if (whole) s = v.duration / 1000;
     say("mark: %d s of video %d, season %d", s, F.p.video, F.p.season);
     told = (struct Told){ cinema, F.id, F.p.season, F.p.video, s, v.duration / 1000 };
+    downloads_place(F.id, F.p.season, F.p.video, s, v.duration / 1000);
     cinema->tell_time(F.id, F.p.season, F.p.video, s, v.duration / 1000, TAG_MARK, 0, 0);
     F.marks++;
     return 1;
@@ -257,6 +267,14 @@ static void drop_ahead(void)
 static void ask_title(void)
 {
     F.asked = F.id;
+    const Download *d = F.stream || !F.video || cinema != &kinopub ? NULL : downloads_find(F.id, F.season, F.video);
+    F.kept = d && d->state == D_THERE;
+    if (F.kept) {
+        drop_ahead();
+        say("play: it's kept here");
+        job_file(download_file(d, "title.json"), TAG_PLAY, F.id, 0);
+        return;
+    }
     if (F.ahead && SDL_GetTicks() - F.ahead_at < 600000) return; /* film_tick() has it */
     drop_ahead();
     cinema->ask_files(F.id, F.source, F.c.voice, TAG_PLAY, F.id, 0);
@@ -266,7 +284,7 @@ static void ask(int season, int video)
 {
     F.season = season;
     F.video = video;
-    F.breaks = F.again = F.by_choice = F.searched = F.skips_asked = F.below = 0;
+    F.breaks = F.again = F.by_choice = F.searched = F.skips_asked = F.below = F.stream = 0;
     F.gone = 0;
     F.back_at = 0;
     memset(F.skip, 0, sizeof F.skip);
@@ -369,7 +387,7 @@ void play_title(const Item *it, int season, int video)
     F.live = 0;
     F.id = it->id;
     snprintf(F.title, sizeof F.title, "%s", it->title);
-    recall();
+    F.c = recall(F.id);
     strcpy(F.source, F.c.source);
     F.anew = 0;
     ask(season, video);
@@ -386,7 +404,7 @@ void play_title_anew(const Item *it, int season, int video)
 static void play_other(const char *title, const char *label, const char *kind, const char *url)
 {
     drop_ahead();
-    F.id = F.asked = F.breaks = F.again = 0;
+    F.id = F.asked = F.breaks = F.again = F.kept = 0;
     memset(F.skip, 0, sizeof F.skip);
     F.t.n = 0;
     snprintf(F.title, sizeof F.title, "%s", title);
@@ -503,6 +521,7 @@ void film_take(Result *r)
             if (*server) message(s, 6000);
         }
         F.p = p;
+        if (F.kept) downloads_play(F.id, &F.p);
         F.other = -1;
         if (again) F.p.from = F.place;
         else if (F.anew) F.other = F.p.from > 0 ? F.p.from * 1000 : -1, F.p.from = 0;
@@ -534,6 +553,7 @@ void film_take(Result *r)
     case TAG_MARK:
         F.marks--;
         say("mark: %.60s", r->body ? r->body : "no answer");
+        if (r->status == 200 && told.from == r->from) downloads_told(told.id, told.season, told.video, told.s);
         mark_again(r);
         rows_stale();
         if (!F.on) title_refresh();
@@ -672,7 +692,7 @@ void film_choose(int list, int k)
     if (k == film_row(list) && !(list == SUBS && F.subs >= 0 && !F.cues)) return; /* (subtitles that didn't come: again) */
     if (list == VOICE) {
         F.voice = k;
-        key_name(&F.p.voice[F.voice], F.c.voice, sizeof F.c.voice);
+        film_key(&F.p.voice[F.voice], F.c.voice, sizeof F.c.voice);
         if (F.inside) video_voice(F.voice);
         else if (F.p.apart) ask_otherwise();
         else play_again(F.address);
@@ -684,7 +704,7 @@ void film_choose(int list, int k)
     } else if (list == SUBS) {
         take_subs(k - 1);
         strcpy(F.c.subs, "-");
-        if (F.subs >= 0) key_name(&F.p.sub[F.subs], F.c.subs, sizeof F.c.subs);
+        if (F.subs >= 0) film_key(&F.p.sub[F.subs], F.c.subs, sizeof F.c.subs);
     } else if (list == EPISODES) {
         film_episode(F.t.ep[k].season, F.t.ep[k].number);
         return;
@@ -816,6 +836,11 @@ void film_tick(Uint32 now, const VideoInfo *v)
         return;
     }
     if (F.failed) return;
+    if (F.kept && v->cast[0]) { /* a TV can't come here for it */
+        F.stream = 1;
+        ask_otherwise();
+        return;
+    }
     if (v->cast[0] && !F.cast) { /* what plays here may not play there: all addresses are tried anew */
         F.tried_at = now;
         F.first_address = F.address;

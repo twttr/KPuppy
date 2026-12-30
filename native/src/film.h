@@ -51,6 +51,7 @@ typedef struct {
     int offer; /* the part it's in, or -1 */
     Uint32 offer_at;
     int cast; /* it's on another screen */
+    int kept, stream; /* kept: it's on the disk (downloads.h); stream: it's to come from the cinema all the same */
     Cue *cue;
     int cues, subs_serial;
     char said[600];
@@ -61,6 +62,9 @@ typedef struct {
     int times;                /* something else to be seen changed: the words of the subtitles, what's offered */
 } Film;
 extern Film F; /* to be read; it's changed by what follows */
+
+void film_key(const Track *t, char *out, size_t cap); /* what a voice or subtitles are kept as */
+int film_voice(int id, const char *key, const Play *p); /* the one of that key, or the nearest to it; NULL: the one the title would be played with */
 
 void film_take(Result *r);
 void film_tick(Uint32 now, const VideoInfo *v);

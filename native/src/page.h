@@ -6,8 +6,8 @@
 #include "title.h"
 
 enum { TAG_PAGE = TAG_TITLE, TAG_LIKE, TAG_FOLLOWED, TAG_IN_FOLDERS, TAG_FOLDERS, TAG_SEEN, TAG_FOLLOW, TAG_FOLDER, TAG_VOTE, TAG_REMOVED, PAGE_TAGS }; /* its answers'; title.c's own begin at the last */
-enum { PLAY, ANEW, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, GOOD, BAD, BUTTON_KINDS, REMOVE = BUTTON_KINDS, PAGE_ACTIONS }; /* what can be done with the title */
-enum { EPISODE_PLAY, EPISODE_SEEN, EPISODE_SEASON, EPISODE_ACTIONS }; /* and with an episode */
+enum { PLAY, ANEW, LOAD, FOLDERS, FOLLOW, SEEN, TRAILER, PEOPLE, GOOD, BAD, BUTTON_KINDS, REMOVE = BUTTON_KINDS, PAGE_ACTIONS }; /* what can be done with the title */
+enum { EPISODE_PLAY, EPISODE_LOAD, EPISODE_SEEN, EPISODE_SEASON, EPISODE_ACTIONS }; /* and with an episode */
 
 typedef struct Page {
     struct Page *next;     /* the others that are open */
@@ -40,7 +40,8 @@ void page_take(const Result *r);
 int page_episodic(const Page *p);  /* it has episodes, or parts, to choose from */
 int page_can(const Page *p, int what);
 void page_says(const Page *p, int what, char *s, size_t cap); /* what's on that button */
-void page_do(Page *p, int what);   /* all but PEOPLE, whose list is to be shown */
+void page_do(Page *p, int what);   /* all but PEOPLE and LOAD, whose list is to be shown: page_load() has it asked for */
+void page_load(Page *p, int k);    /* what there is to choose from to fetch that episode, -1: the next to be watched (offer.h) */
 
 /* The same as a menu over another screen; none till the cinema has told of the title. */
 int page_menu(const Page *p, int what[PAGE_ACTIONS]);
@@ -49,7 +50,7 @@ void page_menu_says(const Page *p, int what, char *s, size_t cap);
 /* k: the episode, among all of them. */
 int page_episode_menu(const Page *p, int what[EPISODE_ACTIONS]);
 void page_episode_says(const Page *p, int k, int what, char *s, size_t cap);
-void page_episode_do(Page *p, int k, int what);
+void page_episode_do(Page *p, int k, int what); /* all but EPISODE_LOAD */
 
 void page_folder(Page *p, int k);  /* puts it into the folder, or takes it out */
 void page_person(Page *p, int k);  /* asks for the person's titles; 0: for the similar ones */
