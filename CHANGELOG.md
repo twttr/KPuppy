@@ -4,7 +4,8 @@
 
 - KPuppy runs on an iPad and an iPhone. There's no package for it to download yet: it's built and signed with an Apple account of your own
 - On a phone everything is drawn larger, the menu is a bar at the foot, and on an iPhone the picture behind it all goes to the screen's edges, under the camera too. It can be held upright or sideways, and turned while a film plays
-- On an iPhone the rows and the bar at the foot are the system's own: they scroll, and a held title opens its menu, as in other apps
+- Phones and tablets get a look of their own, first Home, the catalogue's rows, "My list" and the menu: Material on Android, the system's own on an iPhone and an iPad. The menu has four parts: Home, Catalogue, My list with the downloads and the settings, and Search
+- There Home begins with what you watched last, films and series, each with a frame, the episode and how much of it is left
 - KinoPub's films and episodes can be downloaded to an iPad, an iPhone and an Android tablet or phone, in the quality and with the voice you choose, and watched without a network. They're in "Downloads", where the app opens when the cinema doesn't answer
 - Series you follow that have new episodes are in a row of their own on the home screen
 - In the view for fingers a new bookmark folder is named in a small window with the device's keyboard
