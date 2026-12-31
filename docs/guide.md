@@ -44,13 +44,18 @@ and the next episode work from there, and on Android the sound. With AirPlay the
 Both have to be in the same network, and one that keeps its guests apart, as in many hotels, won't let them find each other. The TV gets the film from the cinema by itself.
 The app's subtitles stay on the device. With the iPad's or the iPhone's screen mirrored to the TV they're seen there too.
 
+### In a small window
+
+On an iPad and an iPhone the film goes on in the system's small window when you go to another app. The button for it at the top of the player opens it too, and you can look around KPuppy meanwhile;
+another film takes its place. The subtitles aren't shown in it. Android doesn't have it yet.
+
 ### Without a network
 
 "Download" on a film's page, or in the menu of an episode, keeps it on the iPad, the iPhone, the Android tablet or phone; TVs don't have it. The quality (720p at first) and the voice are
 chosen before; the poster and the subtitles come too. A film of two hours takes about 2 GB in 720p. It comes by Wi-Fi only, goes on while another app is in front, and after the app
 was closed once it's opened again.
 
-"Downloads", in "My list", has what's there and how far the rest is; the cross takes one away. When the cinema doesn't answer at the start, the app opens there. The place a film is left
+"Downloads", in "My list", has what's there and how far the rest is. A tap plays what's there and pauses or goes on with the rest. The bin deletes one; on an iPad and an iPhone swipe it to the left or hold it. When the cinema doesn't answer at the start, the app opens there. The place a film is left
 at is kept, and goes to KinoPub once there's a network again, unless the film was watched further elsewhere. VoKino's films can't be kept.
 
 ## Playing

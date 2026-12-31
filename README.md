@@ -59,7 +59,7 @@ LG TVs with webOS 3.0 or later, Android 7 or later, and iPhones and iPads with i
 | Android | tablets | Tested on a Galaxy Tab S9: films, series, gestures |
 | Android | phones | Laid out for a phone held upright or sideways, not tested on one yet |
 | iPadOS | iPads | Tested on an iPad mini (A17 Pro): films, channels, gestures. No download yet, see [Development](docs/development.md#ipad-and-iphone) |
-| iOS | iPhones | The same app, laid out for a phone held upright or sideways. Tested on an iPhone 13, sideways so far. No download yet either |
+| iOS | iPhones | The same app, laid out for a phone held upright or sideways. Tested on an iPhone 13: films, live TV, downloads. No package to download yet either |
 | Android TV, Google TV | TVs and boxes | The app is made for the remote there too, but nobody has tested it yet |
 
 If you have one of the untested devices, please [tell us how it went](https://github.com/twttr/KPuppy/issues).
