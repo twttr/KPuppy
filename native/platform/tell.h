@@ -1,6 +1,7 @@
 /* What views.h has to show as one text (JSON), for the systems whose views are written in another language; and what's done on a title's page and in the menu of a held one. */
 #ifndef KP_TELL_H
 #define KP_TELL_H
+#include "cJSON.h"
 #include "scene.h"
 
 const char *tell(const Scene *s, int bar, const char *said, int busy); /* as views_show() has it; NULL: it's as it was. Good till the next call */
@@ -9,6 +10,12 @@ void tell_hold(int row, int k, int id); /* its menu is a part of the text till i
 void tell_let_go(void);
 void tell_do(int what);      /* one of its lines; or, with no such menu, what the page that's open can do */
 void tell_folder(int k);     /* into that folder, or out of it */
+
+/* tell_my.c's: what's kept on the device, and the settings. */
+void tell_downloads(cJSON *in);
+void tell_settings(cJSON *in);
+void tell_kept(int serial, int remove); /* played or removed, for good */
+void tell_setting(int row, int k); /* as settings_press() */
 
 /* Where there are titles in a grid. */
 void tell_filter(int f, int option);

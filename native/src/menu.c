@@ -50,7 +50,7 @@ enum { MORE_W = 420 };
 #define MORE_ROW (TALL ? 84 : 72)
 #define MORE_X (TABS_X + (MENU_TABS + 1) * TAB_WIDE - MORE_W)
 
-int menu_has_tabs(void) { return (PHONE || scene_native()) && (A.screen == HOME || A.screen == SETTINGS || A.screen == KEPT || A.screen == LOADING || (A.screen == GRID && (grid_is_part() || grid_asks_name()))); }
+int menu_has_tabs(void) { return (PHONE || scene_native()) && !(scene_native() && scene_list()) && (A.screen == HOME || A.screen == SETTINGS || A.screen == KEPT || A.screen == LOADING || (A.screen == GRID && (grid_is_part() || grid_asks_name()))); }
 const char *menu_other_name(int part) { return part == MORE_PART ? T("Другие разделы") : part == OTHER_PART ? T(other_cinema()->name) : part_name(part); }
 static int is_other(int part) { for (int i = 0; i < MENU_OTHERS; i++) if (menu_others[i] == part) return 1; return 0; }
 static int more_open(void) { return M.more || (M.on && !U.finger && is_other(M.pill)); }

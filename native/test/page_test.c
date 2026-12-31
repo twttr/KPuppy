@@ -27,6 +27,8 @@ Screen app_under(void) { return open_now ? TITLE : HOME; }
 const char *part_name(int part) { (void)part; return ""; }
 int scene_tab(void) { return 0; }
 const char *scene_tab_name(int tab) { (void)tab; return ""; }
+void tell_downloads(cJSON *in) { (void)in; }
+void tell_settings(cJSON *in) { (void)in; }
 int scene_list(void) { return grid_open_now; }
 void scene_back(void) { grid_open_now = 0; A.screen = HOME; }
 Catalogue G;

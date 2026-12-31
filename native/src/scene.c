@@ -14,15 +14,19 @@
 #include <string.h>
 
 int scene_native(void) { return U.touch && views_there(); }
-int scene_covers(void) { return (A.screen == HOME || A.screen == TITLE || A.screen == GRID) && scene_native(); }
+int scene_covers(void) { return (A.screen == HOME || A.screen == TITLE || A.screen == GRID || A.screen == KEPT || A.screen == SETTINGS) && scene_native(); }
 static int rows_there(void) { return (A.screen == HOME || (A.screen == GRID && G.open == SEARCH)) && scene_native(); }
 
-int scene_list(void) { return grid_is_open() && !grid_is_part() ? G.serial : 0; }
+int scene_list(void)
+{
+    if (grid_is_open()) return grid_is_part() ? 0 : G.serial;
+    return A.part == KEPT_PART ? KEPT_LIST : A.part == SETTINGS_PART ? SETTINGS_LIST : 0;
+}
 
 void scene_back(void)
 {
-    if (grid_is_part()) {
-        app_open(HOME_PART);
+    if (grid_is_part() || !grid_is_open()) {
+        app_open(grid_is_part() ? HOME_PART : MY_PART);
         return;
     }
     grid_close();
@@ -114,6 +118,7 @@ void scene_show(void)
         if (A.message[0] && (Sint32)(A.message_until - SDL_GetTicks()) <= 0) A.message[0] = 0;
         Page *p[1];
         if (A.screen == TITLE && title_pages(p, 1)) s = (Scene){ .page = p[0], .title = "", .part = A.part };
+        else if (A.screen == KEPT || A.screen == SETTINGS) s = (Scene){ .title = part_name(A.part), .part = A.part, .kept = A.screen == KEPT, .settings = A.screen == SETTINGS };
         else if (scene_list()) s = (Scene){ .title = G.name, .part = A.part, .grid = 1 };
         else {
             of_tab(&s);

@@ -38,13 +38,29 @@ static void choose(void)
     U.finger &= U.touch;
 }
 
+static int waits(void)
+{
+    if (!setting_waits(P.row)) return 0;
+    message(account.failed ? T("Кинопаб не ответил, спрашиваю ещё раз") : T("Жду ответа Кинопаба"), 3000);
+    if (account.failed) settings_open();
+    return 1;
+}
+
+void settings_press(int row, int k)
+{
+    P.row = row;
+    if (waits()) return;
+    if (row == LEAVE) sign_out();
+    else if (setting_is_switch(row)) setting_switch(row);
+    else if (k >= 0 && k < setting_options(row)) {
+        P.option = k;
+        choose();
+    }
+}
+
 static void press(void)
 {
-    if (setting_waits(P.row)) {
-        message(account.failed ? T("Кинопаб не ответил, спрашиваю ещё раз") : T("Жду ответа Кинопаба"), 3000);
-        if (account.failed) settings_open();
-        return;
-    }
+    if (waits()) return;
     if (setting_options(P.row)) {
         P.open = 1;
         P.option = setting_now(P.row);

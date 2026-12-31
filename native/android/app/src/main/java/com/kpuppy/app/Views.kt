@@ -26,13 +26,20 @@ data class Does(val what: Int, val name: String, val on: Boolean)
 data class Episode(val k: Int, val season: Int, val done: Int, val seen: Boolean, val got: Int, val name: String, val note: String, val picture: String)
 data class Season(val name: String, val mark: String)
 data class Offer(val name: String, val lines: List<Pair<Boolean, String>>)
+/** What may lie over the rows, but for a title's page. id: its number, 0: it's a part of the menu. */
+sealed interface Listed { val id: Int }
+/** part: of 100, how much of it is there, or where it was left. */
+data class Download(val serial: Int, val there: Boolean, val part: Int, val name: String, val about: String, val state: String, val picture: String)
+data class Kept(override val id: Int, val name: String, val all: List<Download>, val room: String) : Listed
+data class Setting(val row: Int, val name: String, val about: String, val waits: Boolean, val switch: Boolean, val leaves: Boolean, val now: Int, val options: List<String>)
+data class Settings(override val id: Int, val name: String, val user: String, val until: String, val rows: List<Setting>) : Listed
 data class Filter(val f: Int, val name: String, val now: Int, val options: List<String>)
 /** Titles in a grid. id: its number if it lies over the rows, 0: it's a part of the menu; times: another when other titles are wanted; empty: what's said in place of them; looked: the words of the search. */
 data class Grid(
-    val id: Int, val times: Int, val search: Boolean, val channels: Boolean, val waits: Boolean, val more: Boolean, val failed: Boolean, val empty: String, val looked: String,
+    override val id: Int, val times: Int, val search: Boolean, val channels: Boolean, val waits: Boolean, val more: Boolean, val failed: Boolean, val empty: String, val looked: String,
     val cells: List<Cell>, val filters: List<Filter>, val searched: List<String>, val name: String = "",
-)
-/** A title's. under: those it lies over, by their numbers; below 0 it's a [Grid]. */
+) : Listed
+/** A title's. under: those it lies over, by their numbers; below 0 it's a [Listed]. */
 data class TitlePage(
     val id: Int, val known: Boolean, val under: List<Int>, val name: String, val original: String, val picture: String, val plot: String, val facts: List<String>, val rates: List<String>,
     val main: List<Does>, val does: List<Does>, val votes: List<Does>, val more: List<Does>, val got: Int,
@@ -43,11 +50,11 @@ data class Shown(
     val covers: Boolean = false, val bar: Boolean = false, val busy: Boolean = false, val said: String = "",
     val tab: Int = 0, val tabs: List<String> = emptyList(), val words: List<String> = emptyList(),
     val title: String = "", val part: Int = -1, val beside: List<Part> = emptyList(), val links: List<Part> = emptyList(), val rows: List<Strip> = emptyList(),
-    val held: Held? = null, val grid: Grid? = null, val page: TitlePage? = null,
+    val held: Held? = null, val grid: Grid? = null, val over: Listed? = null, val page: TitlePage? = null,
 )
 
 /** The place of a word in [Shown.words], as views.c puts them. */
-enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN }
+enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN, DELETE }
 
 private fun <T> JSONArray?.each(of: (JSONArray, Int) -> T): List<T> = this?.let { a -> List(a.length()) { of(a, it) } } ?: emptyList()
 private fun JSONObject.parts(name: String) = optJSONArray(name).each { a, i -> a.getJSONArray(i).let { Part(it.getInt(0), it.getString(1)) } }
@@ -64,6 +71,14 @@ private fun page(o: JSONObject, under: List<Int>) = TitlePage(
     o.ticked("people"), o.getString("who"), o.getJSONArray("likes").each { a, i -> a.getJSONArray(i).cell() }, o.getInt("times"), o.ticked("folders"),
     o.optJSONObject("offer")?.let { Offer(it.getString("name"), it.ticked("lines")) },
 )
+
+private fun over(o: JSONObject, name: String): Listed? = o.optJSONObject("kept")?.let {
+    Kept(it.getInt("id"), name, it.getJSONArray("all").each { a, i -> a.getJSONArray(i).let { d -> Download(d.getInt(0), d.getInt(1) != 0, d.getInt(2), d.getString(3), d.getString(4), d.getString(5), d.getString(6)) } }, it.getString("room"))
+} ?: o.optJSONObject("settings")?.let {
+    Settings(it.getInt("id"), name, it.getString("user"), it.getString("until"), it.getJSONArray("rows").each { a, i ->
+        a.getJSONObject(i).let { s -> Setting(s.getInt("row"), s.getString("name"), s.getString("about"), s.getBoolean("waits"), s.getBoolean("switch"), s.getBoolean("leaves"), s.getInt("now"), s.said("options")) }
+    })
+} ?: o.optJSONObject("grid")?.let { grid(it, name) }?.takeIf { it.id > 0 }
 
 private fun grid(o: JSONObject, name: String) = Grid(
     o.getInt("id"), o.getInt("times"), o.getBoolean("search"), o.getBoolean("channels"), o.getBoolean("waits"), o.getBoolean("more"), o.getBoolean("failed"), o.getString("empty"), o.getString("looked"),
@@ -90,7 +105,7 @@ object Views {
         val it = read(JSONObject(String(json)))
         main.post {
             shown = if (it.page != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = null, page = it.page) // the rows stay under it
-            else if ((it.grid?.id ?: 0) > 0) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = it.held, grid = it.grid, page = null)
+            else if (it.over != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = it.held, over = it.over, page = null)
             else if (it.covers) it
             else shown.copy(covers = false, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, held = null) // what was there fades out
         }
@@ -109,7 +124,7 @@ object Views {
         o.optJSONObject("held")?.let { h ->
             Held(h.getString("name"), h.getBoolean("known"), h.getInt("times"), h.parts("does"), h.ticked("folders"))
         },
-        o.optJSONObject("grid")?.let { grid(it, o.optString("title")) },
+        o.optJSONObject("grid")?.let { grid(it, o.optString("title")) }?.takeIf { it.id == 0 }, over(o, o.optString("title")),
         o.optJSONObject("page")?.let { page(it, o.getJSONArray("pages").each { a, i -> a.getInt(i) }.dropLast(1)) },
     )
 
@@ -147,6 +162,9 @@ object Views {
         lookedFor = words
         app { search(words.toByteArray()) }
     }
+    fun playKept(it: Download) = app { kept(it.serial, false) }
+    fun removeKept(it: Download) = app { kept(it.serial, true) }
+    fun set(it: Setting, k: Int) = app { setting(it.row, k) }
     fun goOn() = app { more() }
     fun press(card: Cell) = app { press(GRID_ROW, card.k, card.id) }
     fun menu(card: Cell) = app { hold(GRID_ROW, card.k, card.id) }
@@ -170,6 +188,8 @@ object Views {
     @JvmStatic private external fun inFolder(k: Int)
     @JvmStatic private external fun filter(f: Int, option: Int)
     @JvmStatic private external fun search(words: ByteArray)
+    @JvmStatic private external fun kept(serial: Int, remove: Boolean)
+    @JvmStatic private external fun setting(row: Int, k: Int)
     @JvmStatic private external fun more()
     @JvmStatic private external fun backTo(page: Int)
     @JvmStatic private external fun person(k: Int)

@@ -2,7 +2,7 @@
 #include "tell.h"
 #include "app.h"
 #include "catalogue.h"
-#include "cJSON.h"
+
 #include "offer.h"
 #include "settings.h"
 #include "downloads.h"
@@ -267,7 +267,7 @@ const char *tell(const Scene *s, int bar, const char *said, int busy)
     /* in the order of Word, in Views.kt and Model.swift */
     const char *const all[] = { T("Все"), T("Отмена"), T("Создать"), T("Новая папка закладок"), T("Название папки"), T("В закладки"), T("Отметки о просмотре тоже пропадут"),
                                 T("Серии"), T("Похожие"), T("Оценить"), T("Актёры"), T("режиссёр"), T("Смотреть"), T("Скачать"), T("Отметить просмотренной"), T("Снять отметку о просмотре"), T("Ещё"), T("Назад"),
-                                T("Фильм, сериал или актёр"), T("Недавно искали"), T("Попробовать ещё раз") };
+                                T("Фильм, сериал или актёр"), T("Недавно искали"), T("Попробовать ещё раз"), T("Удалить с устройства") };
     for (unsigned i = 0; i < sizeof all / sizeof *all; i++) word(words, all[i]);
     if (s && s->page) page(o, s->page);
     else if (s) {
@@ -278,6 +278,8 @@ const char *tell(const Scene *s, int bar, const char *said, int busy)
         parts(o, "links", s->links, s->links_n);
         for (int i = 0; i < s->n; i++) cJSON_AddItemToArray(rows, section(&s->s[i]));
         if (s->grid) grid(o);
+        if (s->kept) tell_downloads(o);
+        if (s->settings) tell_settings(o);
     }
     if (held) menu(o);
     char *now = cJSON_PrintUnformatted(o);
@@ -323,7 +325,7 @@ void tell_folder(int k)
 void tell_back_to(int to)
 {
     A.dirty = A.touched = 1;
-    if (A.screen != TITLE && A.screen != GRID) return;
+    if (A.screen != TITLE && !scene_list()) return;
     title_back_to(to > 0 ? to : 0);
     A.screen = app_under();
     if (!to && scene_list()) scene_back();

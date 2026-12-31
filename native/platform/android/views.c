@@ -96,6 +96,8 @@ FROM_VIEWS(void, act, jint what) { tell_do(what); }
 FROM_VIEWS(void, inFolder, jint k) { tell_folder(k); }
 
 FROM_VIEWS(void, filter, jint f, jint option) { tell_filter(f, option); }
+FROM_VIEWS(void, kept, jint serial, jboolean remove) { tell_kept(serial, remove); }
+FROM_VIEWS(void, setting, jint row, jint k) { tell_setting(row, k); }
 FROM_VIEWS(void, more) { tell_more(); }
 
 FROM_VIEWS(void, search, jbyteArray words)

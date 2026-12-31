@@ -66,6 +66,17 @@ static int hidden(void)
     return over > 0 ? (over + ROW_H - 1) / ROW_H : 0;
 }
 
+void kept_play(const Download *d)
+{
+    if (d->state != D_THERE) {
+        message(T("Ещё не скачано"), 3000);
+        return;
+    }
+    Item it = { .id = d->id, .serial = d->season > 0 };
+    snprintf(it.title, sizeof it.title, "%s", d->title);
+    play_title(&it, d->season, d->video);
+}
+
 static void press(void)
 {
     if (P.row >= downloads_n) return;
@@ -83,13 +94,7 @@ static void press(void)
         return;
     }
     P.sure = 0;
-    if (d->state != D_THERE) {
-        message(T("Ещё не скачано"), 3000);
-        return;
-    }
-    Item it = { .id = d->id, .serial = d->season > 0 };
-    snprintf(it.title, sizeof it.title, "%s", d->title);
-    play_title(&it, d->season, d->video);
+    kept_play(d);
 }
 
 int kept_key(SDL_Keycode k)
@@ -137,7 +142,7 @@ static const char *size(long long bytes)
     return s[k];
 }
 
-static void state_says(const Download *d, char *s, size_t cap)
+void kept_state(const Download *d, char *s, size_t cap)
 {
     if (d->state == D_THERE) {
         char at[24];
@@ -153,20 +158,39 @@ static void state_says(const Download *d, char *s, size_t cap)
     else snprintf(s, cap, "%d %%", d->got * 100 / d->pieces);
 }
 
+void kept_about(const Download *d, char *s, size_t cap)
+{
+    const char *voice = d->voice;
+    snprintf(s, cap, *d->label ? "%s · %s" : "%s%s", d->label, d->quality);
+    if (*voice != '|' && *voice) snprintf(s + strlen(s), cap - strlen(s), " · %.*s", (int)kp_key_name(voice), voice);
+}
+
+int kept_part(const Download *d)
+{
+    float part = d->state == D_THERE ? d->seconds ? (float)d->place / (float)d->seconds : 0 : d->pieces ? (float)d->got / (float)d->pieces : 0;
+    return (int)(100 * fminf(1, part));
+}
+
+void kept_room(char *s, size_t cap)
+{
+    long long all = 0;
+    for (int i = 0; i < downloads_n; i++) all += downloads[i].bytes;
+    if (downloads_n) snprintf(s, cap, T("Занято %s, свободно %s"), size(all), size(loader_room(download_file(downloads, ""))));
+    else snprintf(s, cap, "%s", T("Здесь появятся фильмы и серии, которые можно смотреть без сети. Кнопка «Скачать» есть на странице фильма, а у серии она в меню: задержи на ней палец."));
+}
+
 void kept_draw(int focused)
 {
-    char s[300];
-    long long all = 0;
+    char s[400];
     if (!downloads_n) {
-        put_lines(U.medium, 30, T("Здесь появятся фильмы и серии, которые можно смотреть без сети. Кнопка «Скачать» есть на странице фильма, а у серии она в меню: задержи на ней палец."),
-                  LEFT, TOP + 40, FIT(1100), 8, 44, 0.8f, 0);
+        kept_room(s, sizeof s);
+        put_lines(U.medium, 30, s, LEFT, TOP + 40, FIT(1100), 8, 44, 0.8f, 0);
         return;
     }
     for (int i = 0; i < downloads_n; i++) {
         const Download *d = &downloads[i];
         float y = TOP + ((float)i - P.y) * ROW_H, a = fminf(1, fmaxf(0, 1 + (y - TOP) / (ROW_H / 2.0f))), mid = y + THUMB_H / 2.0f;
         int near = y > -2 * ROW_H && y < H + ROW_H, lit = focused && !U.finger && i == P.row;
-        all += d->bytes;
         Card *c = near ? poster_of(d) : NULL;
         if (c) {
             keep_picture(c, download_file(d, "poster.jpg"), d->state == D_COMES || d->state == D_THERE, TAG_KEPT_POSTER, 0, d->serial, THUMB_W, THUMB_H, 2 + i);
@@ -177,12 +201,10 @@ void kept_draw(int focused)
         draw_picture(c ? c->poster : NULL, NULL, LEFT, y, THUMB_W, THUMB_H, 0, 0, c ? c->in : 0, a);
         float x = LEFT + THUMB_W + 28;
         int room = WIDE - CROSS - THUMB_W - 48;
-        const char *voice = d->voice;
         put(U.semi, 30, d->title, x, y + 26, room, 0, a);
-        snprintf(s, sizeof s, *d->label ? "%s · %s" : "%s%s", d->label, d->quality);
-        if (*voice != '|' && *voice) snprintf(s + strlen(s), sizeof s - strlen(s), " · %.*s", (int)kp_key_name(voice), voice);
+        kept_about(d, s, sizeof s);
         put(U.medium, 24, s, x, y + 64, room, 0, a * 0.66f);
-        state_says(d, s, sizeof s);
+        kept_state(d, s, sizeof s);
         put(U.medium, 24, s, x, y + 98, room, 0, a * 0.66f);
         float part = d->state == D_THERE ? d->seconds ? (float)d->place / (float)d->seconds : 0 : d->pieces ? (float)d->got / (float)d->pieces : 0;
         if (d->state != D_THERE || (part > 0 && part < 1)) {
@@ -194,6 +216,6 @@ void kept_draw(int focused)
         r_shape(x - 32, mid - 32, 64, 64, 32, 255, 255, 255, (Uint8)((on ? 245 : 28) * a), 0, 1, 1);
         put_grey(U.semi, 44, "×", x, mid - 2, 0, 1, a, on ? 20 : 255);
     }
-    snprintf(s, sizeof s, T("Занято %s, свободно %s"), size(all), size(loader_room(download_file(downloads, ""))));
+    kept_room(s, sizeof s);
     put(U.medium, 24, s, LEFT, TOP + ((float)downloads_n - P.y) * ROW_H + 30, 0, 0, 0.6f);
 }

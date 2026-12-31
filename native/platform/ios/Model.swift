@@ -65,6 +65,63 @@ struct Grid: Equatable {
     }
 }
 
+/** part: of 100, how much of it is there, or where it was left. */
+struct Download: Equatable, Identifiable {
+    let id: Int, there: Bool, part: Int, name: String, about: String, state: String, picture: String
+
+    init(_ a: [Any]) {
+        id = a[0] as? Int ?? 0
+        there = a[1] as? Int ?? 0 != 0
+        part = a[2] as? Int ?? 0
+        name = a[3] as? String ?? ""
+        about = a[4] as? String ?? ""
+        state = a[5] as? String ?? ""
+        picture = a[6] as? String ?? ""
+    }
+}
+
+struct Kept: Equatable { let id: Int, all: [Download], room: String }
+
+struct Setting: Equatable, Identifiable {
+    let id: Int, name: String, about: String, waits: Bool, isSwitch: Bool, leaves: Bool, now: Int, options: [String]
+
+    init(_ o: [String: Any]) {
+        id = o["row"] as? Int ?? 0
+        name = o["name"] as? String ?? ""
+        about = o["about"] as? String ?? ""
+        waits = o["waits"] as? Bool ?? false
+        isSwitch = o["switch"] as? Bool ?? false
+        leaves = o["leaves"] as? Bool ?? false
+        now = o["now"] as? Int ?? 0
+        options = o["options"] as? [String] ?? []
+    }
+}
+
+struct Settings: Equatable { let id: Int, user: String, until: String, rows: [Setting] }
+
+/** What may lie over the rows, but for a title's page. */
+enum Listed: Equatable {
+    case grid(Grid), kept(Kept), settings(Settings)
+
+    var id: Int {
+        switch self {
+        case .grid(let it): return it.id
+        case .kept(let it): return it.id
+        case .settings(let it): return it.id
+        }
+    }
+
+    init?(_ o: [String: Any]) {
+        if let k = o["kept"] as? [String: Any] {
+            self = .kept(Kept(id: k["id"] as? Int ?? 0, all: (k["all"] as? [[Any]] ?? []).map(Download.init), room: k["room"] as? String ?? ""))
+        } else if let s = o["settings"] as? [String: Any] {
+            self = .settings(Settings(id: s["id"] as? Int ?? 0, user: s["user"] as? String ?? "", until: s["until"] as? String ?? "", rows: (s["rows"] as? [[String: Any]] ?? []).map(Setting.init)))
+        } else if let g = (o["grid"] as? [String: Any]).map(Grid.init), g.id > 0 {
+            self = .grid(g)
+        } else { return nil }
+    }
+}
+
 struct Held: Equatable {
     let name: String, known: Bool, times: Int, does: [Part], folders: [Part] // a folder's id: 1: the title is in it
 
@@ -141,7 +198,7 @@ struct TitlePage: Equatable {
 }
 
 /** The place of a word among those told, as tell.c puts them. */
-enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again }
+enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again, delete }
 
 final class Model: ObservableObject {
     @Published var tabs: [Shown] = Array(repeating: Shown(), count: 4)

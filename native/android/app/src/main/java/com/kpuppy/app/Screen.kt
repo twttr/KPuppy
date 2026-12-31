@@ -85,17 +85,18 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
             }
             val places = rememberSaveableStateHolder() // how far each was scrolled
             AnimatedVisibility(shown.covers, enter = EnterTransition.None, exit = fadeOut()) {
-                AnimatedContent(shown.page ?: shown.grid?.takeIf { it.id > 0 }, contentKey = ::number, transitionSpec = {
+                AnimatedContent(shown.page ?: shown.over, contentKey = ::number, transitionSpec = {
                     val way = if (depth(targetState) >= depth(initialState)) 1 else -1
                     (fadeIn() + slideInHorizontally { way * it / 8 }) togetherWith (fadeOut() + slideOutHorizontally { -way * it / 8 })
                 }) { over ->
                     val bare = with(density) { PaddingValues.Absolute(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) }
-                    val part = shown.grid?.takeIf { it.id == 0 }
                     places.SaveableStateProvider(number(over)) {
                         when (over) {
                             is TitlePage -> TitleScreen(over, shown.words, bare)
                             is Grid -> GridScreen(over, shown, large, bare)
-                            else -> if (part != null) GridScreen(part, shown, large, room) else Rows(shown, large, room)
+                            is Kept -> KeptScreen(over, shown, bare)
+                            is Settings -> SettingsScreen(over, shown, bare)
+                            else -> if (shown.grid != null) GridScreen(shown.grid, shown, large, room) else Rows(shown, large, room)
                         }
                     }
                 }
@@ -110,9 +111,9 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
     }
 }
 
-/** What lies over the rows, as [Shown] has it: a title's page or a list of titles; that one's number is below 0. */
-private fun number(over: Any?) = (over as? TitlePage)?.id ?: -((over as? Grid)?.id ?: 0)
-private fun depth(over: Any?) = if (over is TitlePage) 1 + over.under.size else if (over is Grid) 1 else 0
+/** What lies over the rows, as [Shown] has it: a title's page or one of [Listed]; that one's number is below 0. */
+private fun number(over: Any?) = (over as? TitlePage)?.id ?: -((over as? Listed)?.id ?: 0)
+private fun depth(over: Any?) = if (over is TitlePage) 1 + over.under.size else if (over is Listed) 1 else 0
 
 /* ---- the menu ---- */
 

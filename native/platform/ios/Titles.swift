@@ -9,7 +9,7 @@ final class PageModel: ObservableObject {
 
 protocol Numbered: UIViewController { var id: Int { get } }
 
-/** The titles' pages and the whole lists, whose numbers are below 0, over the menu of tabs: the system's own stack of them, so a finger from the edge goes back. Under them is an empty one, through which the rows are seen. */
+/** The titles' pages and the lists, the downloads and the settings, whose numbers are below 0, over the menu of tabs: the system's own stack of them, so a finger from the edge goes back. Under them is an empty one, through which the rows are seen. */
 final class Titles: UINavigationController, UINavigationControllerDelegate {
     private let model: Model
     weak var holds: UIContextMenuInteractionDelegate? // has the menu of a held title
@@ -37,7 +37,7 @@ final class Titles: UINavigationController, UINavigationControllerDelegate {
     private var pages: [Numbered] { viewControllers.compactMap { $0 as? Numbered } }
 
     /** ids: all that are open, the one on top last; page or list: that one's, if it's seen. */
-    func take(_ ids: [Int], _ page: TitlePage?, _ list: Grid?, _ name: String, animated: Bool) {
+    func take(_ ids: [Int], _ page: TitlePage?, _ list: Listed?, _ name: String, animated: Bool) {
         if let page, let its = pages.first(where: { $0.id == page.id }) as? PageScreen { its.take(page) }
         if let list, let its = pages.first(where: { $0.id == -list.id }) as? ListScreen { its.take(list) }
         // (what was closed by a finger is known here first; one that has never been seen is told of once it is)
@@ -72,11 +72,11 @@ final class Titles: UINavigationController, UINavigationControllerDelegate {
 
 final class ListScreen: UIHostingController<ListView>, Numbered {
     let id: Int
-    private let its: GridModel
+    private let its: ListModel
 
-    init(_ grid: Grid, _ name: String, _ model: Model) {
-        id = -grid.id
-        its = GridModel(grid)
+    init(_ list: Listed, _ name: String, _ model: Model) {
+        id = -list.id
+        its = ListModel(list)
         super.init(rootView: ListView(its: its, model: model))
         view.backgroundColor = .black
         navigationItem.title = name
@@ -86,7 +86,7 @@ final class ListScreen: UIHostingController<ListView>, Numbered {
 
     @MainActor required dynamic init?(coder: NSCoder) { nil }
 
-    func take(_ grid: Grid) { if its.grid != grid { its.grid = grid } }
+    func take(_ list: Listed) { if its.list != list { its.list = list } }
 }
 
 final class PageScreen: UIHostingController<TitleView>, Numbered {
