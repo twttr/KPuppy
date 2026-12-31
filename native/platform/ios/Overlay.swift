@@ -71,6 +71,7 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
         let open = o["pages"] as? [Int] ?? []
         model.take(o, tab: tab, covers: covers, page: !open.isEmpty)
         titles.take(open, (o["page"] as? [String: Any]).map(TitlePage.init), animated: shows)
+        menu.view.accessibilityElementsHidden = !open.isEmpty
         backgroundColor = covers ? .black : .clear // (else the drawn screen that was there shows through as the rows fade in)
         if tab != told, pages.indices.contains(tab) {
             told = tab

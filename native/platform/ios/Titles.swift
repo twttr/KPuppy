@@ -70,7 +70,10 @@ final class PageScreen: UIHostingController<TitleView> {
         its = PageModel(page)
         self.model = model
         super.init(rootView: TitleView(its: its, model: model))
-        rootView.passed = { [weak self] in self?.navigationItem.title = $0 ? self?.its.page.name : nil }
+        rootView.passed = { [weak self] in
+            self?.navigationItem.title = $0 ? self?.its.page.name : nil
+            self?.navigationItem.scrollEdgeAppearance = $0 ? UINavigationBarAppearance() : nil // (nil: the clear one of the bar)
+        }
         view.backgroundColor = .black
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.backButtonDisplayMode = .minimal
