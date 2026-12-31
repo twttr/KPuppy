@@ -12,6 +12,7 @@
 #include <string.h>
 
 enum { NEWS = 1, REST };
+enum { PLACES_KEPT = 3 * PLACES_MOST };
 
 static Row home_rows[] = {
     { "Продолжить просмотр", { KP_BEGUN } },
@@ -66,6 +67,7 @@ static const struct { Row *rows; int n; } sets[] = { { NULL, 0 }, ROWS(home_rows
 _Static_assert(sizeof more_rows / sizeof *more_rows <= ROWS_MOST, "ROWS_MOST");
 Row *rows = home_rows;
 int rows_n;
+int rows_places_too;
 
 static struct {
     const char *name;         /* what they're a part of, as it's called */
@@ -74,6 +76,8 @@ static struct {
     int failed;               /* a row's answer didn't come */
     int stale;                /* the account's rows are to be asked for anew */
     int asked;                /* the title whose details are awaited */
+    struct { int id, state; } place[PLACES_KEPT]; /* the titles whose places were asked for: 1 awaited, 2 answered. id 0: a free one */
+    int fresh;                /* the first one's place is to be asked for anew */
 } P;
 
 static void add_tile(Row *r, int id, const char *name)
@@ -135,7 +139,7 @@ static void fill_row(Row *r, const char *json)
         }
     }
     /* series with new episodes come first */
-    for (int i = 1, to = 0; i <= r->n && has_titles(r); i++) {
+    for (int i = 1, to = 0; i <= r->n && has_titles(r) && !r->places; i++) {
         Item it = r->items[i - 1];
         if (!it.fresh) continue;
         memmove(&r->items[to + 1], &r->items[to], (size_t)(i - 1 - to) * sizeof it);
@@ -165,6 +169,7 @@ static void row_anew(Row *w, const char *json)
     for (int i = 0; i < was.n; i++) kp_item_free(&was.items[i]);
     free(was.items);
     P.asked = 0; /* its answer is about a title that was */
+    if (w->places) P.fresh = 1;
     say("row %d: anew, %d", (int)(w - rows), w->n);
 }
 
@@ -176,12 +181,18 @@ void rows_open(int which, const char *name)
         for (int k = 0; k < r->n; k++) kp_item_free(&r->items[k]);
         free(r->items);
         *r = (Row){ .title = r->title, .list = r->list, .part = r->part };
+        if (rows == home_rows && !i) r->list = (List){ KP_BEGUN };
     }
     P.name = name;
-    P.stale = P.known = P.asked = P.failed = 0;
+    P.stale = P.known = P.asked = P.failed = P.fresh = 0;
+    memset(P.place, 0, sizeof P.place);
     rows_n = sets[which].n;
     if (!rows_n) return;
     rows = sets[which].rows;
+    if (which == HOME_ROWS && rows_places_too) {
+        rows[0].places = 1;
+        if (cinema == &kinopub) rows[0].list = (List){ KP_HISTORY, .many = 50 }; /* (its list of what's begun has only films) */
+    }
     int from = 0;
     if (which == HOME_ROWS && !settings.watching) while (from < 3) rows[from++].state = 2; /* as though they were empty */
     /* the last asked goes first (net.c), so from the bottom up */
@@ -234,6 +245,7 @@ void rows_tick(void)
 {
     if (!P.stale) return;
     P.stale = 0;
+    P.fresh = 1;
     if (rows == home_rows && !settings.watching) return;
     for (int i = rows_n - 1; i >= 0; i--)
         if (rows[i].list.what >= KP_BEGUN && rows[i].part != REST && cinema->list_address(&rows[i].list, 0)) cinema->ask_list(&rows[i].list, 0, TAG_ROW, i, P.gen);
@@ -268,6 +280,13 @@ unsigned rows_take(const Result *r)
         if (rows[i].part == NEWS) changed |= (unsigned)take_row(i + 1, r, same) << (i + 1);
         return changed;
     }
+    if (r->tag == TAG_LEFT) {
+        for (int i = 0; i < PLACES_KEPT; i++) if (P.place[i].id == r->a) P.place[i].state = 2;
+        for (int i = 0; i < rows_n; i++)
+            for (int k = 0; k < rows[i].n && rows[i].places; k++)
+                if (rows[i].items[k].id == r->a && r->status == 200 && kp_place(r->body, &rows[i].items[k])) disk_put(cinema->about_address(r->a), r->body, strlen(r->body));
+        return 0;
+    }
     if (r->tag == TAG_CHANGED || r->tag == TAG_NEW_FOLDER) {
         if (r->status == 200) P.stale = 1;
         else message(r->tag == TAG_CHANGED ? T("Не получилось удалить") : T("Не получилось создать папку"), 4000);
@@ -280,6 +299,51 @@ unsigned rows_take(const Result *r)
         else disk_put(cinema->about_address(it->id), r->body, strlen(r->body));
     }
     return 0;
+}
+
+/* ---- where what's begun was left ---- */
+
+/* shortcut: of the titles that left the row the places stay taken, so after 60 others in one visit the newest are shown without theirs */
+static int asked_place(int id)
+{
+    for (int i = 0; i < PLACES_KEPT; i++) {
+        if (P.place[i].id == id) return i;
+        if (!P.place[i].id) return P.place[i].id = id, i;
+    }
+    return -1;
+}
+
+void rows_places(int row)
+{
+    Row *w = &rows[row];
+    int ask[PLACES_MOST], n = 0;
+    if (!w->places) return;
+    for (int k = 0; k < w->n && k < PLACES_MOST; k++) {
+        Item *it = &w->items[k];
+        int i = asked_place(it->id);
+        if (i < 0 || P.place[i].state == 1 || (P.place[i].state == 2 && (k || !P.fresh))) continue;
+        size_t len;
+        char *was = it->placed ? NULL : disk_get(cinema->about_address(it->id), &len, 7);
+        if (was) kp_place(was, it);
+        free(was);
+        P.place[i].state = 1;
+        ask[n++] = it->id;
+    }
+    if (w->n) P.fresh = 0;
+    if (!n) return;
+    net_hold(1); /* the last asked goes first */
+    while (n--) cinema->ask_about(ask[n], TAG_LEFT, ask[n], P.gen);
+    net_hold(0);
+}
+
+int rows_placed(int row, int k)
+{
+    const Item *it = &rows[row].items[k];
+    if (!rows[row].places) return 1;
+    if (k >= PLACES_MOST) return -1;
+    if (it->placed) return it->placed;
+    int i = asked_place(it->id);
+    return i < 0 || P.place[i].state == 2; /* (the cinema didn't tell) */
 }
 
 int rows_details(int row, int k)

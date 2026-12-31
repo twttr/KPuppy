@@ -10,7 +10,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
 echo no | avdmanager create avd --force -n kpuppy -k "$IMAGE" -d pixel_tablet
 emulator -avd kpuppy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >$OUT/emulator.log 2>&1 &
-trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; kill %1 %2 ${KEEPS:-}; wait; rm -rf $OUT/avd || true' EXIT # (the emulator writes there till it has gone)
+trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; grep "AndroidRuntime: " $OUT/logcat.txt | grep -A25 FATAL | head -60 || true; kill %1 %2 ${KEEPS:-}; wait; rm -rf $OUT/avd || true' EXIT # (the emulator writes there till it has gone)
 mkdir -p $OUT/cinema/posters
 cp test/wide.webp $OUT/cinema/wide.jpg
 for i in $(seq 24); do
@@ -40,6 +40,34 @@ logged() { # waits till the app's log has it, below $2 if that's given
     exit 1
 }
 keys() { for k; do adb shell input keyevent $k; sleep 0.3; done; }
+# The middle of what the system's own views have by that name; they're waited for.
+where() {
+    for _ in $(seq 20); do
+        adb shell rm -f /sdcard/views.xml # (it's left as it was when there's no quiet moment to look at)
+        adb shell uiautomator dump /sdcard/views.xml >/dev/null 2>&1 || true
+        adb exec-out cat /sdcard/views.xml >$OUT/views.xml || true
+        python3 - "$1" $OUT/views.xml <<'END' && return
+import re, sys, xml.etree.ElementTree as x
+for n in x.parse(sys.argv[2]).iter("node"):
+    if sys.argv[1] in (n.get("text"), n.get("content-desc")):
+        a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+        if c > a and d > b:
+            print((a + c) // 2, (b + d) // 2)
+            sys.exit()
+sys.exit(1)
+END
+        sleep 1
+    done
+    {
+        echo "not on the screen: $1; what is:"
+        grep -o '\(text\|content-desc\)="[^"]\+"[^>]*bounds="[^"]*"' $OUT/views.xml | sed 's/" .*bounds=/" /' | head -60
+        adb logcat -d -s 'KPuppy:*' | tail -40
+        adb exec-out screencap -p >$OUT/missing.png
+    } >&2
+    return 1
+}
+press() { local at; echo "pressed: $1"; at=$(where "$1"); adb shell input tap $at; }
+hold() { local at; echo "held: $1"; at=$(where "$1"); adb shell input swipe $at $at 900; }
 begin() {
     adb logcat -c
     adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8099 -e KPUPPY_SKIPS http://127.0.0.1:8099 # (else the real introdb.app is asked, and its intro ends the short film early)
@@ -55,18 +83,23 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
     done
     logged 'rows: ' # (begun anew, they're as they were the last time)
     shot 1-home 5
-    keys DPAD_DOWN DPAD_RIGHT
-    shot 2-remote
     read -r w h < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p')
     adb shell input swipe $((w * 3 / 4)) $((h * 3 / 4)) $((w / 4)) $((h * 3 / 4)) 400
     shot 3-swipe
     touch() { adb shell input tap $(($1 * w / 1920)) $(($2 * w / 1920)); } # as the app counts
-    touch 200 800
-    sleep 8
+    sleep 4
     adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
     grep -q 'the end;' $OUT/kpuppy.log || break
     begin
 done
+press Catalogue
+shot 2-catalogue 5
+press Home
+hold 'Название 10'
+shot 3-held 4
+keys BACK
+sleep 1
+press 'Название 10'
 logged 'page of title'
 shot 4-title 5
 touch 300 960 # its first episode, from the start; by finger, as Android keeps the first key after one for itself
@@ -82,10 +115,14 @@ logged "play: a finger's jump"
 logged 'level: light'
 logged 'level: sound'
 shot 6-seek 4
-sleep 2
-touch 900 300 # its bar, and the list of TVs
-sleep 1
-touch 1800 80
+for _ in 1 2 3; do # on a slow machine the bar may still be there, and the first touch puts it away
+    sleep 6
+    touch 900 300 # its bar, and the list of TVs
+    sleep 1
+    touch 1800 80
+    sleep 2
+    adb logcat -d -s 'KPuppy:*' | grep -q 'video: the list of screens' && break
+done
 logged 'video: the list of screens'
 shot 6-screens 4
 keys BACK
@@ -111,8 +148,7 @@ adb reverse tcp:8098 tcp:8098
 adb logcat -c
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
 logged 'rows: '
-sleep 5
-touch 200 800
+press 'Название 9' # a film: its page has the button at once
 logged 'page of title'
 sleep 5
 touch 890 690
@@ -131,6 +167,6 @@ adb logcat -c
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
 logged 'downloads: 1'
 shot 11-downloads 8
-touch 300 260
+adb shell input tap $((w / 4)) $((h / 5)) # (beside the menu)
 logged 'video: playing, shown'
 shot 12-kept 3

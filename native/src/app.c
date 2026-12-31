@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "title.h"
 #include "rows.h"
+#include "scene.h"
 #include "ui.h"
 #include "views.h"
 #include "words.h"
@@ -54,13 +55,16 @@ void message(const char *s, Uint32 ms)
     A.dirty = 1;
 }
 
-/* The rows' screen opens once those it starts with are known. */
+/* The rows' screen opens once those it starts with are known; a system's own views have places for what's still to come, and more than the rows. */
 static void first_screen(void)
 {
-    if (A.screen != LOADING) return;
+    int native = scene_native();
+    if (A.screen != LOADING && !(native && A.screen == HOME)) return;
     int known = home_known();
-    if (known > 0) A.screen = HOME;
-    else if (known) message(known == -2 ? T("Здесь пока пусто") : named(U.touch ? "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз." : "%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 7 * 86400000);
+    int mine = native && A.part == MY_PART; /* what's downloaded and the settings are there without the cinema */
+    A.screen = known > 0 || mine || (native && known != -1) ? HOME : LOADING;
+    if (known == -1 && mine) message(named("%s не отвечает"), 5000);
+    else if (known < 0) message(known == -2 ? T("Здесь пока пусто") : named(U.touch ? "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз." : "%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 7 * 86400000);
 }
 
 static void to_other_cinema(void);
@@ -77,6 +81,7 @@ void app_open(int part)
     title_close();
     grid_close();
     kept_close();
+    rows_places_too = scene_native();
     home_open(parts[part].rows, T(parts[part].name));
     if (part == SEARCH_PART || part == LIVE_PART) {
         A.screen = GRID;

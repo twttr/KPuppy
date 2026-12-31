@@ -13,6 +13,11 @@ typedef struct {
     char genres[120], countries[80];
     char *plot;              /* malloc'd */
     char poster[300], big[300], wide[300];
+    /* Where it's to be gone on with, by kp_place(). */
+    int placed;              /* 1: it's there; -1: all of it is watched; 0: it isn't known */
+    int season, number;      /* the episode, season 0: a film or a part of it, number 0: a film of one */
+    int time, seconds;       /* where it was left, and its length, 0: unknown */
+    char thumb[300];         /* its frame */
 } Item;
 
 typedef struct {
@@ -145,6 +150,8 @@ int kp_more(const char *json); /* its pagination has a next page (no pagination:
 Item *kp_channels(const char *json, int *n);
 /* Fills in what the list left out. 0 when it isn't an item. */
 int kp_details(const char *json, Item *it);
+/* The same, and where it was left. */
+int kp_place(const char *json, Item *it);
 /* Keeps what t had when it isn't an item (0). */
 int kp_title(const char *json, Title *t);
 /* The first episode not watched yet; all are: the first. -1: there's none. */

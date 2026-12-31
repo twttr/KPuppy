@@ -20,7 +20,7 @@ The Magic Remote's pointer works too. On Android TV the arrows, the middle butto
 
 ## Fingers
 
-On a tablet or a phone the app has a view for fingers. "View" in the settings changes between it and the TV's. A phone can be held upright, to choose a film and send it to a TV with one hand, or sideways, to watch it. The menu is a bar at the foot of a phone's screen: what it has no room for is under "More".
+On a tablet or a phone the app has a view for fingers. "View" in the settings changes between it and the TV's. A phone can be held upright, to choose a film and send it to a TV with one hand, or sideways, to watch it. The menu has four parts, at the foot of a phone's screen, at the top of an iPad's and at the side of an Android tablet's: Home, Catalogue (movies, series, live TV and the rest), "My list" (the history, the bookmarks, the downloads, the settings and the other cinema) and Search.
 
 | Gesture | Browsing | Player |
 |---|---|---|
@@ -50,7 +50,7 @@ The app's subtitles stay on the device. With the iPad's or the iPhone's screen m
 chosen before; the poster and the subtitles come too. A film of two hours takes about 2 GB in 720p. It comes by Wi-Fi only, goes on while another app is in front, and after the app
 was closed once it's opened again.
 
-"Downloads", under "More" on a phone, has what's there and how far the rest is; the cross takes one away. When the cinema doesn't answer at the start, the app opens there. The place a film is left
+"Downloads", in "My list", has what's there and how far the rest is; the cross takes one away. When the cinema doesn't answer at the start, the app opens there. The place a film is left
 at is kept, and goes to KinoPub once there's a network again, unless the film was watched further elsewhere. VoKino's films can't be kept.
 
 ## Playing
