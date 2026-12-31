@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import UIKit
 
@@ -39,9 +40,10 @@ struct Playing: Equatable {
     }
 }
 
-/** What's over the film, itself over SDL's view. Where nothing of it is, a finger is SDL's: it shows and hides this, jumps, and changes the light and the sound (player.c). */
+/** What's over the film, itself over SDL's view. Where no button of it is, a finger is SDL's: it shows and hides this, jumps, and changes the light and the sound (player.c). */
 final class OverFilm: UIView {
     private static var it: OverFilm?
+    fileprivate static var buttons: [CGRect] = [] // of all that takes a finger; iOS 18 doesn't tell by hitTest() whether SwiftUI has something there
     private let model: Model
     private var shows = false
 
@@ -81,8 +83,7 @@ final class OverFilm: UIView {
     }
 
     override func hitTest(_ at: CGPoint, with event: UIEvent?) -> UIView? {
-        guard shows, let v = super.hitTest(at, with: event) else { return nil }
-        return v === self || v is Bare.Film ? nil : v
+        shows && OverFilm.buttons.contains { $0.contains(at) } ? super.hitTest(at, with: event) : nil
     }
 
     // (what a button leaves unused isn't a finger on the film)
@@ -92,15 +93,18 @@ final class OverFilm: UIView {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {}
 }
 
-/** The place where the film itself is touched. */
-private struct Bare: UIViewRepresentable {
-    final class Film: UIView {}
-    func makeUIView(context: Context) -> Film { Film() }
-    func updateUIView(_ v: Film, context: Context) {}
+private struct Buttons: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+private extension View {
+    /** It takes a finger, which else is the film's. */
+    func touched() -> some View { background { GeometryReader { Color.clear.preference(key: Buttons.self, value: [$0.frame(in: .global)]) } } }
 }
 
 /* Of player.h and film.h */
-private let back = 0, pause = 1, earlier = 2, later = 3, next = 4, offer = 5, retry = 7, stay = 8
+private let back = 0, pause = 1, earlier = 2, later = 3, next = 4, offer = 5, retry = 7, stay = 8, small = 9
 let castIt = 6
 private let saysNext = 2, saysFailed = 3
 private let episodes = 4
@@ -117,20 +121,20 @@ struct PlayerView: View {
             GeometryReader { g in
                 let tall = g.size.height > g.size.width
                 ZStack {
-                    Bare().ignoresSafeArea()
                     if !film.cast.isEmpty { away(film) }
-                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, g.size.width - 40) } else { over(film, tall) }
+                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, min(g.size.width, 640) - 40).touched() } else { over(film, tall, narrow: g.size.width < 500) }
                     if film.open >= 0 { panel(film, tall, g.size) }
-                    Over(model: model)
+                    Over(model: model).padding(.bottom, film.offer.isEmpty ? 0 : film.up ? 128 : 68) // (over that button)
                 }
             }
             .foregroundStyle(.white).tint(accent).preferredColorScheme(.dark)
+            .onPreferenceChange(Buttons.self) { OverFilm.buttons = $0 }
         }
     }
 
     // ---- over the film
 
-    @ViewBuilder private func over(_ film: Playing, _ tall: Bool) -> some View {
+    @ViewBuilder private func over(_ film: Playing, _ tall: Bool, narrow: Bool) -> some View {
         let seen = film.up || film.says != 0
         LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .black.opacity(0.12), location: 0.4), .init(color: .black.opacity(0.72), location: 1)], startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea().allowsHitTesting(false).opacity(seen ? 1 : 0).animation(.easeInOut(duration: 0.25), value: seen)
@@ -138,11 +142,12 @@ struct PlayerView: View {
         ZStack {
             if seen {
                 VStack(spacing: 0) {
-                    top(film)
+                    top(film, narrow)
+                    if narrow { names(film).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12) }
                     Spacer(minLength: 0)
                     if film.says == 0 {
                         if !film.cast.isEmpty, !film.note.isEmpty { Text(film.note).font(.subheadline).padding(.bottom, 8).allowsHitTesting(false) }
-                        if film.length > 0 { Scrub(film: film, name: model.word(.place)) }
+                        if film.length > 0 { Scrub(film: film, name: model.word(.place)).touched() }
                     }
                 }
                 .transition(.opacity)
@@ -150,7 +155,7 @@ struct PlayerView: View {
             }
             if !film.offer.isEmpty {
                 Button { press(offer) } label: { Text(film.offer).font(.headline).foregroundStyle(.black).padding(.horizontal, 22).frame(height: 48).background(.white, in: Capsule()) }
-                    .buttonStyle(Pressed()).padding(.bottom, film.up ? 76 : 16)
+                    .buttonStyle(Pressed()).touched().padding(.bottom, film.up ? 76 : 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
@@ -159,19 +164,25 @@ struct PlayerView: View {
         .animation(.easeInOut(duration: 0.25), value: seen)
     }
 
-    private func top(_ film: Playing) -> some View {
+    /** What plays: between the buttons, or under them where there's no room for it. */
+    private func names(_ film: Playing) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if film.says == 0 {
+                Text(film.title).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+                if !film.label.isEmpty { Text(film.label).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1) }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func top(_ film: Playing, _ narrow: Bool) -> some View {
         HStack(spacing: 12) {
             round("xmark", model.word(.back)) { press(back) }
-            VStack(alignment: .leading, spacing: 1) {
-                if film.says == 0 {
-                    Text(film.title).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    if !film.label.isEmpty { Text(film.label).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1) }
-                }
-            }
-            .allowsHitTesting(false)
+            if !narrow { names(film) }
             Spacer(minLength: 0)
             round("airplayvideo", model.word(.toTv), lit: !film.cast.isEmpty) { press(castIt) }
             if film.says == 0 {
+                if film.cast.isEmpty, !film.waits, AVPictureInPictureController.isPictureInPictureSupported() { round("pip.enter", model.word(.smallWindow)) { press(small) } }
                 if let its = film.lists.first(where: { $0.id == episodes }) { round("list.bullet", its.name) { tell_list(Int32(episodes)) } }
                 if film.next { round("forward.end.fill", model.word(.nextEpisode)) { press(next) } }
                 if let first = film.lists.first(where: { $0.id != episodes }) { round("slider.horizontal.3", model.word(.soundAndPicture)) { tell_list(film.open >= 0 && film.open != episodes ? -1 : Int32(first.id)) } }
@@ -181,7 +192,7 @@ struct PlayerView: View {
 
     private func round(_ icon: String, _ name: String, _ size: CGFloat = 44, _ font: Font = .body.weight(.semibold), lit: Bool = false, _ does: @escaping () -> Void) -> some View {
         Button(action: does) { Image(systemName: icon).font(font).foregroundStyle(lit ? accent : .white).frame(width: size, height: size).modifier(Glassy(shape: Circle(), pressed: true)).contentShape(Circle()) }
-            .buttonStyle(.plain).accessibilityLabel(name)
+            .buttonStyle(.plain).accessibilityLabel(name).touched()
     }
 
     private func trio(_ film: Playing) -> some View {
@@ -198,7 +209,7 @@ struct PlayerView: View {
             Text(film.head).font(.title.bold()).lineLimit(3).accessibilityAddTraits(.isHeader)
             if !film.note.isEmpty { Text(film.note).font(.body) }
             if film.says == saysNext || film.says == saysFailed {
-                Button { press(retry) } label: { Text(model.word(film.says == saysNext ? .playNow : .again)).font(.headline).foregroundStyle(.black).padding(.horizontal, 26).frame(height: 50).background(.white, in: Capsule()) }.buttonStyle(Pressed())
+                Button { press(retry) } label: { Text(model.word(film.says == saysNext ? .playNow : .again)).font(.headline).foregroundStyle(.black).padding(.horizontal, 26).frame(height: 50).background(.white, in: Capsule()) }.buttonStyle(Pressed()).touched()
             } else { ProgressView().controlSize(.large) }
         }
         .multilineTextAlignment(.center).frame(maxWidth: 560)
@@ -236,7 +247,7 @@ struct PlayerView: View {
                     if film.next { tile(model.word(.nextEpisode), "") { press(next) } }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 8)
+            .frame(maxWidth: 600).padding(.horizontal, 20).padding(.vertical, 8).frame(maxWidth: .infinity)
         }
     }
 
@@ -258,8 +269,8 @@ struct PlayerView: View {
     private func panel(_ film: Playing, _ tall: Bool, _ size: CGSize) -> some View {
         let tabs = film.lists.filter { $0.id != episodes }, shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         // (a scrolled list takes all it's given)
-        let line = { (it: Playing.Row) -> CGFloat in it.more.isEmpty ? 46 : 54 }
-        let high = 64 + film.rows.map(line).reduce(0, +) + (film.also.map { 46 + CGFloat($0.rows.count) * 46 } ?? 0)
+        let line = { (it: Playing.Row) -> CGFloat in it.more.isEmpty ? 44 : 50 }
+        let high = 64 + film.rows.map(line).reduce(0, +) + (film.also.map { 38 + CGFloat($0.rows.count) * 44 } ?? 0)
         return VStack(spacing: 0) {
             HStack {
                 if film.open != episodes, tabs.count > 1 {
@@ -287,7 +298,7 @@ struct PlayerView: View {
             .id(film.open)
         }
         .frame(width: tall ? min(size.width - 24, 480) : 320, height: min(high, tall ? size.height * 0.55 : size.height - 84))
-        .background(Color.black.opacity(0.45), in: shape).modifier(Glassy(shape: shape)).clipShape(shape)
+        .background(Color.black.opacity(0.45), in: shape).modifier(Glassy(shape: shape)).clipShape(shape).touched()
         .padding(.trailing, tall ? 0 : 20).padding(.top, tall ? 0 : 68).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: tall ? .bottom : .topTrailing)
     }

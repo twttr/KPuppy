@@ -66,8 +66,12 @@ static int hidden(void)
     return over > 0 ? (over + ROW_H - 1) / ROW_H : 0;
 }
 
-void kept_play(const Download *d)
+void kept_play(Download *d)
 {
+    if (d->state == D_WAITS || d->state == D_COMES) {
+        downloads_pause(d, !d->paused);
+        return;
+    }
     if (d->state != D_THERE) {
         message(T("Ещё не скачано"), 3000);
         return;
@@ -151,6 +155,7 @@ void kept_state(const Download *d, char *s, size_t cap)
         else if (d->place) snprintf(s, cap, T("%s, остановка на %s"), size(d->bytes), at);
         else snprintf(s, cap, "%s", size(d->bytes));
     } else if (d->state == D_GONE) snprintf(s, cap, "%s", T("Кинопаб больше не отдаёт это видео"));
+    else if (d->paused) snprintf(s, cap, T("На паузе: %d %%"), d->pieces ? d->got * 100 / d->pieces : 0);
     else if (d->full) snprintf(s, cap, "%s", T("На устройстве не хватает места"));
     else if (loader_waits()) snprintf(s, cap, T("Ждёт Wi-Fi: %d %%"), d->pieces ? d->got * 100 / d->pieces : 0);
     else if (d->state == D_WAITS || !d->got) snprintf(s, cap, "%s", T("Готовится"));

@@ -17,6 +17,7 @@ int grid_is_part(void) { return G.open == SEARCH; }
 void grid_close(void) { catalogue_close(); }
 void grid_choose(int k) { catalogue_choose(k); }
 void settings_searched(const char *words) { snprintf(settings.searched[0], sizeof *settings.searched, "%s", words); }
+void play_title(const Item *it, int season, int video) { assert(!season && !video); snprintf(done, sizeof done, "plays %d", it->id); }
 void play_channel(const char *name, const char *address) { (void)name; (void)address; }
 void grid_whole(const List *l, const char *name) { (void)l; snprintf(done, sizeof done, "all of %s", name); }
 void grid_name(void) { assert(!"it's asked for by the views"); }
@@ -60,6 +61,10 @@ int main(void)
     /* a press on what's no longer there does nothing */
     assert(!scene_press(1, 0, 7) && !scene_press(1, 5, 2) && !scene_press(0, 0, 2) && !scene_press(-1, 0, 2) && A.screen == HOME && !scene_hold(1, 0, 7));
     assert(scene_hold(1, 0, 2)->t.it.id == 2 && A.screen == HOME);
+    scene_play(1, 0, 7);
+    assert(strncmp(done, "plays", 5));
+    scene_play(1, 0, 2);
+    assert(!strcmp(done, "plays 2"));
     assert(!scene_press(1, 0, 2) && !strcmp(done, "title 2") && A.screen == TITLE);
     scene_show();
     assert(there && shown.page && !shown.n && !scene_press(1, 0, 2) && !scene_hold(1, 0, 2)); /* its page is over the rows */
@@ -101,6 +106,13 @@ int main(void)
     scene_show();
     scene_show();
     assert(jobs_n == was + 1 && jobs[was].a == 7);
+    /* back at them soon after, they're there at once, and again only the first is asked for */
+    answer(TAG_LEFT, 7, "{\"item\":{\"id\":7,\"videos\":[{\"number\":1,\"duration\":7200,\"watching\":{\"status\":0,\"time\":60}}]}}");
+    rows_open(HOME_ROWS, "Главная");
+    was = jobs_n;
+    scene_show();
+    scene_show();
+    assert(jobs_n == was + 1 && jobs[was].tag == TAG_LEFT && jobs[was].a == 7 && scene_cell(0, 1).done == 50);
 
     A.part = SERIAL_PART;
     assert(scene_tab() == CATALOGUE_TAB && scene_to_tab(CATALOGUE_TAB) && A.part == MOVIE_PART && !scene_to_tab(CATALOGUE_TAB));

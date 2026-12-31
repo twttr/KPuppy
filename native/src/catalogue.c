@@ -28,7 +28,10 @@ static struct {
     Option *opt[2];           /* genres, countries */
     int opts[2];
     int where;                /* q is looked for now: IN_TITLES... */
+    int part;                 /* it's one of the menu's */
+    const Cinema *whose;      /* then the cinema it's of, as that may be another by the time it's left */
 } P;
+static struct { Catalogue g; const Cinema *whose; Uint32 at; } left[2]; /* the parts as they were left, films and series */
 
 int catalogue_asked(const Result *r) { return (r->tag == TAG_TITLES || r->tag == TAG_CHANGE) && G.open && r->b == P.gen; }
 
@@ -73,8 +76,25 @@ void catalogue_more(void)
     G.failed = 0;
 }
 
+static int part_of(const char *type) { return !strcmp(type, "serial"); }
+
+/* Its titles go where catalogue_part() finds them. */
+static void leave_part(void)
+{
+    int k = part_of(G.wanted.type);
+    for (int i = 0; i < left[k].g.n; i++) kp_item_free(&left[k].g.items[i]);
+    free(left[k].g.items);
+    left[k].g = G;
+    left[k].whose = P.whose;
+    left[k].at = SDL_GetTicks();
+    G.items = NULL;
+    G.n = 0;
+}
+
 void catalogue_close(void)
 {
+    if (G.open == CATALOGUE && P.part && G.n && !G.failed) leave_part();
+    P.part = 0;
     if (G.open == NAMING) G.q[0] = 0; /* (or the search would begin with it) */
     drop_items();
     G.open = 0;
@@ -87,6 +107,17 @@ static void open_as(int what)
     G.serial++;
 }
 
+/* The genres are the type's own. */
+static void ask_options(void)
+{
+    static const Cinema *whose; /* the countries are */
+    if (!P.opts[1] || whose != cinema) whose = cinema, P.opts[1] = 0, cinema->ask_list(&(List){ KP_COUNTRIES }, 0, TAG_COUNTRIES, 0, 0);
+    free(P.opt[0]);
+    P.opt[0] = NULL;
+    P.opts[0] = 0;
+    cinema->ask_list(&(List){ KP_GENRES }, 0, TAG_GENRES, 0, 0);
+}
+
 void catalogue_open(const char *type, const char *name, int genre)
 {
     open_as(CATALOGUE);
@@ -95,13 +126,26 @@ void catalogue_open(const char *type, const char *name, int genre)
     memset(G.pick, 0, sizeof G.pick);
     G.pick[GENRE] = genre;
     say("catalogue: %s, genre %d", type, genre);
-    static const Cinema *whose; /* the countries are */
-    if (!P.opts[1] || whose != cinema) whose = cinema, P.opts[1] = 0, cinema->ask_list(&(List){ KP_COUNTRIES }, 0, TAG_COUNTRIES, 0, 0);
-    free(P.opt[0]);
-    P.opt[0] = NULL;
-    P.opts[0] = 0;
-    cinema->ask_list(&(List){ KP_GENRES }, 0, TAG_GENRES, 0, 0);
+    ask_options();
     catalogue_more();
+}
+
+void catalogue_part(const char *type, const char *name)
+{
+    int k = part_of(type);
+    if (!left[k].g.n || left[k].whose != cinema || SDL_GetTicks() - left[k].at > 600000) catalogue_open(type, name, 0);
+    else {
+        open_as(CATALOGUE);
+        const Catalogue *was = &left[k].g;
+        G.items = was->items, G.n = was->n, G.page = was->page, G.more = was->more, G.wanted = was->wanted;
+        memcpy(G.pick, was->pick, sizeof G.pick);
+        snprintf(G.name, sizeof G.name, "%s", name);
+        left[k].g = (Catalogue){ 0 };
+        say("catalogue: %s, as it was left, %d", type, G.n);
+        ask_options();
+    }
+    P.part = 1;
+    P.whose = cinema;
 }
 
 void catalogue_list(int open, List list, const char *name)

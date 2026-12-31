@@ -12,6 +12,7 @@ typedef struct {
     char title[160], label[200];
     char quality[8], voice[250];      /* what's to be asked for again when the addresses are too old; voice: film_key()'s */
     enum { D_WAITS, D_COMES, D_THERE, D_GONE } state; /* its addresses are to be asked for; its pieces come; all are there; KinoPub hasn't got it (any more) */
+    int paused;                       /* by hand */
     int full;                         /* there was no room for more */
     int pieces, got;
     long long bytes;                  /* of those it has got */
@@ -27,6 +28,7 @@ int downloads_any(void);              /* there's one to be watched */
 Download *downloads_find(int id, int season, int video); /* or NULL */
 void downloads_add(const Download *d); /* id to voice, and its length and place */
 void downloads_remove(Download *d);
+void downloads_pause(Download *d, int on);
 int downloads_tick(Uint32 now, int watching); /* 1: something is to be seen. watching: a film plays, which tells its place itself */
 void downloads_take(const Result *r);
 const char *download_file(const Download *d, const char *name); /* the path of a file of its own, good till the next call */

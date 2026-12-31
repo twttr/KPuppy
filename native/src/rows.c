@@ -77,7 +77,7 @@ static struct {
     int failed;               /* a row's answer didn't come */
     int stale;                /* the account's rows are to be asked for anew */
     int asked;                /* the title whose details are awaited */
-    struct { int id, state; } place[PLACES_KEPT]; /* the titles whose places were asked for: 1 awaited, 2 answered. id 0: a free one */
+    struct { int id, state; Uint32 at; } place[PLACES_KEPT]; /* the titles whose places were asked for: 1 awaited, 2 answered, 3 answered lately, for rows that are no more. id 0: a free one */
     int fresh;                /* the first one's place is to be asked for anew */
 } P;
 
@@ -174,9 +174,22 @@ static void row_anew(Row *w, const char *json)
     say("row %d: anew, %d", (int)(w - rows), w->n);
 }
 
+/* What was asked of the rows that go is asked no more. The places told lately needn't be asked for again (they're on the disk). */
+static void drop_asked(void)
+{
+    int n = 0;
+    for (int i = 0; i < rows_n; i++) job_drop(TAG_ROW, i, P.gen);
+    for (int i = 0; i < PLACES_KEPT && P.place[i].id; i++) {
+        if (P.place[i].state == 1) job_drop(TAG_LEFT, P.place[i].id, P.gen);
+        else if (SDL_GetTicks() - P.place[i].at < 600000) P.place[n] = P.place[i], P.place[n++].state = 3;
+    }
+    memset(P.place + n, 0, sizeof *P.place * (size_t)(PLACES_KEPT - n));
+    P.gen++;
+}
+
 void rows_open(int which, const char *name)
 {
-    P.gen++;
+    drop_asked();
     for (int i = 0; i < rows_n; i++) {
         Row *r = &rows[i];
         for (int k = 0; k < r->n; k++) kp_item_free(&r->items[k]);
@@ -185,8 +198,8 @@ void rows_open(int which, const char *name)
         if (rows == home_rows && !i) r->list = (List){ KP_BEGUN };
     }
     P.name = name;
-    P.stale = P.known = P.asked = P.failed = P.fresh = 0;
-    memset(P.place, 0, sizeof P.place);
+    P.stale = P.known = P.asked = P.failed = 0;
+    P.fresh = 1;
     rows_n = sets[which].n;
     if (!rows_n) return;
     rows = sets[which].rows;
@@ -222,7 +235,11 @@ void rows_open(int which, const char *name)
     net_hold(0);
 }
 
-void rows_forget(void) { P.gen++; }
+void rows_forget(void)
+{
+    drop_asked();
+    memset(P.place, 0, sizeof P.place);
+}
 
 int rows_known(void)
 {
@@ -282,7 +299,7 @@ unsigned rows_take(const Result *r)
         return changed;
     }
     if (r->tag == TAG_LEFT) {
-        for (int i = 0; i < PLACES_KEPT; i++) if (P.place[i].id == r->a) P.place[i].state = 2;
+        for (int i = 0; i < PLACES_KEPT; i++) if (P.place[i].id == r->a) P.place[i].state = 2, P.place[i].at = SDL_GetTicks();
         for (int i = 0; i < rows_n; i++)
             for (int k = 0; k < rows[i].n && rows[i].places; k++)
                 if (rows[i].items[k].id == r->a && r->status == 200 && kp_place(r->body, &rows[i].items[k])) disk_put(cinema->about_address(r->a), r->body, strlen(r->body));
@@ -317,9 +334,10 @@ static int asked_place(int id)
 void rows_places(int row)
 {
     Row *w = &rows[row];
-    int ask[PLACES_MOST], n = 0;
+    int ask[PLACES_MOST], n = 0, most = PLACES_MOST;
     if (!w->places) return;
-    for (int k = 0; k < w->n && k < PLACES_MOST; k++) {
+    for (int i = 0; i < rows_n && cinema->at_once; i++) if (!rows[i].state) most = 3; /* the other rows come before what's out of sight */
+    for (int k = 0; k < w->n && k < most; k++) {
         Item *it = &w->items[k];
         int i = asked_place(it->id);
         if (i < 0 || P.place[i].state == 1 || (P.place[i].state == 2 && (k || !P.fresh))) continue;
@@ -327,6 +345,10 @@ void rows_places(int row)
         char *was = it->placed ? NULL : disk_get(cinema->about_address(it->id), &len, 7);
         if (was) kp_place(was, it);
         free(was);
+        if (P.place[i].state == 3 && k) {
+            P.place[i].state = 2;
+            continue;
+        }
         P.place[i].state = 1;
         ask[n++] = it->id;
     }

@@ -19,8 +19,14 @@ struct Rows: View {
                 Color.black.ignoresSafeArea()
                 Group {
                     if let grid = shown.grid, grid.search { SearchView(shown: shown, grid: grid, model: model) }
-                    else if let grid = shown.grid { GridView(grid: grid, model: model) { head } }
-                    else { rows }
+                    else if large { part }
+                    else {
+                        NavigationStack {
+                            part.navigationTitle(shown.title).toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { if tab == 0 { Button { scene_part(Int32(myPart)) } label: { Image(systemName: "person.fill") }.tint(.white).accessibilityLabel(model.tabs[2].title) } }
+                            }
+                        }
+                    }
                 }
                 .id(shown.part)
                 Over(model: model)
@@ -31,15 +37,17 @@ struct Rows: View {
         .preferredColorScheme(.dark)
     }
 
+    @ViewBuilder private var part: some View { if let grid = shown.grid { GridView(grid: grid, model: model) { head } } else { rows } }
+
     private var rows: some View {
         ScrollViewReader { to in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 24) { head }.id("top")
                     if !shown.links.isEmpty { links }
-                    ForEach(shown.rows) { StripView(strip: $0, large: large, pad: pad, all: model.word(.all)) }
+                    ForEach(shown.rows) { StripView(strip: $0, large: large, pad: pad, all: model.word(.all), play: model.word(.play)) }
                 }
-                .padding(.vertical, 12)
+                .padding(.top, large || !shown.beside.isEmpty ? 12 : -12).padding(.bottom, 12) // (an empty head has its spacing all the same)
             }
             .onChange(of: model.toTop) { _ in withAnimation { to.scrollTo("top", anchor: .bottom) } }
         }
@@ -50,12 +58,13 @@ struct Rows: View {
     private var pad: CGFloat { large ? 32 : 16 }
 
     @ViewBuilder private var head: some View {
-        HStack {
+        // (on an iPad the menu lies where the system's bar would have it)
+        if large { HStack {
             Text(shown.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Spacer()
             if tab == 0 { Account(name: model.tabs[2].title) }
         }
-        .padding(.horizontal, pad)
+        .padding(.horizontal, pad) }
         if !shown.beside.isEmpty {
             Picker(shown.title, selection: Binding(get: { shown.part }, set: { if $0 != shown.part { scene_part(Int32($0)) } })) {
                 ForEach(shown.beside) { Text($0.name).tag($0.id) }
@@ -124,7 +133,7 @@ struct Pressed: ButtonStyle {
 }
 
 private struct StripView: View {
-    let strip: Strip, large: Bool, pad: CGFloat, all: String
+    let strip: Strip, large: Bool, pad: CGFloat, all: String, play: String
 
     var body: some View {
         let poster = CGSize(width: large ? 136 : 116, height: large ? 204 : 174), frame = CGSize(width: large ? 340 : 300, height: large ? 191 : 169)
@@ -152,6 +161,12 @@ private struct StripView: View {
                             else { Poster(cell: cell, size: poster) }
                         }
                         .buttonStyle(Pressed()).background(Spot(strip: strip.id, cell: cell, picture: strip.wide ? frame : poster))
+                        .overlay(alignment: .topLeading) {
+                            if strip.wide {
+                                Button { scene_play(Int32(strip.id), Int32(cell.k), Int32(cell.id)) } label: { Color.clear.frame(width: 64, height: 64).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain).padding(.top, frame.height - 64).accessibilityLabel("\(play): \(cell.name)")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, pad)

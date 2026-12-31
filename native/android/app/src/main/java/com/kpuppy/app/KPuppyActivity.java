@@ -44,7 +44,7 @@ public class KPuppyActivity extends SDLActivity {
             throw new RuntimeException(e);
         }
         super.onCreate(state);
-        if (!isPhone()) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        if (isAndroidTV()) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         if (mSurface == null) return; // SDL's libraries didn't load, and it has said so
         RelativeLayout.LayoutParams middle = new RelativeLayout.LayoutParams(-1, -1);
         middle.addRule(RelativeLayout.CENTER_IN_PARENT);
@@ -94,11 +94,7 @@ public class KPuppyActivity extends SDLActivity {
         }
     }
 
-    private static boolean isPhone() {
-        return !isAndroidTV() && !isTablet(); // as platform/android/platform.c has it
-    }
-
-    /** The screens are drawn for all that's wider than 4:3, and for a phone held upright. What's under a camera stays free, and as much on the other side. */
+    /** The screens are drawn for all that's wider than 4:3, and for a phone or a tablet held upright. What's under a camera stays free, and as much on the other side. */
     @Override
     protected SDLSurface createSDLSurface(Context context) {
         return new SDLSurface(context) {
@@ -107,7 +103,7 @@ public class KPuppyActivity extends SDLActivity {
                 int w = MeasureSpec.getSize(width), h = MeasureSpec.getSize(height);
                 WindowInsets around = getRootWindowInsets();
                 DisplayCutout camera = Build.VERSION.SDK_INT >= 28 && around != null ? around.getDisplayCutout() : null;
-                boolean upright = h > w && isPhone();
+                boolean upright = h > w && !isAndroidTV();
                 Taken its = taken;
                 setTranslationX(its == null ? 0 : (its.getLeft() - its.getRight()) / 2f); // (it's in the middle)
                 setTranslationY(its == null ? 0 : (its.getTop() - its.getBottom()) / 2f);

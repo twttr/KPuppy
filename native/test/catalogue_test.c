@@ -40,6 +40,22 @@ int main(void)
     catalogue_take(&late);
     assert(!G.n && G.asked);
 
+    /* a part of the menu is there again as it was left, but at another cinema */
+    catalogue_part("serial", "Сериалы");
+    filter_choose(SORT, 1);
+    answer(TAG_TITLES, 1, 200, "{\"items\":[{\"id\":5,\"title\":\"e\"}],\"pagination\":{\"current\":1,\"total\":3}}");
+    catalogue_part("movie", "Фильмы");
+    assert(!G.n && G.asked);
+    catalogue_part("serial", "Сериалы");
+    assert(G.n == 1 && G.items[0].id == 5 && G.more && !G.asked && filter_now(SORT) == 1);
+    catalogue_close();
+    cinema = &vokino;
+    catalogue_part("serial", "Сериалы");
+    assert(!G.n && G.asked && !filter_now(SORT));
+    catalogue_close();
+    cinema = &kinopub;
+    catalogue_open("movie", "Фильмы", 0);
+
     /* no answer: the same page can be asked for once more */
     answer(TAG_TITLES, 1, 0, "");
     assert(G.failed && !G.more);

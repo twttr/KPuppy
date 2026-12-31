@@ -48,6 +48,7 @@ const char *scene_tab_name(int tab);
 Cell scene_cell(int row, int k);
 /* What was done with them. id: what was there when it was shown; if that's another now, nothing happens. */
 int scene_press(int row, int k, int id); /* 1: it makes a new folder, whose name is to be asked for */
+void scene_play(int row, int k, int id); /* at once, without its page */
 void scene_folder(const char *name);
 Page *scene_hold(int row, int k, int id); /* the page behind a title's menu, or NULL; till the next one is asked for */
 void scene_all(int row);     /* the whole list the row is the beginning of */

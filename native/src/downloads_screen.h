@@ -12,7 +12,7 @@ void kept_about(const Download *d, char *s, size_t cap); /* the episode, the qua
 void kept_state(const Download *d, char *s, size_t cap); /* how much of it is there, or where it was left */
 int kept_part(const Download *d);  /* that in % */
 void kept_room(char *s, size_t cap); /* what all of them take, and what's free; or, with none, how to get some */
-void kept_play(const Download *d);
+void kept_play(Download *d); /* one that isn't there yet is paused, or goes on */
 int kept_key(SDL_Keycode k);      /* arrows, Return, Escape; 0: it was up or back, and there's nowhere to go here */
 int kept_point(int x, int y);
 void kept_drag(const Drag *d);

@@ -57,13 +57,13 @@ internal fun GridScreen(grid: Grid, shown: Shown, large: Boolean, room: PaddingV
             else if (whole) Row(Modifier.padding(start = left - 12.dp, end = right).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ Views.backFromGrid() }) { Icon(Icons.back, shown.words.getOrNull(Word.BACK.ordinal)) }
                 Text(grid.name, Modifier.padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            } else Head(shown, Modifier.padding(start = left, end = right))
             LazyVerticalGrid(
                 GridCells.Adaptive(if (large) 136.dp else 104.dp), Modifier.fillMaxSize(), list,
                 PaddingValues(start = left, end = right, bottom = room.calculateBottomPadding() + 16.dp), horizontalArrangement = Arrangement.spacedBy(if (large) 16.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 fun line(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }, key) { content() }
-                if (!whole && !grid.search) line("head") { Column { Head(shown, Modifier); if (shown.beside.isNotEmpty()) Beside(shown, Modifier) } }
+                if (!whole && !grid.search && shown.beside.isNotEmpty()) line("head") { Beside(shown, Modifier) }
                 if (grid.filters.isNotEmpty()) line("filters") { Filters(grid) { chosen = it } }
                 if (grid.search && grid.looked.isEmpty()) {
                     if (grid.searched.isNotEmpty()) line("searched") { Searched(grid, shown) }

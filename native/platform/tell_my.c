@@ -30,6 +30,7 @@ void tell_downloads(cJSON *in)
         kept_state(d, s, sizeof s);
         word(one, s);
         word(one, access(poster, R_OK) ? "" : poster);
+        number(one, d->state == D_THERE || d->state == D_GONE ? -1 : d->paused);
         cJSON_AddItemToArray(all, one);
     }
     kept_room(s, sizeof s);

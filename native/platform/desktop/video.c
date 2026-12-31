@@ -8,6 +8,8 @@ static VideoInfo v;
 static Uint32 since;
 static int from, plays, breaks, fails, slow;
 const int video_alone = 0;
+int video_floats(void) { return 0; }
+int video_small(int on) { (void)on; return 0; }
 int video_casts(void) { return getenv("KPUPPY_AIRPLAY") ? CASTS_BY_AIRPLAY : CASTS_BY_GOOGLE; }
 void video_cast(void) { snprintf(v.cast, sizeof v.cast, "%s", v.cast[0] ? "" : "TV"); say("video: shown %s", v.cast[0] ? "on a TV" : "here"); }
 void video_see_through(SDL_Window *win) { (void)win; }

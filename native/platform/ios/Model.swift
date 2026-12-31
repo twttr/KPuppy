@@ -67,7 +67,7 @@ struct Grid: Equatable {
 
 /** part: of 100, how much of it is there, or where it was left. */
 struct Download: Equatable, Identifiable {
-    let id: Int, there: Bool, part: Int, name: String, about: String, state: String, picture: String
+    let id: Int, there: Bool, part: Int, name: String, about: String, state: String, picture: String, paused: Int // -1: it can't be
 
     init(_ a: [Any]) {
         id = a[0] as? Int ?? 0
@@ -77,6 +77,7 @@ struct Download: Equatable, Identifiable {
         about = a[4] as? String ?? ""
         state = a[5] as? String ?? ""
         picture = a[6] as? String ?? ""
+        paused = a[7] as? Int ?? -1
     }
 }
 
@@ -198,7 +199,7 @@ struct TitlePage: Equatable {
 }
 
 /** The place of a word among those told, as tell.c puts them. */
-enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again, delete, toTv, pause, earlier, later, playNow, close, soundAndPicture, loudness, place, nextEpisode }
+enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again, delete, toTv, pause, earlier, later, playNow, close, soundAndPicture, loudness, place, nextEpisode, resume, smallWindow }
 
 final class Model: ObservableObject {
     @Published var tabs: [Shown] = Array(repeating: Shown(), count: 4)
@@ -231,6 +232,7 @@ final class Shot: ObservableObject {
     @Published fileprivate(set) var image: UIImage?
     private let url: String, w: Int, h: Int
     private var asked = 0 // its number while it's awaited
+    private var seen = false, again = false
 
     private static let kept: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
@@ -249,6 +251,7 @@ final class Shot: ObservableObject {
     }
 
     func want() {
+        seen = true
         guard image == nil, asked == 0, !url.isEmpty else { return }
         image = Shot.kept.object(forKey: key)
         guard image == nil else { return }
@@ -259,6 +262,7 @@ final class Shot: ObservableObject {
     }
 
     func leave() {
+        seen = false
         guard asked != 0, bridge_unwant(Int32(asked)) != 0 else { return }
         Shot.awaited[asked] = nil
         asked = 0
@@ -267,7 +271,10 @@ final class Shot: ObservableObject {
     static func take(_ n: Int, _ image: CGImage?) {
         guard let it = awaited.removeValue(forKey: n) else { return }
         it.asked = 0
-        guard let image else { return }
+        guard let image else {
+            if it.seen, !it.again { it.again = true; it.want() } // (a second failure stands)
+            return
+        }
         let ready = UIImage(cgImage: image)
         kept.setObject(ready, forKey: it.key, cost: image.width * image.height * 4)
         it.image = ready

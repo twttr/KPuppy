@@ -64,7 +64,7 @@ static void save(void)
         const Download *d = &downloads[i];
         cJSON *o = cJSON_CreateObject();
         const struct { const char *key; double is; } numbers[] = { { "id", d->id }, { "season", d->season }, { "video", d->video }, { "state", d->state }, { "pieces", d->pieces },
-            { "bytes", (double)d->bytes }, { "seconds", d->seconds }, { "place", d->place }, { "known", d->known }, { "unsent", d->unsent } };
+            { "bytes", (double)d->bytes }, { "seconds", d->seconds }, { "place", d->place }, { "known", d->known }, { "unsent", d->unsent }, { "paused", d->paused } };
         for (size_t k = 0; k < sizeof numbers / sizeof *numbers; k++) cJSON_AddNumberToObject(o, numbers[k].key, numbers[k].is);
         cJSON_AddStringToObject(o, "title", d->title);
         cJSON_AddStringToObject(o, "label", d->label);
@@ -130,12 +130,12 @@ void downloads_init(const char *data_dir)
     const cJSON *o;
     cJSON_ArrayForEach(o, all) {
         Download d = { .id = (int)num(o, "id"), .season = (int)num(o, "season"), .video = (int)num(o, "video"), .state = (int)num(o, "state"), .pieces = (int)num(o, "pieces"),
-                       .bytes = (long long)num(o, "bytes"), .seconds = (int)num(o, "seconds"), .place = (int)num(o, "place"), .known = (int)num(o, "known"), .unsent = (int)num(o, "unsent") };
+                       .bytes = (long long)num(o, "bytes"), .seconds = (int)num(o, "seconds"), .place = (int)num(o, "place"), .known = (int)num(o, "known"), .unsent = (int)num(o, "unsent"), .paused = (int)num(o, "paused") };
         snprintf(d.title, sizeof d.title, "%s", str(o, "title"));
         snprintf(d.label, sizeof d.label, "%s", str(o, "label"));
         snprintf(d.quality, sizeof d.quality, "%s", str(o, "quality"));
         snprintf(d.voice, sizeof d.voice, "%s", str(o, "voice"));
-        if (d.id && add(&d) && d.state == D_COMES) loader_go(download_file(&d, ""));
+        if (d.id && add(&d) && d.state == D_COMES && !d.paused) loader_go(download_file(&d, ""));
     }
     if (all || r.status == 404) sweep(); /* (a list that can't be read costs nobody their films) */
     cJSON_Delete(all);
@@ -164,6 +164,15 @@ void downloads_remove(Download *d)
     if (P.asked == d->serial) P.asked = 0;
     if (P.place == d->serial) P.place = 0;
     memmove(d, d + 1, (size_t)(&downloads[--downloads_n] - d) * sizeof *d);
+    save();
+}
+
+void downloads_pause(Download *d, int on)
+{
+    say("downloads: title %d, season %d, video %d %s", d->id, d->season, d->video, on ? "is paused" : "goes on");
+    d->paused = on;
+    if (on) loader_drop(download_file(d, ""));
+    else if (d->state == D_COMES) loader_go(download_file(d, ""));
     save();
 }
 
@@ -421,7 +430,7 @@ static int look(Download *d)
             d->state = D_WAITS;
             save();
         }
-        else if (room) loader_go(download_file(d, ""));
+        else if (room && !d->paused) loader_go(download_file(d, ""));
     }
     free(why.body);
     return changed;
@@ -436,7 +445,7 @@ int downloads_tick(Uint32 now, int watching)
         for (int i = 0; i < downloads_n; i++) if (downloads[i].state == D_COMES) changed |= look(&downloads[i]);
     }
     for (int i = 0; i < downloads_n && !P.asked && (!P.ask_at || (Sint32)(now - P.ask_at) >= 0); i++) {
-        if (downloads[i].state != D_WAITS) continue;
+        if (downloads[i].state != D_WAITS || downloads[i].paused) continue;
         P.asked = downloads[i].serial;
         cinema->ask_files(downloads[i].id, "", "", TAG_FILES, downloads[i].id, P.asked);
     }
@@ -471,7 +480,7 @@ void downloads_take(const Result *r)
         d->pieces = r->a;
         d->state = D_COMES;
         save();
-        loader_go(download_file(d, ""));
+        if (!d->paused) loader_go(download_file(d, ""));
         break;
     case TAG_PLACE: take_place(d, r); break;
     case TAG_PLACE_TOLD: if (r->status == 200) downloads_told(d->id, d->season, d->video, r->a); break;

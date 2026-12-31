@@ -21,6 +21,9 @@ void video_play(const char *url, int from_ms, int voice) { (void)voice; snprintf
 void video_pause(int paused) { tv.state = paused ? VIDEO_PAUSED : VIDEO_PLAYING; }
 void video_seek(int ms) { sought = ms; }
 void video_voice(int k) { (void)k; }
+static int floats;
+int video_floats(void) { return floats; }
+int video_small(int on) { floats = on ? 2 : 0; return 1; }
 void video_stop(void) { tv = (VideoInfo){ 0 }; }
 VideoInfo video_info(void) { return tv; }
 
@@ -82,6 +85,10 @@ int main(void)
     Uint32 now = SDL_GetTicks();
     tick(now);
     assert(film_offers() && F.offer == SKIPS && !strcmp(film_offer_says(), "Смотреть с начала"));
+    Uint32 offered = F.offer_at;
+    film_offer_goes();
+    assert(!film_offers());
+    F.offer_at = offered;
     film_pass_over();
     assert(!film_offers() && F.seek_to == 0);
     tick(now + 10);
@@ -169,6 +176,23 @@ int main(void)
     play_title(&(Item){ .id = 9, .title = "f" }, 0, 0);
     answer(TAG_PLAY, 9, 200, "{\"item\":{\"id\":9,\"videos\":[]}}");
     assert(!F.asked && !strncmp(done, "says ", 5));
+
+    /* in a small window: another film takes its place, and only that one gets the screen */
+    play_channel("c", "http://a/live");
+    film_aside(1);
+    assert(!screen && F.on && player_aside());
+    play_title(&(Item){ .id = 7, .title = "s", .serial = 1 }, 1, 1);
+    assert(!F.on && !player_aside() && player_asked());
+    answer(TAG_PLAY, 7, 200, SERIAL);
+    assert(screen == 1 && F.on);
+    film_aside(1);
+    film_episode(1, 2); /* its own next one stays there */
+    assert(!player_asked());
+    answer(TAG_PLAY, 7, 200, SERIAL);
+    assert(!screen && F.p.video == 2);
+    film_aside(0);
+    assert(screen == 1 && !floats);
+    player_leave();
 
     /* a channel has no place to go to */
     play_channel("c", "http://a/live");

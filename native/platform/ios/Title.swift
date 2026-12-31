@@ -5,6 +5,7 @@ struct TitleView: View {
     @ObservedObject var its: PageModel
     @ObservedObject var model: Model
     var passed: (Bool) -> Void = { _ in } // the name has gone up, out of sight
+    @Environment(\.horizontalSizeClass) private var width
     @State private var chosen = -1        // the season; till one is chosen it's the next episode's
     @State private var folders = -1       // how often they had come before they were asked for
     @State private var showsFolders = false
@@ -43,26 +44,27 @@ struct TitleView: View {
     // ---- as it lies
 
     private func one(_ whole: CGSize, top: CGFloat) -> some View {
-        let hero = CGSize(width: whole.width, height: whole.width >= 600 ? 480 : 400)
+        let hero = CGSize(width: whole.width, height: min(whole.width >= 600 ? 480 : 400, whole.height * 0.72)) // (on a phone's side the main button is in sight)
+        let pad: CGFloat = width == .regular ? 32 : 16, aside = (whole.width - inner(whole)) / 2
         return ScrollViewReader { to in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     behind(hero, wide: false)
-                        .overlay(alignment: .bottomLeading) { about(44).padding(.horizontal, 16) }
-                        .padding(.horizontal, -(whole.width - inner(whole)) / 2)
+                        .overlay(alignment: .bottomLeading) { about(44).padding(.horizontal, pad + aside) }
+                        .padding(.horizontal, -aside)
                         .background { GeometryReader { Color.clear.preference(key: Foot.self, value: $0.frame(in: .global).maxY) } }
                     VStack(alignment: .leading, spacing: 16) {
                         mainButton
                         actions
                         plot(.secondary)
                     }
-                    .frame(maxWidth: 560, alignment: .leading).padding(.horizontal, 16)
-                    beneath(16, grid: false)
+                    .frame(maxWidth: 560, alignment: .leading).padding(.horizontal, pad)
+                    beneath(pad, grid: false)
                 }
                 .padding(.bottom, 24)
             }
             .ignoresSafeArea(edges: .top)
-            .onPreferenceChange(Foot.self) { passed($0 < top + 60) }
+            .onPreferenceChange(Foot.self) { passed($0 < top + 130) }
             .onChange(of: page.who) { who in if !who.isEmpty { withAnimation { to.scrollTo("likes", anchor: .bottom) } } }
         }
     }
@@ -152,12 +154,12 @@ struct TitleView: View {
                 Button { does(it.id) } label: { action(it.name, icon(it), it.on, it.id == TitleView.load && (0..<100).contains(page.got) ? page.got : nil) }.buttonStyle(Pressed())
             }
             if !page.votes.isEmpty {
-                let on = page.votes.contains(where: \.on)
+                let mine = page.votes.first(where: \.on)
                 Menu {
                     ForEach(page.votes) { it in
                         Button { tell_do(Int32(it.id)) } label: { Label(it.name, systemImage: it.id == TitleView.good ? "hand.thumbsup" : "hand.thumbsdown") }
                     }
-                } label: { action(model.word(.rate), on ? "star.fill" : "star", on, nil) }
+                } label: { action(model.word(.rate), mine.map { $0.id == TitleView.good ? "hand.thumbsup.fill" : "hand.thumbsdown.fill" } ?? "hand.thumbsup", mine != nil, nil) }
             }
         }
         .frame(minHeight: 56, alignment: .top)

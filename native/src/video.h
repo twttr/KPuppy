@@ -23,6 +23,8 @@ extern const int video_alone;
 enum { CASTS_NOT, CASTS_BY_GOOGLE, CASTS_BY_AIRPLAY };
 int video_casts(void);
 void video_cast(void);
+int video_floats(void); /* the film is in a small window over all apps: 2; or may be about to be, behind another app: 1; -1: its own button asked for the whole screen again */
+int video_small(int on); /* into that window, though the app is in front, till it's told otherwise. 0: it can't be */
 /* Takes away what SDL told the compositor: that the window hides all that's under it. */
 void video_see_through(SDL_Window *win);
 void video_start(void);

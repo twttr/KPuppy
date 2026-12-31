@@ -62,7 +62,7 @@ left side is for the screen's light and at the right side for the sound (`platfo
 under the system's own views too: over a film they take only what falls on a button, and the subtitles are drawn as everywhere.
 
 The screens are drawn in a space of `W` by `H`, which `fit()` in `main.c` chooses: 1920 by 1080 on a TV, higher on a tablet. On a phone (`platform_small()`) in the view for
-fingers it's 780 high and as wide as the screen's shape asks for, so everything is larger there and there's room for less. Held upright (`TALL` in `ui.h`) it's 660 wide and as high as it comes; what a row has no room for goes below or moves sideways. `platform_side()` is what the camera takes
+fingers it's 780 high and as wide as the screen's shape asks for, so everything is larger there and there's room for less. Held upright (`TALL` in `ui.h`) it's 660 wide, on a tablet 1080, and as high as it comes; what a row has no room for goes below or moves sideways. `platform_side()` is what the camera takes
 at the ends of the longer side: nothing is drawn there, so nothing of the app hides under it.
 Upright only the top is left free, and what has to be pressed keeps clear of the system's line at the foot (`U.foot`). Where a system has no views of its own, a phone's menu is `menu_draw_tabs()` in `menu.c`, a tablet's and a TV's `menu_draw()`.
 Words and posters are made for the phone's own pixels (`r_density()`).

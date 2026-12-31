@@ -7,7 +7,8 @@ OUT=build/emulator IMAGE="system-images;android-34;google_apis;x86_64"
 mkdir -p $OUT/avd
 export ANDROID_AVD_HOME="$PWD/$OUT/avd" # else the two tools may look for it in different places
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-(yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null
+get() { (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools >/dev/null; }
+get || get # the image, a gigabyte and more, came broken once
 echo no | avdmanager create avd --force -n kpuppy -k "$IMAGE" -d pixel_tablet
 emulator -avd kpuppy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >$OUT/emulator.log 2>&1 &
 trap 'tail -20 $OUT/emulator.log; timeout 20 adb logcat -d >$OUT/logcat.txt; grep "AndroidRuntime: " $OUT/logcat.txt | grep -A25 FATAL | head -60 || true; kill %1 %2 ${KEEPS:-}; wait; rm -rf $OUT/avd || true' EXIT # (the emulator writes there till it has gone)

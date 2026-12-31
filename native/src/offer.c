@@ -59,7 +59,15 @@ void offer_take(const Result *r)
     if (O.list == FAILED) message(r->status == 200 ? T("Это видео скачать нельзя") : named("%s не отвечает"), 5000);
 }
 
-const char *offer_head(void) { return O.list == OF_QUALITIES ? T("Качество") : O.list == OF_VOICES ? T("Озвучка") : O.it.title; }
+const char *offer_head(void)
+{
+    static char s[300];
+    if (O.list == OF_QUALITIES) return T("Качество");
+    if (O.list == OF_VOICES) return T("Озвучка");
+    if (!O.e.season) return O.it.title;
+    snprintf(s, sizeof s, T("Сезон %d, серия %d%s%.120s"), O.e.season, O.e.number, *O.e.title ? ": " : "", O.e.title);
+    return s;
+}
 
 int offer_lines(void)
 {

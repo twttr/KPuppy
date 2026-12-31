@@ -382,6 +382,7 @@ static void search(void)
 
 void play_title(const Item *it, int season, int video)
 {
+    if (F.aside) player_leave();
     if (F.asked) return;
     drop_ahead();
     F.live = 0;
@@ -395,7 +396,7 @@ void play_title(const Item *it, int season, int video)
 
 void play_title_anew(const Item *it, int season, int video)
 {
-    if (F.asked) return;
+    if (player_asked()) return;
     play_title(it, season, video);
     F.anew = 1;
 }
@@ -418,12 +419,14 @@ static void play_other(const char *title, const char *label, const char *kind, c
 
 void play_trailer(const Item *it, const char *url)
 {
+    if (F.aside) player_leave();
     F.live = 0;
     play_other(it->title, T("Трейлер"), "trailer", url);
 }
 
 void play_channel(const char *title, const char *url)
 {
+    if (F.aside) player_leave();
     F.live = 1;
     play_other(title, T("Прямой эфир"), "channel", url);
 }
@@ -450,7 +453,8 @@ void film_next(void)
 }
 
 int player_saving(void) { return F.marks > 0; }
-int player_asked(void) { return F.asked; }
+int player_asked(void) { return F.aside ? 0 : F.asked; }
+int player_aside(void) { return F.aside; }
 void player_forget(void)
 {
     F.asked = F.searching = 0;
@@ -465,7 +469,8 @@ void player_leave(void)
     drop_subs();
     player_forget();
     drop_ahead();
-    F.on = 0;
+    F.on = F.aside = 0;
+    video_small(0);
     F.other = -1;
     F.next_at = F.back_at = 0;
     player_screen(0, told || !F.id);
@@ -763,6 +768,15 @@ void film_pass_over(void)
     F.offer = F.other = -1;
 }
 
+void film_offer_goes(void) { F.offer_at = SDL_GetTicks() - OFFER_FOR; }
+
+void film_aside(int on)
+{
+    F.aside = on;
+    if (!on) video_small(0);
+    player_screen(!on, 1);
+}
+
 void film_pause(int on)
 {
     video_pause(on);
@@ -876,6 +890,10 @@ void film_tick(Uint32 now, const VideoInfo *v)
     if (!F.steady && v->shown && F.moved_at == now && v->state == VIDEO_PLAYING && now - F.slow_at > STEADY) {
         F.steady = 1;
         F.breaks = F.searched = 0;
+        if (F.gone && !F.kept) { /* the next time from the one that did */
+            snprintf(F.c.source, sizeof F.c.source, "%s", F.p.source[F.p.source_now]);
+            remember();
+        }
     }
     int in = -1;
     for (int i = 0; i < SKIPS && v->shown && F.seek_to < 0; i++)
@@ -915,7 +933,13 @@ void film_tick(Uint32 now, const VideoInfo *v)
         F.looked = 1;
         /* 4K is the last of them, and what's lower comes after it. A source's files may each take long to fail */
         int next = F.p.n ? (F.address + 1) % F.p.n : 0, more = F.p.n && next != F.first_address && now - F.tried_at < TRY_FOR * (F.p.sources > 1 ? 4 : 1);
-        if (more) play_address(next);
+        if (more) {
+            int was = F.address;
+            char s[120];
+            play_address(next);
+            snprintf(s, sizeof s, T("Видео не запустилось, качество теперь %s"), quality_row(film_row(QUALITY)));
+            if (strncmp(F.p.from_where[was].kind, F.p.from_where[next].kind, strcspn(F.p.from_where[was].kind, " ") + 1)) message(s, 6000);
+        }
         if (F.live && now - F.tried_at < CHANNEL_FOR) {
             if (!F.again_at) F.again_at = now + 2000;
             else if ((Sint32)(now - F.again_at) >= 0) F.again_at = 0, play_address(0);

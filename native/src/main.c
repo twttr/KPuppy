@@ -392,8 +392,8 @@ static void hide(int hidden)
     S.hidden = hidden;
     A.dirty = 1;
     S.ok_at = 0;
-    int away = video_info().cast[0]; /* the TV goes on with it */
-    if (hidden && !video_alone && A.screen == PLAYER && (away || !player_asked())) {
+    int away = video_info().cast[0] || video_floats(); /* the TV goes on with it, or a small window */
+    if (hidden && !video_alone && (A.screen == PLAYER || player_aside()) && (away || !player_asked())) {
         if (!away) player_pause();
     } else if (hidden) player_forget(), player_leave();
 }
@@ -440,8 +440,8 @@ static void fit(void)
 {
     int w = 0, h = 0, high = U.touch && platform_small() ? 780 : 1080, wide = high * 16 / 9;
     SDL_GetWindowSize(S.win, &w, &h);
-    int upright = platform_small() && h > w;
-    if (upright) high = 1173, wide = 660;
+    int upright = h > w;
+    if (upright) high = platform_small() ? 1173 : 1440, wide = platform_small() ? 660 : 1080;
     S.side = platform_side();
     if (upright) h -= S.side;
     else w -= 2 * S.side;
@@ -572,7 +572,7 @@ int main(int argc, char *argv[])
     say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
     S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, getenv("KPUPPY_W") ? atoi(getenv("KPUPPY_W")) : 1920, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
-                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (platform_small() ? SDL_WINDOW_RESIZABLE : 0) | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP)); /* (that's what lets it be turned) */
+                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (platform_touch() == 1 ? SDL_WINDOW_RESIZABLE : 0) | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP)); /* (that's what lets it be turned) */
     if (S.win) fit();
     if (!S.win || !r_init(S.win, W, H, free_part())) {
         say("window or OpenGL ES: %s", SDL_GetError());
@@ -683,18 +683,19 @@ int main(int argc, char *argv[])
             if (moving) break;
         }
         app_tick(now);
-        if (downloads_tick(now, A.screen == PLAYER)) A.dirty = 1;
+        if (downloads_tick(now, A.screen == PLAYER || player_aside())) A.dirty = 1;
         if (A.screen == HOME) rows_tick();
         if (!S.hidden && !scene_covers()) picture_want(now); /* (iOS lets nobody draw in the background) */
         if (A.screen == GRID && grid_tick(now)) A.dirty = 1;
         VideoInfo v = video_info();
-        if (A.screen == PLAYER) {
+        if (A.screen == PLAYER || player_aside()) {
             player_tick(now, &v);
             v = video_info();
         }
         static Uint32 with_us; /* the TV was switched off, and nobody sees the film: not at once, as the next episode takes a moment to get there */
-        if (!S.hidden || v.cast[0]) with_us = now;
-        else if (A.screen == PLAYER && v.state == VIDEO_PLAYING && now - with_us > 5000) player_pause();
+        int floats = video_floats();
+        if (!S.hidden || v.cast[0] || floats == 2) with_us = now;
+        else if (A.screen == PLAYER && v.state == VIDEO_PLAYING && now - with_us > (floats ? 1500 : 5000)) player_pause(); /* (the small window didn't come, or was closed) */
         if (now - second > 1000) { /* the clock, the film's time */
             second = now;
             A.dirty = 1;

@@ -28,6 +28,7 @@ static char done[200];
 #ifndef ITS_OWN_SETTINGS
 Settings settings = { .watching = 1 };
 #endif
+int job_drop(int tag, int a, int b) { return 1; }
 void job_api(const char *path, const char *post, int tag, int a, int b)
 {
     snprintf(jobs[jobs_n].path, sizeof jobs->path, "%s", path);

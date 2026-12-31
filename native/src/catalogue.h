@@ -26,6 +26,7 @@ extern Catalogue G; /* to be read; it's changed by what follows */
 
 /* type: a List's, and it's to stay; name: how it's called; genre 0: all. */
 void catalogue_open(const char *type, const char *name, int genre);
+void catalogue_part(const char *type, const char *name); /* a part of the menu: as it was left, if that's not long ago */
 void catalogue_list(int open, List list, const char *name); /* LIST or CHANNELS */
 void catalogue_search(void);       /* with the words of the last time */
 void catalogue_name(void);         /* a new folder's */

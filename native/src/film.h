@@ -51,6 +51,7 @@ typedef struct {
     int offer; /* the part it's in, or -1 */
     Uint32 offer_at;
     int cast; /* it's on another screen */
+    int aside; /* it's in a small window, with the app's other screens in front */
     int kept, stream; /* kept: it's on the disk (downloads.h); stream: it's to come from the cinema all the same */
     Cue *cue;
     int cues, subs_serial;
@@ -89,4 +90,6 @@ void film_retry(void);            /* once more, after it was given up */
 int film_offers(void);            /* a part can be passed over, or it can begin at another place */
 const char *film_offer_says(void);
 void film_pass_over(void);
+void film_offer_goes(void);       /* it isn't wanted; but the next episode's stays */
+void film_aside(int on);
 #endif

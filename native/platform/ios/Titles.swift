@@ -14,6 +14,11 @@ final class Titles: UINavigationController, UINavigationControllerDelegate {
     private let model: Model
     weak var holds: UIContextMenuInteractionDelegate? // has the menu of a held title
     private var told: [Int] = []
+    fileprivate static let clear: UINavigationBarAppearance = {
+        let it = UINavigationBarAppearance()
+        it.configureWithTransparentBackground()
+        return it
+    }()
 
     init(_ model: Model) {
         self.model = model
@@ -27,9 +32,7 @@ final class Titles: UINavigationController, UINavigationControllerDelegate {
         view.isHidden = true
         view.isUserInteractionEnabled = false
         navigationBar.tintColor = .white
-        let clear = UINavigationBarAppearance()
-        clear.configureWithTransparentBackground()
-        navigationBar.scrollEdgeAppearance = clear
+        navigationBar.scrollEdgeAppearance = Titles.clear
     }
 
     required init?(coder: NSCoder) { nil }
@@ -51,6 +54,7 @@ final class Titles: UINavigationController, UINavigationControllerDelegate {
             if let holds { its.view.addInteraction(UIContextMenuInteraction(delegate: holds)) }
             return its
         }
+        if !ids.isEmpty { view.window?.endEditing(true) } // (the search is another controller's, and would keep its keyboard)
         view.isHidden = false
         view.isUserInteractionEnabled = !ids.isEmpty
         setViewControllers([viewControllers[0]] + all, animated: animated)
@@ -100,9 +104,12 @@ final class PageScreen: UIHostingController<TitleView>, Numbered {
         self.model = model
         super.init(rootView: TitleView(its: its, model: model))
         rootView.passed = { [weak self] in
+            let bar = $0 ? UINavigationBarAppearance() : Titles.clear
             self?.navigationItem.title = $0 ? self?.its.page.name : nil
-            self?.navigationItem.scrollEdgeAppearance = $0 ? UINavigationBarAppearance() : nil // (nil: the clear one of the bar)
+            self?.navigationItem.scrollEdgeAppearance = bar
+            self?.navigationItem.standardAppearance = bar
         }
+        navigationItem.standardAppearance = Titles.clear // (the bar's own would cover the picture as soon as it's scrolled)
         view.backgroundColor = .black
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.backButtonDisplayMode = .minimal

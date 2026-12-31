@@ -56,6 +56,7 @@ internal const val FOLDERS = 3
 internal const val FOLLOW = 4
 internal const val SEEN = 5
 internal const val GOOD = 8
+internal const val BAD = 9
 private const val REMOVE = 10
 
 private val RAIL = 88.dp
@@ -148,12 +149,14 @@ private fun Rows(shown: Shown, large: Boolean, room: PaddingValues) = Surface(Mo
             if (top != Views.toTop) list.animateScrollToItem(0)
             top = Views.toTop
         }
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = room.calculateTopPadding(), bottom = room.calculateBottomPadding() + 16.dp)) {
-            val across = Modifier.padding(start = room.calculateLeftPadding(LayoutDirection.Ltr), end = room.calculateRightPadding(LayoutDirection.Ltr))
-            item(contentType = 0) { Head(shown, across.padding(start = pad, end = 8.dp)) }
-            if (shown.beside.isNotEmpty()) item(contentType = 1) { Beside(shown, across.padding(horizontal = pad)) }
-            if (shown.links.isNotEmpty()) item(contentType = 2) { Links(shown, across.padding(horizontal = pad)) }
-            items(shown.rows, { it.row }, { 3 }) { RowOf(it, shown, large, pad, across, room) }
+        val across = Modifier.padding(start = room.calculateLeftPadding(LayoutDirection.Ltr), end = room.calculateRightPadding(LayoutDirection.Ltr))
+        Column(Modifier.padding(top = room.calculateTopPadding())) {
+            Head(shown, across.padding(start = pad, end = 8.dp))
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = room.calculateBottomPadding() + 16.dp)) {
+                if (shown.beside.isNotEmpty()) item(contentType = 1) { Beside(shown, across.padding(horizontal = pad)) }
+                if (shown.links.isNotEmpty()) item(contentType = 2) { Links(shown, across.padding(horizontal = pad)) }
+                items(shown.rows, { it.row }, { 3 }) { RowOf(it, shown, large, pad, across, room) }
+            }
         }
     }
 }
@@ -203,7 +206,7 @@ private fun RowOf(row: Strip, shown: Shown, large: Boolean, pad: Dp, across: Mod
         val frame = if (large) 350.dp else 300.dp
         if (row.waits) items(4) { Box(Modifier.size(if (row.wide) frame else poster, if (row.wide) frame * 9 / 16 else poster * 3 / 2).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) }
         else items(row.cells) {
-            if (row.wide) Begun(row, it, frame)
+            if (row.wide) Begun(row, it, frame, shown.words.getOrElse(Word.PLAY.ordinal) { "" })
             else if (it.id < 0 && it.picture.isEmpty()) Tile(row, it)
             else Poster(it, poster, Modifier.opens(row, it))
         }
@@ -215,12 +218,12 @@ private fun Modifier.opens(row: Strip, card: Cell) =
     if (card.id > 0) combinedClickable(onLongClick = { Views.menu(row, card) }) { Views.press(row, card) } else clickable { Views.press(row, card) }
 
 @Composable
-private fun Begun(row: Strip, card: Cell, width: Dp) = Column(Modifier.width(width).clip(RoundedCornerShape(16.dp)).opens(row, card)) {
+private fun Begun(row: Strip, card: Cell, width: Dp, play: String) = Column(Modifier.width(width).clip(RoundedCornerShape(16.dp)).opens(row, card)) {
     Box(Modifier.clip(RoundedCornerShape(16.dp))) {
         Picture(card.picture, card.name, width, width * 9 / 16)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
         Row(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 14.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Icon(Icons.play, null, tint = MaterialTheme.colorScheme.onPrimary) }
+            Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { Views.play(row, card) }, Alignment.Center) { Icon(Icons.play, "$play: ${card.name}", tint = MaterialTheme.colorScheme.onPrimary) }
             if (card.done >= 0) LinearProgressIndicator({ card.done / 100f }, Modifier.fillMaxWidth(), trackColor = Color.White.copy(alpha = 0.32f), drawStopIndicator = {})
         }
     }
