@@ -23,6 +23,7 @@ Phones and tablets have an interface of their own now: Material on Android, the 
 - "Play from the start" for a title that was begun: in its menu, on its page, and in the player for the first seconds; begun from the start, the player offers the place it was left at
 - Continue goes to the episode you've begun, not to the first unwatched one; an episode left during its credits counts as watched
 - Series you follow that have new episodes are in a row of their own on the home screen
+- A TV in developer mode no longer asks to sign in once more after it was restarted
 - You're no longer signed out of KinoPub when its server answers wrongly for a moment or the token is renewed twice at once
 - The place in a film is sent once more when the cinema didn't take it, and the settings can't be lost when the TV is switched off while they're written
 - VoKino's posters no longer wait for its slow answers

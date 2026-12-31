@@ -123,11 +123,16 @@ def walk(number, keys, wanted, more):
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":%s}' % more.pop("EXPIRES", "9999999999"))
         server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.asked" % (shots, number), **more))
         second = there and subprocess.Popen([sys.executable, here + "/fake_vokino.py", d, str(port + 100)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.vokino" % (shots, number)))
+        places = more.pop("PLACES", None)  # no folder is named: the sign-in is in the second of two, and the first can be written too
+        if places:
+            os.makedirs(d + "/home/.com.kpuppy.app")
+            os.rename(d + "/tokens.json", d + "/home/.com.kpuppy.app/tokens.json")
+            more = dict(more, KPUPPY_DATA="", HOME=d + "/home", XDG_DATA_HOME=d + "/xdg")
         try:
             script = re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), keys.replace("\n", ""))
             count = iter(range(100))
             script = re.sub("/dev/null", lambda _: "%s/%02d-%02d.ppm" % (shots, number, next(count)), script)
-            env = dict(os.environ, KPUPPY_DATA=d, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_VOKINO="127.0.0.1:%d" % (port + 100), KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **more)
+            env = dict(os.environ, KPUPPY_API="http://127.0.0.1:%d" % port, KPUPPY_VOKINO="127.0.0.1:%d" % (port + 100), KPUPPY_SCRIPT=script, KPUPPY_SKIPS="http://127.0.0.1:%d" % port, ASAN_OPTIONS="detect_leaks=0", **{"KPUPPY_DATA": d, **more})
             if first:  # a run before this one, whose rows and pictures are there at once; then KinoPub may be gone
                 subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1200x24", here + "/../build/host/kpuppy"], env=dict(env, KPUPPY_SCRIPT=before), timeout=120, stdout=subprocess.DEVNULL)
                 if first == "gone":
@@ -231,6 +236,7 @@ RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),
          (RENEW, ["sign-in renewed: status 200", "/v1/user: 403", "!sign-in code", "the end;"], {"KPUPPY_DENIED": "/v1/user"}))
+RUNS += (("1500 quit", ["data in", "home/.com.kpuppy.app", "!sign-in code", "the end;"], {"PLACES": "1"}),)
 if __name__ == "__main__":
     which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one
     with concurrent.futures.ThreadPoolExecutor(3) as pool:

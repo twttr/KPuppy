@@ -400,7 +400,18 @@ static void hide(int hidden)
 
 /* ---- start ---- */
 
-/* Where the sign-in is kept: the first of these that can be written. */
+static int kept_in(const char *dir)
+{
+    static const char *const files[] = { "tokens.json", "vokino.json", "settings.json", "choices.json" };
+    char path[600];
+    for (unsigned i = 0; i < sizeof files / sizeof *files; i++) {
+        snprintf(path, sizeof path, "%s/%s", dir, files[i]);
+        if (access(path, R_OK) == 0) return 1;
+    }
+    return 0;
+}
+
+/* Where the sign-in is kept: of these, where it was written last, else the first that can be written. A TV may open one of them later: webOS in developer mode does, as it starts. */
 static const char *data_dir(const char *base)
 {
     static char dir[500];
@@ -413,15 +424,22 @@ static const char *data_dir(const char *base)
     snprintf(list[3], sizeof list[3], "%sdata", base);
     if (platform_data) strcpy(list[4], platform_data);
     SDL_free(pref);
+    dir[0] = 0;
+    time_t newest = 0;
     for (int i = 0; i < 5; i++) {
         struct stat st;
         if (!list[i][0]) continue;
-        mkdir(list[i], 0700);
+        if (!dir[0]) mkdir(list[i], 0700);
         if (lstat(list[i], &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == geteuid() && access(list[i], W_OK) == 0) {
-            strcpy(dir, list[i]);
-            say("data in %s", dir);
-            return dir;
+            time_t at = kept_in(list[i]) ? st.st_mtime : 0;
+            if (!dir[0] || at > newest) strcpy(dir, list[i]), newest = at;
+            if (!i) break; /* (it was asked for) */
         }
+    }
+    if (dir[0]) {
+        chmod(dir, 0700); /* (that developer mode opens it to all, too) */
+        say("data in %s", dir);
+        return dir;
     }
     say("nowhere to keep the sign-in");
     return "/tmp";
