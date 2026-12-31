@@ -79,6 +79,10 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
     for _ in $(seq 60); do
         adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
         if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
+        if grep -q 'only supports one window' $OUT/kpuppy.log; then # begun anew while it was starting: neither gets a window
+            adb shell am force-stop com.kpuppy.app
+            begin
+        fi
         grep -q 'rows: ' $OUT/kpuppy.log && break
         sleep 1
     done
