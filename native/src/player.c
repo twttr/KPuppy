@@ -711,9 +711,9 @@ void player_draw(const VideoInfo *v)
     if (part > 0) r_shape(x, BAR, fmaxf(10, w * part), 10, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
     if (!P.zone) r_shape(x + w * part - 13, BAR - 8, 26, 26, 13, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
     clock_text(s, sizeof s, at);
-    int till = v->shown && F.seek_to < 0 ? ahead_till() : -1, now_w = put(U.semi, 26, s, x, TIMES, 0, 0, a);
-    if (till >= 0) {
-        snprintf(s, sizeof s, T("в запасе %d с"), till > at ? (till - at) / 1000 : 0);
+    int more = v->shown && F.seek_to < 0 ? ahead_of(at, F.length) : -1, now_w = put(U.semi, 26, s, x, TIMES, 0, 0, a);
+    if (more >= 0) {
+        snprintf(s, sizeof s, T("в запасе %d с"), more / 1000);
         put(U.medium, 26, s, x + now_w + 24, TIMES, 0, 0, a * 0.6f);
     }
     if (F.length > 0) {

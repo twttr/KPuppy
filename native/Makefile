@@ -45,7 +45,7 @@ test:
 	build/host/downloads_test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/film_test -Iplatform test/film_test.c platform/tell_film.c src/film.c src/subs.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/film_test
-	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/ahead_test test/ahead_test.c src/ahead.c src/net.c src/disk.c src/log.c platform/desktop/platform.c platform/pictures.c $(HOST_SDL) -lssl -lcrypto -lm -lpthread -ldl
+	$(CC) $(CFLAGS) $(SANITIZE) -DPACE=400 -o build/host/ahead_test test/ahead_test.c src/ahead.c src/net.c src/disk.c src/log.c platform/desktop/platform.c platform/pictures.c $(HOST_SDL) -lssl -lcrypto -lm -lpthread -ldl
 	python3 test/ahead_test.py build/host/ahead_test
 	$(CC) -shared -fPIC -o build/host/libluna-service2.so.3 test/fake_bus.c
 	ln -sf libluna-service2.so.3 build/host/libglib-2.0.so.0 # the same file, so one copy of what it keeps

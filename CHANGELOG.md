@@ -2,7 +2,7 @@
 
 ## Next
 
-- On the TV films are fetched over three connections at once instead of one, and further ahead: fewer stops where the cinema's server gives each connection only so much. Beside the film's time, while the buttons are shown, is how many seconds of it are there already
+- On the TV films are fetched over several connections at once instead of one, as many as the cinema's server allows, and further ahead: fewer stops where the cinema's server gives each connection only so much. Beside the film's time, while the buttons are shown, is how many seconds of it are there already
 
 ## 2.0.0
 

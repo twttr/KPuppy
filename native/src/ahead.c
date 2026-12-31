@@ -6,14 +6,20 @@
 
 #include <SDL.h>
 #include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { THREADS = 3 };                    /* KinoPub answers more at a time with 429 */
+enum { THREADS = 8, FIRST = 3 };         /* connections: at most, and to begin with. KinoPub answers more than three at a time with 429, other servers take more */
+#ifndef PACE
+#define PACE 4000                        /* ms the speed is measured for before another connection is tried */
+#endif
+enum { AGAIN = 20 };                     /* after so many of those it's tried once more: the network may have changed */
 enum { PART = 2 << 20, SLOTS = 24 };     /* 48 MB: the TV has about 300 to spare while a film plays */
 enum { TRIES = 5 };
 enum { REPORT = 15000 };                 /* ms between lines in the log */
@@ -29,8 +35,58 @@ static int port, film, asked, heard;     /* film: its number, in the addresses; 
 static File *files;
 static int files_n, files_room;
 static Slot slot[SLOTS];
-static Place reads = { -1, 0 };
+static Place reads = { -1, 0 };          /* where the player reads on, and to the byte */
+static long long reads_at;
+static int readers;                      /* the last one's number: it's the one that's fetched ahead for */
+/* shortcut: of a stream whose sound has pieces of its own only one is fetched ahead, the other as it's read; keep a place for each if such are to be sped up */
+static Place waits[8];                   /* what the others read */
 static struct { long long bytes; Uint32 since, busy, each, told; int now; } speed; /* busy: ms with any connection at work; each: of all of them, added up */
+
+/* How many connections: one more as long as that makes it a tenth faster and the server doesn't refuse. Kept for the next film from the same place. */
+static struct {
+    char host[200];
+    int now, most, busy;                 /* busy: threads that have a part to fetch */
+    int more;                            /* the last one is on trial */
+    int rests;                           /* measurements till the next trial */
+    Uint32 broke;                        /* when one was broken off last: the server may still count it */
+    Uint32 from; long long bytes; double was; /* measured from then on; was: before the trial, bytes a ms */
+} pace = { .now = FIRST, .most = THREADS };
+
+static void pace_set(int n, int more, int rests)
+{
+    if (n != pace.now) say("ahead: %d connections", n);
+    pace.now = n;
+    pace.more = more;
+    pace.rests = rests;
+    pace.from = SDL_GetTicks() + PACE / 4; /* a new one needs a moment to get fast */
+    pace.bytes = 0;
+    SDL_CondBroadcast(changed);
+}
+
+static void pace_look(int bytes)
+{
+    Uint32 now = SDL_GetTicks();
+    if (pace.busy < pace.now) pace.from = now, pace.bytes = 0; /* all is there: that's no measure */
+    if ((Sint32)(now - pace.from) < 0) return;
+    pace.bytes += bytes;
+    if (now - pace.from < PACE) return;
+    double is = (double)pace.bytes / (now - pace.from);
+    if (pace.more && is < pace.was * 1.1) pace_set(pace.now - 1, 0, AGAIN);
+    else if (pace.rests > 0 || pace.now >= pace.most) pace_set(pace.now, 0, pace.rests > 0 ? pace.rests - 1 : 0);
+    else pace.was = is, pace_set(pace.now + 1, 1, 0);
+}
+
+/* The server gives nothing to one of them. 1: there will be fewer, so another may take its part later. */
+static int pace_refused(int status)
+{
+    if ((status != 429 && status != 503 && !pace.more) || SDL_GetTicks() - pace.broke < PACE) return 0;
+    if (pace.busy <= pace.now && pace.now > 1) {
+        say("ahead: status %d with %d connections", status, pace.busy);
+        pace.most = pace.busy > 1 ? pace.busy - 1 : 1;
+        if (pace.most < pace.now) pace_set(pace.most, 0, AGAIN);
+    }
+    return pace.busy > pace.now;
+}
 
 static void release(Slot *s)
 {
@@ -46,6 +102,7 @@ static void drop(void)
     for (int i = 0; i < files_n; i++) free(files[i].url);
     files_n = 0;
     reads.file = -1;
+    for (int i = 0; i < 8; i++) waits[i].file = -1;
     film++;
     SDL_CondBroadcast(changed);
 }
@@ -68,13 +125,14 @@ static Slot *find(Place p)
     return NULL;
 }
 
-/* The parts to have, from where the player reads. As many as there are slots, so when one is missing there's a slot for it. */
+/* The parts to have: what the other readers are at, then from where the player reads. As many as there are slots, so when one is missing there's a slot for it. */
 static int wanted(Place *w)
 {
     int n = 0;
-    if (reads.file < 0) return 0;
+    for (int i = 0; i < 8; i++) if (waits[i].file >= 0) w[n++] = waits[i];
+    if (reads.file < 0) return n;
     for (Place p = reads; n < SLOTS && p.file < files_n;) {
-        w[n++] = p;
+        w[n++] = p; /* (one of the others' may be there twice) */
         if ((p.part + 1LL) * PART < files[p.file].size) p.part++;
         else p.file++, p.part = 0;
     }
@@ -114,6 +172,7 @@ static int came(Part *p, size_t len)
     int on = f->film == film && is_wanted((Place){ f->s->file, f->s->part });
     if (on) {
         speed.bytes += (long long)(f->had + len - f->s->len);
+        pace_look((int)(f->had + len - f->s->len));
         f->s->len = f->had + len;
         if (p->whole > 0) files[f->s->file].size = p->whole;
         SDL_CondBroadcast(changed);
@@ -132,7 +191,7 @@ static void count(int by)
     if (now - speed.told < REPORT || !speed.busy || !speed.each) return;
     size_t there = 0;
     for (int i = 0; i < SLOTS; i++) if (slot[i].file >= 0) there += slot[i].len;
-    say("ahead: %.1f Mbit/s in all, %.1f a connection, %.0f MB kept", speed.bytes * 8 / 1000.0 / speed.busy, speed.bytes * 8 / 1000.0 / speed.each, there / 1e6);
+    say("ahead: %.1f Mbit/s in all, %.1f a connection of %d, %.0f MB kept", speed.bytes * 8 / 1000.0 / speed.busy, speed.bytes * 8 / 1000.0 / speed.each, pace.now, there / 1e6);
     speed.bytes = speed.busy = speed.each = 0;
     speed.told = now;
 }
@@ -143,7 +202,7 @@ static int worker(void *arg)
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
     SDL_LockMutex(lock);
     for (;;) {
-        Slot *s = next_part();
+        Slot *s = pace.busy < pace.now ? next_part() : NULL;
         if (!s) {
             SDL_CondWait(changed, lock);
             continue;
@@ -152,6 +211,7 @@ static int worker(void *arg)
         Place at = { s->file, s->part };
         char *url = strdup(files[at.file].url);
         int status = 0;
+        pace.busy++;
         for (int k = 0; url && s->is == COMES; k++) {
             f.had = s->len;
             Part p = { s->b + s->len, PART - s->len, at.part * (long long)PART + (long long)s->len, -1, came, &f };
@@ -162,16 +222,20 @@ static int worker(void *arg)
             count(-1);
             if (f.film != film || !is_wanted(at)) break;
             if (status == 200) s->is = WHOLE;
+            else if (pace_refused(status)) break;
             else if (k + 1 == TRIES || status == 403 || status == 404 || status == 410 || status == -1) s->is = BAD;
             else {
                 SDL_UnlockMutex(lock);
                 SDL_Delay((Uint32)(k + 1) * 500);
                 SDL_LockMutex(lock);
                 if (f.film != film || !is_wanted(at)) break;
+                if (s->len > f.had) k = -1; /* it does come, if with breaks */
             }
         }
+        pace.busy--;
         if (s->is == BAD) say("ahead: a piece didn't come: status %d", status);
-        if (s->is == COMES) s->is = FREE, s->file = -1; /* nobody waits for it any more */
+        if (f.film != film || !is_wanted(at)) pace.broke = SDL_GetTicks();
+        if (s->is == COMES) s->is = FREE, s->file = -1; /* nobody waits for it any more, or it's for another to fetch */
         release(s);
         free(url);
         SDL_CondBroadcast(changed);
@@ -194,14 +258,28 @@ static void go_there(int c, const char *url)
     if (n < (int)sizeof head) put(c, head, (size_t)n);
 }
 
+/* How a file's name ends, with its dot; ".bin" if it doesn't say. */
+static void ending(const char *url, char *end, size_t cap)
+{
+    const char *stop = url + strcspn(url, "?#"), *dot = stop;
+    while (dot > url && *dot != '.' && *dot != '/') dot--;
+    size_t n = (size_t)(stop - dot);
+    snprintf(end, cap, "%.*s", *dot == '.' && n > 1 && n < cap && strspn(dot + 1, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") >= n - 1 ? (int)n : 4, *dot == '.' && n > 1 && n < cap ? dot : ".bin");
+}
+
+static int is_gone(int c)
+{
+    char b;
+    ssize_t k = recv(c, &b, 1, MSG_PEEK | MSG_DONTWAIT);
+    return !k || (k < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+}
+
 /* A line's address, as one of this server's. list: it's a playlist; begins, lasts: as a File's. */
 static void ours(FILE *to, const char *base, const char *name, size_t n, int of, int list, double begins, double lasts)
 {
-    char url[2048], end[8] = ".ts";
+    char url[2048], end[8];
     net_beside(base, name, n, url, sizeof url);
-    const char *stop = url + strcspn(url, "?#"), *dot = stop;
-    while (dot > url && *dot != '.' && *dot != '/') dot--;
-    if (*dot == '.' && stop - dot > 1 && stop - dot < (long)sizeof end) snprintf(end, sizeof end, "%.*s", (int)(stop - dot), dot);
+    ending(url, end, sizeof end);
     SDL_LockMutex(lock);
     int k = of == film ? add(url, begins, lasts) : -1;
     SDL_UnlockMutex(lock);
@@ -251,21 +329,40 @@ static void playlist(int c, const char *url, int of)
     free(a.body);
 }
 
+static const char *kind(const char *url)
+{
+    static const struct { const char *end, *is; } all[] = { { ".ts", "video/mp2t" }, { ".mp4", "video/mp4" }, { ".m4s", "video/mp4" }, { ".mkv", "video/x-matroska" } };
+    char end[8];
+    ending(url, end, sizeof end);
+    for (unsigned i = 0; i < sizeof all / sizeof *all; i++) if (!strcasecmp(end, all[i].end)) return all[i].is;
+    return "application/octet-stream";
+}
+
 /* to -1: to its end. */
 static void piece(int c, const char *url, int of, int k, long long from, long long to, int range)
 {
-    int begun = 0, on = 1;
+    int begun = 0, on = 1, wait = -1;
     SDL_LockMutex(lock);
+    const int me = ++readers;
     for (long long at = from; on && of == film && (to < 0 || at <= to);) {
         Place p = { k, (int)(at / PART) };
         size_t off = (size_t)(at % PART);
-        if (reads.file != p.file || reads.part != p.part) {
+        if (me == readers) {
+            int moved = reads.file != p.file || reads.part != p.part;
             reads = p;
-            SDL_CondBroadcast(changed);
+            reads_at = at;
+            if (moved) SDL_CondBroadcast(changed);
+        } else {
+            for (int i = 0; i < 8 && wait < 0; i++) if (waits[i].file < 0) wait = i;
+            if (wait >= 0 && (waits[wait].file != p.file || waits[wait].part != p.part)) {
+                waits[wait] = p;
+                SDL_CondBroadcast(changed);
+            }
         }
         Slot *s = find(p);
         if (!s || (s->is == COMES && s->len <= off)) {
-            SDL_CondWait(changed, lock);
+            SDL_CondWaitTimeout(changed, lock, 500);
+            on = !is_gone(c); /* (after a jump the player leaves the old place) */
             continue;
         }
         if (s->len <= off) { /* it's bad, or there's no such place in the file */
@@ -282,7 +379,7 @@ static void piece(int c, const char *url, int of, int k, long long from, long lo
             if (to < 0 || to >= size) to = size - 1;
             if (range) snprintf(part, sizeof part, "Content-Range: bytes %lld-%lld/%lld\r\n", from, to, size);
             int h = snprintf(head, sizeof head, "HTTP/1.1 %s\r\nContent-Type: %s\r\nAccept-Ranges: bytes\r\n%sContent-Length: %lld\r\nConnection: close\r\n\r\n",
-                             range ? "206 Partial Content" : "200 OK", strstr(url, ".mp4") || strstr(url, ".m4s") ? "video/mp4" : "video/mp2t", part, to - from + 1);
+                             range ? "206 Partial Content" : "200 OK", kind(url), part, to - from + 1);
             on = begun = put(c, head, (size_t)h);
         }
         if ((long long)n > to - at + 1) n = (size_t)(to - at + 1);
@@ -293,6 +390,8 @@ static void piece(int c, const char *url, int of, int k, long long from, long lo
         release(s);
     }
     int mine = of == film;
+    if (mine && wait >= 0) waits[wait].file = -1;
+    SDL_CondBroadcast(changed);
     SDL_UnlockMutex(lock);
     if (!begun && on && mine) go_there(c, url);
 }
@@ -350,6 +449,7 @@ static int begin(void)
     lock = SDL_CreateMutex();
     changed = SDL_CreateCond();
     for (int i = 0; i < SLOTS; i++) slot[i].file = -1;
+    for (int i = 0; i < 8; i++) waits[i].file = -1;
     SDL_DetachThread(SDL_CreateThread(serve, "kpuppy-serve", (void *)(intptr_t)s));
     for (int i = 0; i < THREADS; i++) SDL_DetachThread(SDL_CreateThread(worker, "kpuppy-ahead", NULL));
     port = ntohs(at.sin_port);
@@ -359,34 +459,50 @@ static int begin(void)
 const char *ahead_url(const char *url)
 {
     static char own[60];
+    char end[8];
     ahead_stop();
-    if (!strstr(url, ".m3u8") || (!port && !begin())) return url;
+    if (strncmp(url, "http", 4) || (!port && !begin())) return url;
+    if (strstr(url, ".m3u8")) strcpy(end, ".m3u8");
+    else ending(url, end, sizeof end);
     SDL_LockMutex(lock);
+    const char *host = strstr(url, "://");
+    size_t n = host ? strcspn(host + 3, "/") : 0;
+    if (host && (n >= sizeof pace.host || strncmp(pace.host, host + 3, n) || pace.host[n])) {
+        snprintf(pace.host, sizeof pace.host, "%.*s", (int)n, host + 3);
+        pace.most = THREADS;
+        pace_set(FIRST, 0, 0);
+    } else pace_set(pace.now, 0, pace.rests); /* (a trial that was cut off doesn't count) */
     int is = asked && !heard ? -1 : add(url, 0, 0); /* the player never came for the last one: it can't reach this server */
     asked = is >= 0;
     heard = 0;
-    snprintf(own, sizeof own, "http://127.0.0.1:%d/%d/%d.m3u8", port, film, is);
+    snprintf(own, sizeof own, "http://127.0.0.1:%d/%d/%d%s", port, film, is, end);
     SDL_UnlockMutex(lock);
     say("ahead: %s", is < 0 ? "not used, the player gets the stream itself" : "the stream goes through the app");
     return is < 0 ? url : own;
 }
 
-int ahead_till(void)
+int ahead_of(int at, int length)
 {
     if (!port) return -1;
     double till = -1;
+    int file = 0;
     SDL_LockMutex(lock);
-    for (Place p = reads; p.file >= 0 && p.file < files_n && (p.file != reads.file || files[p.file].lasts > 0);) {
+    if (reads.file >= 0 && reads.file < files_n) file = files[reads.file].lasts <= 0;
+    if (file && (reads.file || files[0].size <= 0)) file = -1; /* (a key of the stream's, or its head) */
+    for (Place p = reads; file >= 0 && p.file >= 0 && p.file < files_n;) {
         const File *f = &files[p.file];
         const Slot *s = find(p);
         long long there = p.part * (long long)PART + (s ? (long long)s->len : 0);
-        till = f->begins + (f->size > 0 ? f->lasts * (double)there / (double)f->size : 0);
+        if (file) till = there > reads_at ? length / 1000.0 * (double)(there - reads_at) / (double)f->size : 0;
+        else till = f->begins + (f->size > 0 ? f->lasts * (double)there / (double)f->size : 0);
         if (!s || s->is != WHOLE) break;
         if (there < f->size) p.part++;
         else p.file++, p.part = 0;
     }
     SDL_UnlockMutex(lock);
-    return till < 0 ? -1 : (int)(till * 1000);
+    if (till < 0) return -1;
+    int ms = (int)(till * 1000) - (file ? 0 : at);
+    return ms > 0 ? ms : 0;
 }
 
 void ahead_stop(void)
