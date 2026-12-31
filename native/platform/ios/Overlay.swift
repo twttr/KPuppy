@@ -7,6 +7,7 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
     private let model = Model()
     private let menu = UITabBarController()
     private var pages: [UIViewController] = []
+    private lazy var titles = Titles(model)
     private var told = -1             // the tab the app says is open
     private var shows = false
 
@@ -50,6 +51,11 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
         addSubview(menu.view)
         root.view.addSubview(self) // (in the window itself no menu would open: it needs a controller above it)
         menu.didMove(toParent: root)
+        root.addChild(titles)
+        titles.view.frame = bounds
+        titles.view.autoresizingMask = autoresizingMask
+        addSubview(titles.view)
+        titles.didMove(toParent: root)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -62,7 +68,9 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
     private func take(_ o: [String: Any], bar: Bool, covers: Bool) {
         let tab = o["tab"] as? Int ?? 0
         name(o["tabs"] as? [String] ?? [])
-        model.take(o, tab: tab, covers: covers)
+        let open = o["pages"] as? [Int] ?? []
+        model.take(o, tab: tab, covers: covers, page: !open.isEmpty)
+        titles.take(open, (o["page"] as? [String: Any]).map(TitlePage.init), animated: shows)
         backgroundColor = covers ? .black : .clear // (else the drawn screen that was there shows through as the rows fade in)
         if tab != told, pages.indices.contains(tab) {
             told = tab
@@ -97,6 +105,7 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
     override func hitTest(_ at: CGPoint, with event: UIEvent?) -> UIView? {
         guard shows, let v = super.hitTest(at, with: event) else { return nil }
         if model.busy { return self }
+        if v.isDescendant(of: titles.view) { return v }
         // the menu's own; all else is the rows', or what's drawn under them
         let page = pages.first { v.isDescendant(of: $0.view) || $0.view.isDescendant(of: v) }
         return page == nil && v !== self || model.open != nil ? v : nil

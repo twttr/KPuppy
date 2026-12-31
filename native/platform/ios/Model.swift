@@ -52,8 +52,71 @@ struct Held: Equatable {
     }
 }
 
+struct Does: Equatable, Identifiable {
+    let id: Int, name: String, on: Bool // id: of page.h
+    static func all(_ a: Any?) -> [Does] { (a as? [[Any]] ?? []).map { Does(id: $0[0] as? Int ?? 0, name: $0[1] as? String ?? "", on: $0[2] as? Int ?? 0 != 0) } }
+}
+
+/** done: of 100, where it was left; got: of 100, how much of it is on the device; -1: nothing. */
+struct Episode: Equatable, Identifiable {
+    let id: Int, season: Int, done: Int, seen: Bool, got: Int
+    let name: String, note: String, picture: String
+
+    init(_ a: [Any]) {
+        id = a[0] as? Int ?? 0
+        season = a[1] as? Int ?? 0
+        done = a[2] as? Int ?? -1
+        seen = a[3] as? Int ?? 0 != 0
+        got = a[4] as? Int ?? -1
+        name = a[5] as? String ?? ""
+        note = a[6] as? String ?? ""
+        picture = a[7] as? String ?? ""
+    }
+}
+
+struct Season: Equatable { let name: String, mark: String }
+struct Offer: Equatable { let name: String, lines: [Part] } // a line's id: 1: it's what's chosen
+
+/** A title's page. */
+struct TitlePage: Equatable {
+    let id: Int, known: Bool, name: String, original: String, picture: String, plot: String, facts: [String], rates: [String]
+    let main: Does?, does: [Does], votes: [Does], more: [Does], got: Int
+    let seasons: [Season], next: Int, marks: Bool, loads: Bool, episodes: [Episode]
+    let people: [Part], who: String, likes: [Cell], times: Int, folders: [Part], offer: Offer? // a person's id: 1: they direct
+
+    init(_ o: [String: Any]) {
+        func text(_ name: String) -> String { o[name] as? String ?? "" }
+        func number(_ name: String) -> Int { o[name] as? Int ?? -1 }
+        func yes(_ name: String) -> Bool { o[name] as? Bool ?? false }
+        id = number("id")
+        known = yes("known")
+        name = text("name")
+        original = text("original")
+        picture = text("picture")
+        plot = text("plot")
+        facts = o["facts"] as? [String] ?? []
+        rates = o["rates"] as? [String] ?? []
+        main = Does.all(o["main"]).first
+        does = Does.all(o["does"])
+        votes = Does.all(o["votes"])
+        more = Does.all(o["more"])
+        got = number("got")
+        seasons = (o["seasons"] as? [[String]] ?? []).map { Season(name: $0[0], mark: $0[1]) }
+        next = number("next")
+        marks = yes("marks")
+        loads = yes("loads")
+        episodes = (o["episodes"] as? [[Any]] ?? []).map(Episode.init)
+        people = Part.all(o["people"])
+        who = text("who")
+        likes = (o["likes"] as? [[Any]] ?? []).map(Cell.init)
+        times = number("times")
+        folders = Part.all(o["folders"])
+        offer = (o["offer"] as? [String: Any]).map { Offer(name: $0["name"] as? String ?? "", lines: Part.all($0["lines"])) }
+    }
+}
+
 /** The place of a word among those told, as tell.c puts them. */
-enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo }
+enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back }
 
 final class Model: ObservableObject {
     @Published var tabs: [Shown] = Array(repeating: Shown(), count: 4)
@@ -65,11 +128,13 @@ final class Model: ObservableObject {
 
     func word(_ w: Word) -> String { w.rawValue < words.count ? words[w.rawValue] : "" }
 
-    func take(_ o: [String: Any], tab: Int, covers: Bool) {
+    /** page: a title's is open, over the rows, which stay as they were. */
+    func take(_ o: [String: Any], tab: Int, covers: Bool, page: Bool) {
         func set<T: Equatable>(_ at: ReferenceWritableKeyPath<Model, T>, _ to: T) { if self[keyPath: at] != to { self[keyPath: at] = to } }
         set(\.words, o["words"] as? [String] ?? [])
         set(\.said, covers ? o["said"] as? String ?? "" : "")
         set(\.busy, covers && o["busy"] as? Bool ?? false)
+        if page { return }
         if covers, tabs.indices.contains(tab) {
             set(\.tabs[tab], Shown(title: o["title"] as? String ?? "", part: o["part"] as? Int ?? -1, beside: Part.all(o["beside"]), links: Part.all(o["links"]),
                                    rows: (o["rows"] as? [[String: Any]] ?? []).map(Strip.init)))

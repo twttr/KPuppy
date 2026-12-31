@@ -24,7 +24,7 @@ struct Rows: View {
                     .onChange(of: model.toTop) { _ in withAnimation { to.scrollTo("top", anchor: .bottom) } }
                 }
                 .id(shown.part)
-                over
+                Over(model: model)
             }
         }
         .animation(.easeOut(duration: 0.2), value: open)
@@ -73,7 +73,13 @@ struct Rows: View {
         .frame(maxWidth: 560).padding(.horizontal, pad)
     }
 
-    @ViewBuilder private var over: some View {
+}
+
+/** What's said, or awaited, over a screen. */
+struct Over: View {
+    @ObservedObject var model: Model
+
+    @ViewBuilder var body: some View {
         if !model.said.isEmpty {
             Text(model.said).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 12)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -100,7 +106,7 @@ private struct Account: View {
     }
 }
 
-private struct Pressed: ButtonStyle {
+struct Pressed: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1).opacity(configuration.isPressed ? 0.8 : 1).animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
@@ -155,7 +161,7 @@ private struct Begun: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Picture(cell, size).id(cell.picture).overlay {
+            Picture(cell.picture, size).id(cell.picture).overlay {
                 LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.6), location: 1)], startPoint: .top, endPoint: .bottom)
             }
             .overlay(alignment: .bottomLeading) {
@@ -183,11 +189,11 @@ private struct Begun: View {
     }
 }
 
-private struct Poster: View {
+struct Poster: View {
     let cell: Cell, size: CGSize
 
     var body: some View {
-        Picture(cell, size, named: true).id(cell.picture).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).overlay(alignment: .topTrailing) {
+        Picture(cell.picture, size, named: cell.name).id(cell.picture).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).overlay(alignment: .topTrailing) {
             if cell.badge > 0 {
                 Text("+\(cell.badge)").font(.footnote.bold()).foregroundStyle(.white).padding(.horizontal, 8).frame(minHeight: 24)
                     .background(Color(red: 0.851, green: 0.149, blue: 0.227), in: Capsule()).padding(8)
@@ -210,22 +216,21 @@ private struct Tile: View {
     }
 }
 
-/** named: its name stands there till the picture has come. With another address it's to be another view (.id), as the shot is the view's own. */
-private struct Picture: View {
-    private let cell: Cell, size: CGSize, named: Bool
+/** named: its name stands there till the picture has come. With another address or size it's to be another view (.id), as the shot is the view's own. */
+struct Picture: View {
+    private let size: CGSize, named: String?
     @StateObject private var shot: Shot
 
-    init(_ cell: Cell, _ size: CGSize, named: Bool = false) {
-        self.cell = cell
+    init(_ url: String, _ size: CGSize, named: String? = nil) {
         self.size = size
         self.named = named
-        _shot = StateObject(wrappedValue: Shot(cell.picture, size))
+        _shot = StateObject(wrappedValue: Shot(url, size))
     }
 
     var body: some View {
         Color(white: 0.13).overlay(alignment: .topLeading) {
             if let image = shot.image { Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: size.width, height: size.height) }
-            else if named { Text(cell.name).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading).padding(10) }
+            else if let named { Text(named).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading).padding(10) }
         }
         .frame(width: size.width, height: size.height).clipped()
         .onAppear { shot.want() }.onDisappear { shot.leave() }

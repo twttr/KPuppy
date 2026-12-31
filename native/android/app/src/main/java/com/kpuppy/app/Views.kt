@@ -50,8 +50,8 @@ private fun JSONArray.cell() = Cell(getInt(0), getInt(1), getInt(2), getInt(3), 
 private fun JSONObject.said(name: String) = getJSONArray(name).each { a, i -> a.getString(i) }
 private fun JSONObject.ticked(name: String) = getJSONArray(name).each { a, i -> a.getJSONArray(i).let { (it.getInt(0) != 0) to it.getString(1) } }
 private fun JSONObject.does(name: String) = getJSONArray(name).each { a, i -> a.getJSONArray(i).let { Does(it.getInt(0), it.getString(1), it.getInt(2) != 0) } }
-private fun page(o: JSONObject) = TitlePage(
-    o.getInt("id"), o.getBoolean("known"), o.getJSONArray("under").each { a, i -> a.getInt(i) }, o.getString("name"), o.getString("original"), o.getString("picture"), o.getString("plot"), o.said("facts"), o.said("rates"),
+private fun page(o: JSONObject, under: List<Int>) = TitlePage(
+    o.getInt("id"), o.getBoolean("known"), under, o.getString("name"), o.getString("original"), o.getString("picture"), o.getString("plot"), o.said("facts"), o.said("rates"),
     o.does("main"), o.does("does"), o.does("votes"), o.does("more"), o.getInt("got"),
     o.getJSONArray("seasons").each { a, i -> a.getJSONArray(i).let { Season(it.getString(0), it.getString(1)) } }, o.getInt("next"), o.getBoolean("marks"), o.getBoolean("loads"),
     o.getJSONArray("episodes").each { a, i -> a.getJSONArray(i).let { Episode(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3) != 0, it.getInt(4), it.getString(5), it.getString(6), it.getString(7)) } },
@@ -93,7 +93,7 @@ object Views {
         o.optJSONObject("held")?.let { h ->
             Held(h.getString("name"), h.getBoolean("known"), h.getInt("times"), h.parts("does"), h.ticked("folders"))
         },
-        o.optJSONObject("page")?.let(::page),
+        o.optJSONObject("page")?.let { page(it, o.getJSONArray("pages").each { a, i -> a.getInt(i) }.dropLast(1)) },
     )
 
     /** What was pressed since is done here; if nothing was, it's waited for so long. */

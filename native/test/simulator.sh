@@ -43,12 +43,12 @@ shot 1-home 'rows: as the cinema has them' 5
 xcrun simctl terminate "$SIM" $ID
 mv $OUT/kpuppy.log $OUT/first.log
 # the catalogue's rows; "My list", and a film from it; a film's page; the film from its start; its bar shown, and a jump by it; the list of TVs
-script="30000 tab 1;38000 tab 2;39000 said /v1/bookmarks: 200;45000 press 0,0;46000 said items/similar;75000 tap 568,689;80000 said playing, shown;120000 tap 900,300;122000 tap 1240,1048;134000 tap 900,300;136000 tap 1800,80;160000 quit"
+script="30000 tab 1;38000 tab 2;39000 said /v1/bookmarks: 200;45000 press 0,0;46000 said items/similar;75000 does 1;80000 said playing, shown;120000 tap 900,300;122000 tap 1240,1048;134000 tap 900,300;136000 tap 1800,80;160000 quit"
 # the same on a phone, which stands upright: 660 wide, and the film's bar is so far from the foot, its buttons taking two rows
 if [ -n "${2:-}" ]; then
     read -r wide high top <<< "$(sed -n 's/.*the screen: \([0-9]*\) x .*drawn as 660 x \([0-9]*\), \([0-9]*\) free.*/\1 \2 \3/p' $OUT/first.log | tail -1)"
     bar=$((high - top * 660 / wide * 34 / 47 - 283))
-    script="30000 tab 1;38000 tab 2;39000 said /v1/bookmarks: 200;45000 press 0,0;46000 said items/similar;75000 tap 200,776;80000 said playing, shown;120000 tap 330,300;122000 tap 500,$bar;134000 tap 330,300;136000 tap 560,80;160000 quit"
+    script="30000 tab 1;38000 tab 2;39000 said /v1/bookmarks: 200;45000 press 0,0;46000 said items/similar;75000 does 1;80000 said playing, shown;120000 tap 330,300;122000 tap 500,$bar;134000 tap 330,300;136000 tap 560,80;160000 quit"
 fi
 export SIMCTL_CHILD_KPUPPY_SCRIPT=$script
 xcrun simctl launch --stdout="$PWD/$OUT/out.log" --stderr="$PWD/$OUT/kpuppy.log" "$SIM" $ID

@@ -169,9 +169,7 @@ static void episodes(cJSON *in, const Page *p)
 /* The page of a title. */
 static void page(cJSON *in, const Page *p)
 {
-    cJSON *o = cJSON_AddObjectToObject(in, "page"), *under = array(o, "under"), *people = array(o, "people"), *likes = array(o, "likes");
-    Page *all[50];
-    for (int i = title_pages(all, sizeof all / sizeof *all) - 1; i > 0; i--) number(under, all[i]->serial);
+    cJSON *o = cJSON_AddObjectToObject(in, "page"), *people = array(o, "people"), *likes = array(o, "likes");
     cJSON_AddNumberToObject(o, "id", p->serial);
     cJSON_AddBoolToObject(o, "known", p->t.it.detailed);
     about(o, p);
@@ -214,13 +212,15 @@ static void page(cJSON *in, const Page *p)
 const char *tell(const Scene *s, int bar, const char *said, int busy)
 {
     static char *was;
-    cJSON *o = cJSON_CreateObject(), *words = array(o, "words"), *tabs = array(o, "tabs");
+    cJSON *o = cJSON_CreateObject(), *words = array(o, "words"), *tabs = array(o, "tabs"), *pages = array(o, "pages");
+    Page *open[50];
     if (!s || s->page) held = NULL;
     cJSON_AddBoolToObject(o, "covers", s != NULL);
     cJSON_AddBoolToObject(o, "bar", bar);
     cJSON_AddBoolToObject(o, "busy", busy);
     cJSON_AddStringToObject(o, "said", said);
     cJSON_AddNumberToObject(o, "tab", scene_tab());
+    for (int i = title_pages(open, sizeof open / sizeof *open) - 1; i >= 0; i--) number(pages, open[i]->serial); /* the one on top last; they stay open under a film too */
     for (int i = 0; i < TABS; i++) word(tabs, scene_tab_name(i));
     /* in the order of Word, in Views.kt and Model.swift */
     const char *const all[] = { T("Все"), T("Отмена"), T("Создать"), T("Новая папка закладок"), T("Название папки"), T("В закладки"), T("Отметки о просмотре тоже пропадут"),
