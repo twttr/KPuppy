@@ -1,6 +1,6 @@
 {
   "id": "com.kpuppy.app",
-  "version": "1.4.1",
+  "version": "2.0.0",
   "vendor": "KPuppy",
   "type": "native",
   "main": "kpuppy",

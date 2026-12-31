@@ -1,33 +1,33 @@
 # Changelog
 
-## Next
+## 2.0.0
 
+Phones and tablets have an interface of their own now: Material on Android, the system's own on an iPhone and an iPad. The TV keeps its own.
+
+### Phones and tablets
+
+- The menu has four parts: Home, Catalogue, My list with the downloads and the settings, and Search. Home begins with what you watched last, each with a frame, the episode and how much of it is left; the round button there plays at once
+- A film's or a series' page has one main button that says what it goes on with, four actions under it and the rest behind "⋯"; the episodes are a list by season
+- The catalogue is one grid with its filters over it: the order, the genre, the year, the country, the rating and 4K. The search has the device's own keyboard, remembers what you looked for lately and offers the genres
+- The player has the device's own buttons and bar, and one panel for the voice, the subtitles and the quality
+- KinoPub's films and episodes can be downloaded, in the quality and with the voice you choose, and watched without a network. A download can be paused. The app opens in "Downloads" when the cinema doesn't answer
+- A film can be sent to a TV: from an iPad or an iPhone by AirPlay, from Android to a Chromecast. The phone or the tablet is then its remote. The subtitles aren't shown on the TV yet
+- KPuppy works on phones, not only on tablets, and all of them can be held upright or sideways
 - KPuppy runs on an iPad and an iPhone. There's no package for it to download yet: it's built and signed with an Apple account of your own
-- On a phone everything is drawn larger, the menu is a bar at the foot, and on an iPhone the picture behind it all goes to the screen's edges, under the camera too. It can be held upright or sideways, and turned while a film plays
-- Phones and tablets get a look of their own, first Home, the catalogue's rows, "My list" and the menu: Material on Android, the system's own on an iPhone and an iPad. The menu has four parts: Home, Catalogue, My list with the downloads and the settings, and Search
-- A tablet can be held upright too
-- VoKino's posters no longer wait for its slow answers, and the catalogue is there as you left it when you come back within ten minutes
-- There Home begins with what you watched last, films and series, each with a frame, the episode and how much of it is left
-- A film's or a series' page there has one main button that says what it goes on with, four actions under it and the rest behind "⋯"; the episodes are a list by season, on a tablet beside the description
-- The catalogue there is one grid of titles with its filters over it: the order, the genre, the year, the country, the rating and 4K. The search has the device's own keyboard, remembers what you looked for lately and offers the genres
-- The downloads and the settings are there as the device's own lists
-- The player there has the device's own buttons and bar, and one panel for the voice, the subtitles and the quality. While the film is on a TV, a phone or a tablet held upright is its remote. A TV can also be chosen on a title's page
-- KinoPub's films and episodes can be downloaded to an iPad, an iPhone and an Android tablet or phone, in the quality and with the voice you choose, and watched without a network. They're in "Downloads", where the app opens when the cinema doesn't answer
-- A download can be paused and gone on with: press it in "Downloads"
-- On a phone or a tablet the round button of a card in "Continue watching" plays at once; the rest of the card opens the title's page
 - On an iPad and an iPhone a film goes on in a small window when the app goes behind another, and a button in the player puts it there while you look for something else in the app
+- When a device can't show a video's picture, the next quality or source is tried, and the app says which
+- Back on Android's home screen quits at the second press, and Android no longer copies the app's files to a Google backup
+
+### Everywhere, the TV too
+
+- "Play from the start" for a title that was begun: in its menu, on its page, and in the player for the first seconds; begun from the start, the player offers the place it was left at
+- Continue goes to the episode you've begun, not to the first unwatched one; an episode left during its credits counts as watched
 - Series you follow that have new episodes are in a row of their own on the home screen
-- In the view for fingers a new bookmark folder is named in a small window with the device's keyboard
-- In the view for fingers a film can be sent to a TV by the button in the player's corner: from an iPad or an iPhone by AirPlay, from Android to a Chromecast. The subtitles aren't shown there yet
 - You're no longer signed out of KinoPub when its server answers wrongly for a moment or the token is renewed twice at once
 - The place in a film is sent once more when the cinema didn't take it, and the settings can't be lost when the TV is switched off while they're written
-- Continue goes to the episode you've begun, not to the first unwatched one; an episode left during its credits counts as watched
+- VoKino's posters no longer wait for its slow answers
+- Posters come sooner while a list is scrolled fast
 - Subtitles' long lines are broken instead of running off the screen
-- The hints in the view for fingers speak of taps, not of the remote's keys
-- Posters come sooner while a list is scrolled fast, and less memory is held by pictures on Android
-- Android no longer copies the app's files to a Google backup
-- "Play from the start" for a title that was begun: in its menu, on its page, and in the player for the first seconds; begun from the start, the player offers the place it was left at
-- In the view for fingers Back on the home screen quits at the second press
 - After a film the page's focus is on what's next; Back from how subtitles look returns to their list
 - In the player the yellow key opens the qualities, and the buttons for the voices, the subtitles and the qualities have the colour of their key. The blue key shows the log everywhere
 
