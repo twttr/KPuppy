@@ -18,7 +18,7 @@ enum { PART = 2 << 20, SLOTS = 24 };     /* 48 MB: the TV has about 300 to spare
 enum { TRIES = 5 };
 enum { REPORT = 15000 };                 /* ms between lines in the log */
 
-typedef struct { char *url; long long size; /* -1: not known yet */ } File;
+typedef struct { char *url; long long size; /* -1: not known yet */ double begins, lasts; /* s of the film; lasts 0: it's none of its pieces */ } File;
 enum { FREE, COMES, WHOLE, BAD };
 typedef struct { int file, part, is, users; size_t len; char *b; } Slot; /* file -1: of no use any more */
 typedef struct { int file, part; } Place;
@@ -50,7 +50,7 @@ static void drop(void)
     SDL_CondBroadcast(changed);
 }
 
-static int add(const char *url)
+static int add(const char *url, double begins, double lasts)
 {
     if (files_n == files_room) {
         File *more = realloc(files, (size_t)(files_room + 500) * sizeof *more);
@@ -58,7 +58,7 @@ static int add(const char *url)
         files = more;
         files_room += 500;
     }
-    files[files_n] = (File){ strdup(url), -1 };
+    files[files_n] = (File){ strdup(url), -1, begins, lasts };
     return files[files_n].url ? files_n++ : -1;
 }
 
@@ -194,8 +194,8 @@ static void go_there(int c, const char *url)
     if (n < (int)sizeof head) put(c, head, (size_t)n);
 }
 
-/* A line's address, as one of this server's. list: it's a playlist. */
-static void ours(FILE *to, const char *base, const char *name, size_t n, int of, int list)
+/* A line's address, as one of this server's. list: it's a playlist; begins, lasts: as a File's. */
+static void ours(FILE *to, const char *base, const char *name, size_t n, int of, int list, double begins, double lasts)
 {
     char url[2048], end[8] = ".ts";
     net_beside(base, name, n, url, sizeof url);
@@ -203,7 +203,7 @@ static void ours(FILE *to, const char *base, const char *name, size_t n, int of,
     while (dot > url && *dot != '.' && *dot != '/') dot--;
     if (*dot == '.' && stop - dot > 1 && stop - dot < (long)sizeof end) snprintf(end, sizeof end, "%.*s", (int)(stop - dot), dot);
     SDL_LockMutex(lock);
-    int k = of == film ? add(url) : -1;
+    int k = of == film ? add(url, begins, lasts) : -1;
     SDL_UnlockMutex(lock);
     fprintf(to, "/%d/%d%s", of, k, list ? ".m3u8" : end);
 }
@@ -222,6 +222,7 @@ static void playlist(int c, const char *url, int of)
     }
     char *own = NULL, head[200];
     size_t own_n = 0;
+    double at = 0, lasts = 0;
     FILE *to = open_memstream(&own, &own_n);
     while (to && *s) {
         size_t n = strcspn(s, "\r\n");
@@ -229,12 +230,17 @@ static void playlist(int c, const char *url, int of)
         if (key && key < s + n) {
             size_t name = strcspn(key += 5, "\"");
             fprintf(to, "%.*s", (int)(key - s), s);
-            ours(to, url, key, name, of, streams);
+            ours(to, url, key, name, of, streams, at, 0);
             fprintf(to, "%.*s\n", (int)(s + n - key - (long)name), key + name);
         } else if (n && *s != '#') {
-            ours(to, url, s, n, of, streams);
+            ours(to, url, s, n, of, streams, at, lasts);
             fputc('\n', to);
-        } else if (n) fprintf(to, "%.*s\n", (int)n, s);
+            at += lasts;
+            lasts = 0;
+        } else if (n) {
+            if (!strncmp(s, "#EXTINF:", 8)) lasts = atof(s + 8);
+            fprintf(to, "%.*s\n", (int)n, s);
+        }
         s += n;
         s += strspn(s, "\r\n");
     }
@@ -356,13 +362,31 @@ const char *ahead_url(const char *url)
     ahead_stop();
     if (!strstr(url, ".m3u8") || (!port && !begin())) return url;
     SDL_LockMutex(lock);
-    int is = asked && !heard ? -1 : add(url); /* the player never came for the last one: it can't reach this server */
+    int is = asked && !heard ? -1 : add(url, 0, 0); /* the player never came for the last one: it can't reach this server */
     asked = is >= 0;
     heard = 0;
     snprintf(own, sizeof own, "http://127.0.0.1:%d/%d/%d.m3u8", port, film, is);
     SDL_UnlockMutex(lock);
     say("ahead: %s", is < 0 ? "not used, the player gets the stream itself" : "the stream goes through the app");
     return is < 0 ? url : own;
+}
+
+int ahead_till(void)
+{
+    if (!port) return -1;
+    double till = -1;
+    SDL_LockMutex(lock);
+    for (Place p = reads; p.file >= 0 && p.file < files_n && (p.file != reads.file || files[p.file].lasts > 0);) {
+        const File *f = &files[p.file];
+        const Slot *s = find(p);
+        long long there = p.part * (long long)PART + (s ? (long long)s->len : 0);
+        till = f->begins + (f->size > 0 ? f->lasts * (double)there / (double)f->size : 0);
+        if (!s || s->is != WHOLE) break;
+        if (there < f->size) p.part++;
+        else p.file++, p.part = 0;
+    }
+    SDL_UnlockMutex(lock);
+    return till < 0 ? -1 : (int)(till * 1000);
 }
 
 void ahead_stop(void)

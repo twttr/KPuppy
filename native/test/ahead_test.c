@@ -13,7 +13,8 @@ int main(void)
     net_start("assets/cacert.pem");
     while (fgets(url, sizeof url, stdin)) {
         url[strcspn(url, "\n")] = 0;
-        if (*url) puts(ahead_url(url));
+        if (*url == '?') printf("%d\n", ahead_till());
+        else if (*url) puts(ahead_url(url));
         else ahead_stop(), puts("stopped");
         fflush(stdout);
     }

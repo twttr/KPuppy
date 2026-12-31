@@ -58,6 +58,10 @@ def play(name):
     app.stdin.write(base + name + "\n" if name else "\n"); app.stdin.flush()
     return app.stdout.readline().strip()
 
+def till():
+    app.stdin.write("?\n"); app.stdin.flush()
+    return int(app.stdout.readline())
+
 def get(url, part=None):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={part}"} if part else {}), timeout=60)
 
@@ -79,10 +83,15 @@ rate = sum(map(len, PIECES.values())) / (time.time() - began)
 assert rate > 2 * RATE, rate
 assert most == 3 and not breaks
 
+assert till() == 80_000
+
 # parts, as after a seek, back too; and no more than the slots hold is fetched for a player that waits
 a = get(pieces[5], "4000000-4000099")
 assert a.status == 206 and a.read() == PIECES["/v/5.ts"][4_000_000:4_000_100] and a.headers["Content-Range"].endswith(f"/{len(PIECES['/v/5.ts'])}")
 assert get(pieces[1], "100-").read() == PIECES["/v/1.ts"][100:]
+get(pieces[0], "0-99").read()
+least = till(); time.sleep(1)
+assert 0 <= least < till() <= 80_000
 time.sleep(0.5)
 
 # the player goes to the real address: a channel, a server with no parts, a piece that isn't there
@@ -101,7 +110,7 @@ assert served == was
 assert play("film.mkv") == base + "film.mkv"
 
 # a player that never comes: the next film goes without all this, the one after it with
-assert base not in play("list.m3u8")
+assert till() == -1 and base not in play("list.m3u8")
 assert play("list.m3u8") == base + "list.m3u8" and base not in play("list.m3u8")
 app.stdin.close()
 assert app.wait(10) == 0

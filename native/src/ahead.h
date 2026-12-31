@@ -4,5 +4,6 @@
 #define KP_AHEAD_H
 /* The address to play in place of a stream's; the same one, if it's no HLS or this can't be done. Good till the next call. */
 const char *ahead_url(const char *url);
+int ahead_till(void); /* to where in the film it's there without a gap, ms; -1: that's not known, or the film doesn't go through here */
 void ahead_stop(void); /* nothing more is fetched, and the memory is given back */
 #endif
