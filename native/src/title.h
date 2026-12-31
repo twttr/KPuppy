@@ -32,5 +32,6 @@ float title_down(void);        /* 0 to 1: gone down from the title's words */
 
 /* app.c's and rows.c's */
 void message(const char *s, Uint32 ms);
+void catalogue_stale(void); /* what's in a folder of bookmarks has changed */
 void rows_stale(void); /* what the account has watched or keeps has changed */
 #endif

@@ -1,10 +1,13 @@
 /* See tell.h. */
 #include "tell.h"
 #include "app.h"
+#include "catalogue.h"
 #include "cJSON.h"
 #include "offer.h"
+#include "settings.h"
 #include "downloads.h"
 #include "player.h"
+#include "ui.h"
 #include "words.h"
 
 #include <stdio.h>
@@ -30,6 +33,19 @@ static void parts(cJSON *in, const char *name, const int *part, int n)
     }
 }
 
+static cJSON *cell(int k, const Cell *c)
+{
+    cJSON *one = cJSON_CreateArray();
+    number(one, k);
+    number(one, c->id);
+    number(one, c->badge);
+    number(one, c->done);
+    word(one, c->name);
+    word(one, c->picture);
+    word(one, c->note);
+    return one;
+}
+
 static cJSON *section(const Section *s)
 {
     cJSON *o = cJSON_CreateObject(), *cells = array(o, "cells");
@@ -41,17 +57,42 @@ static cJSON *section(const Section *s)
     for (int k = 0; k < s->n; k++) {
         Cell c = scene_cell(s->row, k);
         if (!c.id) continue;
-        cJSON *one = cJSON_CreateArray();
-        number(one, k);
-        number(one, c.id);
-        number(one, c.badge);
-        number(one, c.done);
-        word(one, c.name);
-        word(one, c.picture);
-        word(one, c.note);
-        cJSON_AddItemToArray(cells, one);
+        cJSON_AddItemToArray(cells, cell(k, &c));
     }
     return o;
+}
+
+/* The titles of G, and what they can be chosen by. */
+static void grid(cJSON *in)
+{
+    cJSON *o = cJSON_AddObjectToObject(in, "grid"), *cells = array(o, "cells"), *filters = array(o, "filters"), *searched = array(o, "searched");
+    int waits = G.asked || G.typed;
+    const char *empty = G.n || waits || (G.open == SEARCH && !G.looked_for && !G.failed) ? "" : G.failed ? named("%s не отвечает") : G.open == LIST ? T("Здесь пока пусто") : T("Ничего не нашлось");
+    cJSON_AddNumberToObject(o, "id", scene_list());
+    cJSON_AddNumberToObject(o, "times", G.serial * 1000 + G.times % 1000);
+    cJSON_AddBoolToObject(o, "search", G.open == SEARCH);
+    cJSON_AddBoolToObject(o, "channels", G.open == CHANNELS);
+    cJSON_AddBoolToObject(o, "waits", waits);
+    cJSON_AddBoolToObject(o, "more", G.more && !G.failed);
+    cJSON_AddBoolToObject(o, "failed", G.failed);
+    cJSON_AddStringToObject(o, "empty", empty);
+    cJSON_AddStringToObject(o, "looked", G.open == SEARCH ? G.q : "");
+    for (int k = 0; k < G.n; k++) {
+        Cell c = scene_cell(GRID_ROW, k);
+        cJSON_AddItemToArray(cells, cell(k, &c));
+    }
+    for (unsigned i = 0; i < sizeof settings.searched / sizeof *settings.searched && G.open == SEARCH && *settings.searched[i]; i++) word(searched, settings.searched[i]);
+    static const int order[] = { SORT, GENRE, YEAR, COUNTRY, RATING, QUALITY, STATUS };
+    for (int i = 0; i < FILTERS && G.open == CATALOGUE; i++) {
+        int f = order[i];
+        if (!filter_there(f)) continue;
+        cJSON *one = cJSON_CreateObject(), *options = array(one, "options");
+        cJSON_AddNumberToObject(one, "f", f);
+        cJSON_AddStringToObject(one, "name", filter_name(f));
+        cJSON_AddNumberToObject(one, "now", filter_now(f));
+        for (int k = 0, n = filter_options(f); k < n; k++) word(options, option_name(f, k));
+        cJSON_AddItemToArray(filters, one);
+    }
 }
 
 static void folders_of(const Page *p, cJSON *to)
@@ -220,11 +261,13 @@ const char *tell(const Scene *s, int bar, const char *said, int busy)
     cJSON_AddBoolToObject(o, "busy", busy);
     cJSON_AddStringToObject(o, "said", said);
     cJSON_AddNumberToObject(o, "tab", scene_tab());
+    if (scene_list()) number(pages, -scene_list());
     for (int i = title_pages(open, sizeof open / sizeof *open) - 1; i >= 0; i--) number(pages, open[i]->serial); /* the one on top last; they stay open under a film too */
     for (int i = 0; i < TABS; i++) word(tabs, scene_tab_name(i));
     /* in the order of Word, in Views.kt and Model.swift */
     const char *const all[] = { T("Все"), T("Отмена"), T("Создать"), T("Новая папка закладок"), T("Название папки"), T("В закладки"), T("Отметки о просмотре тоже пропадут"),
-                                T("Серии"), T("Похожие"), T("Оценить"), T("Актёры"), T("режиссёр"), T("Смотреть"), T("Скачать"), T("Отметить просмотренной"), T("Снять отметку о просмотре"), T("Ещё"), T("Назад") };
+                                T("Серии"), T("Похожие"), T("Оценить"), T("Актёры"), T("режиссёр"), T("Смотреть"), T("Скачать"), T("Отметить просмотренной"), T("Снять отметку о просмотре"), T("Ещё"), T("Назад"),
+                                T("Фильм, сериал или актёр"), T("Недавно искали"), T("Попробовать ещё раз") };
     for (unsigned i = 0; i < sizeof all / sizeof *all; i++) word(words, all[i]);
     if (s && s->page) page(o, s->page);
     else if (s) {
@@ -234,6 +277,7 @@ const char *tell(const Scene *s, int bar, const char *said, int busy)
         parts(o, "beside", s->beside, s->beside_n);
         parts(o, "links", s->links, s->links_n);
         for (int i = 0; i < s->n; i++) cJSON_AddItemToArray(rows, section(&s->s[i]));
+        if (s->grid) grid(o);
     }
     if (held) menu(o);
     char *now = cJSON_PrintUnformatted(o);
@@ -279,10 +323,21 @@ void tell_folder(int k)
 void tell_back_to(int to)
 {
     A.dirty = A.touched = 1;
-    if (A.screen != TITLE) return;
-    title_back_to(to);
+    if (A.screen != TITLE && A.screen != GRID) return;
+    title_back_to(to > 0 ? to : 0);
     A.screen = app_under();
+    if (!to && scene_list()) scene_back();
 }
+
+static int by_hand(void) /* the titles are what's pressed now */
+{
+    A.dirty = A.touched = 1;
+    return A.screen == GRID && !player_asked();
+}
+
+void tell_filter(int f, int option) { if (by_hand() && G.open == CATALOGUE && f >= 0 && f < FILTERS && option >= 0 && option < filter_options(f)) filter_choose(f, option); }
+void tell_search(const char *s) { if (by_hand() && G.open == SEARCH) catalogue_look_for(s); }
+void tell_more(void) { if (by_hand() && !G.asked && (G.more || G.failed)) catalogue_more(); }
 
 void tell_person(int k)
 {

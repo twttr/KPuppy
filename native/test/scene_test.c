@@ -1,6 +1,7 @@
 /* What's told to the system's own views of the rows, and what their presses do. */
 #include "alone.h"
 #include "app.h"
+#include "catalogue.h"
 #include "grid.h"
 #include "menu.h"
 #include "scene.h"
@@ -11,6 +12,12 @@ struct App A;
 struct Ui U;
 void grid_open(const char *type, const char *name, int genre) { (void)type; (void)name; (void)genre; snprintf(done, sizeof done, "catalogue"); }
 void grid_list(int what, int id, const char *name) { (void)what; (void)id; (void)name; }
+int grid_is_open(void) { return G.open; }
+int grid_is_part(void) { return G.open == SEARCH; }
+void grid_close(void) { catalogue_close(); }
+void grid_choose(int k) { catalogue_choose(k); }
+void settings_searched(const char *words) { snprintf(settings.searched[0], sizeof *settings.searched, "%s", words); }
+void play_channel(const char *name, const char *address) { (void)name; (void)address; }
 void grid_whole(const List *l, const char *name) { (void)l; snprintf(done, sizeof done, "all of %s", name); }
 void grid_name(void) { assert(!"it's asked for by the views"); }
 const char *part_name(int part) { static char s[9]; snprintf(s, sizeof s, "%d", part); return s; }
@@ -104,5 +111,35 @@ int main(void)
     assert(A.screen == HOME);
     scene_all(3);
     assert(!strcmp(done, "all of Популярные фильмы") && A.screen == TITLE);
+
+    /* a list of titles over the rows, and the search with rows of its own till something is typed */
+    A.part = MORE_PART;
+    A.screen = GRID;
+    catalogue_list(LIST, (List){ KP_FOLDER, .id = 5 }, "Папка");
+    Result r = answer_of(TAG_TITLES, 1, 200, "{\"items\":[{\"id\":3,\"title\":\"c\",\"year\":2024,\"kinopoisk_rating\":7.8}]}");
+    catalogue_take(&r);
+    scene_show();
+    assert(there && shown.grid && !shown.n && !shown.beside_n && !strcmp(shown.title, "Папка") && scene_list());
+    assert(!strcmp(scene_cell(GRID_ROW, 0).note, "2024 · 7.8"));
+    assert(!scene_press(GRID_ROW, 0, 4) && !scene_press(GRID_ROW, 1, 3) && A.screen == GRID && scene_hold(GRID_ROW, 0, 3)->t.it.id == 3);
+    assert(!scene_press(GRID_ROW, 0, 3) && !strcmp(done, "title 3") && !*settings.searched[0]);
+    A.screen = GRID;
+    catalogue_stale(); /* it was taken out of the folder */
+    assert(!G.n && G.asked);
+    scene_back();
+    assert(A.screen == HOME && A.part == MORE_PART && !scene_list());
+    A.part = SEARCH_PART;
+    A.screen = GRID;
+    rows_open(SEARCH_ROWS, "Фильмы");
+    catalogue_search();
+    scene_show();
+    assert(shown.grid && shown.n == 1 && !scene_list());
+    catalogue_look_for("ма");
+    scene_show();
+    assert(!shown.n && !strcmp(G.q, "ма"));
+    char most[200] = "";
+    for (int i = 0; i < 99; i++) strcat(most, "я");
+    catalogue_look_for(most);
+    assert(strlen(G.q) == 158); /* whole letters */
     puts("scene: ok");
 }

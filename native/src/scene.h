@@ -1,5 +1,5 @@
 /* What a screen shows and what a press on it does, without a place, a size, a finger or a focus: for the system's own views (views.h), which decide how it looks.
- * Only the screens of rows, the titles' pages and the menu are described yet; the others are drawn. */
+ * Only the screens of rows and of posters, the titles' pages and the menu are described yet; the others are drawn. */
 #ifndef KP_SCENE_H
 #define KP_SCENE_H
 #include "page.h"
@@ -22,8 +22,10 @@ typedef struct {
     int wide;                /* the pictures are frames, not posters */
     int whole;               /* there's more of it: scene_all() */
 } Section;
+enum { GRID_ROW = -1 };
 typedef struct {
     const Page *page;        /* a title's, over the rows: there's nothing else then */
+    int grid;                /* there's G too, whose titles are the cells of the row GRID_ROW; of a search with no words there are rows as well */
     const char *title;
     int part;                /* of app.h's */
     int beside[4], beside_n; /* the parts of this tab, one of which is open; 0: it has no others */
@@ -35,6 +37,9 @@ typedef struct {
 int scene_native(void);      /* the system's views are used: there are such, and it's the view for fingers */
 int scene_covers(void);      /* they're over the whole screen now, so nothing is to be drawn */
 void scene_show(void);       /* hands them what there is now */
+
+int scene_list(void);        /* its number, if G lies over the rows; 0: it's a part of the menu, or not open */
+void scene_back(void);       /* out of it: to the rows, or from a part to Home */
 
 int scene_tab(void);         /* the one that's open */
 const char *scene_tab_name(int tab);

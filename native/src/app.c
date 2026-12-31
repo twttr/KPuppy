@@ -82,10 +82,12 @@ void app_open(int part)
     grid_close();
     kept_close();
     rows_places_too = scene_native();
-    home_open(parts[part].rows, T(parts[part].name));
-    if (part == SEARCH_PART || part == LIVE_PART) {
+    int native = scene_native(), titles = native && (part == MOVIE_PART || part == SERIAL_PART);
+    home_open(titles ? NO_ROWS : native && part == SEARCH_PART ? SEARCH_ROWS : parts[part].rows, T(parts[native && part == SEARCH_PART ? MOVIE_PART : part].name));
+    if (part == SEARCH_PART || part == LIVE_PART || titles) {
         A.screen = GRID;
         if (part == SEARCH_PART) grid_search();
+        else if (titles) grid_part(part == MOVIE_PART ? "movie" : "serial", T(parts[part].name));
         else grid_channels();
     } else if (part == SETTINGS_PART) {
         A.screen = SETTINGS;
@@ -116,6 +118,7 @@ void sign_out(void)
     if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
     job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
     disk_clear(); /* it's of the account that was here */
+    settings_searched(NULL);
     ask_code();
 }
 

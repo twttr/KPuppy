@@ -24,13 +24,13 @@ int main(void)
     assert(G.open == CATALOGUE && G.asked && strstr(last(), "type=movie") && strstr(last(), "page=1"));
     answer(TAG_GENRES, 0, 200, "{\"items\":[{\"id\":4,\"title\":\"Драма\",\"type\":\"movie\"},{\"id\":9,\"title\":\"Триллер\",\"type\":\"movie\"}]}");
     assert(filter_options(GENRE) == 3 && !strcmp(option_name(GENRE, 2), "Триллер") && !strcmp(filter_name(RATING), "Оценка") && !filter_there(STATUS));
-    answer(TAG_PAGE, 1, 200, "{\"items\":[{\"id\":1,\"title\":\"a\"},{\"id\":2,\"title\":\"b\"}],\"pagination\":{\"current\":1,\"total\":3}}");
+    answer(TAG_TITLES, 1, 200, "{\"items\":[{\"id\":1,\"title\":\"a\"},{\"id\":2,\"title\":\"b\"}],\"pagination\":{\"current\":1,\"total\":3}}");
     assert(G.n == 2 && G.more && !G.asked);
     catalogue_choose(1);
     assert(!strcmp(done, "title 2"));
     catalogue_more();
     assert(strstr(last(), "page=2"));
-    Result late = answer_of(TAG_PAGE, 2, 200, "{\"items\":[{\"id\":3,\"title\":\"c\"}]}");
+    Result late = answer_of(TAG_TITLES, 2, 200, "{\"items\":[{\"id\":3,\"title\":\"c\"}]}");
     int times = G.times;
     filter_choose(GENRE, 0);
     assert(G.times == times); /* it's what's chosen already */
@@ -41,7 +41,7 @@ int main(void)
     assert(!G.n && G.asked);
 
     /* no answer: the same page can be asked for once more */
-    answer(TAG_PAGE, 1, 0, "");
+    answer(TAG_TITLES, 1, 0, "");
     assert(G.failed && !G.more);
     catalogue_more();
     assert(!G.failed && strstr(last(), "page=1"));
@@ -55,17 +55,17 @@ int main(void)
     catalogue_type("м");
     catalogue_type(NULL);
     assert(!strcmp(G.q, "ть") && catalogue_tick(G.typed + 500) && G.looked_for && G.asked);
-    answer(TAG_PAGE, 1, 200, "{\"items\":[{\"id\":7,\"title\":\"Тьма\"}]}");
+    answer(TAG_TITLES, 1, 200, "{\"items\":[{\"id\":7,\"title\":\"Тьма\"}]}");
     assert(G.n == 1 && G.more);
     catalogue_more();
     assert(strstr(last(), "field=director"));
-    answer(TAG_PAGE, 1, 200, "{\"items\":[{\"id\":7,\"title\":\"Тьма\"},{\"id\":8,\"title\":\"d\"}]}");
+    answer(TAG_TITLES, 1, 200, "{\"items\":[{\"id\":7,\"title\":\"Тьма\"},{\"id\":8,\"title\":\"d\"}]}");
     assert(G.n == 2 && G.items[1].id == 8);
 
     /* a folder: a title goes, and the list is asked for anew */
     catalogue_list(LIST, (List){ KP_FOLDER, .id = 5 }, "Папка");
     assert(catalogue_folder() == 5);
-    answer(TAG_PAGE, 1, 200, "{\"items\":[{\"id\":1,\"title\":\"a\"}]}");
+    answer(TAG_TITLES, 1, 200, "{\"items\":[{\"id\":1,\"title\":\"a\"}]}");
     catalogue_remove(0);
     int was = jobs_n;
     catalogue_remove(0);
@@ -89,7 +89,7 @@ int main(void)
     /* the channel watched last goes first */
     settings.channel[0] = 13; /* (they are kept as the ids here are, one more than the cinema's) */
     catalogue_list(CHANNELS, (List){ KP_CHANNELS }, "");
-    answer(TAG_PAGE, 1, 200, "{\"channels\":[{\"id\":11,\"title\":\"one\",\"stream\":\"s1\"},{\"id\":12,\"title\":\"two\",\"stream\":\"s2\"}]}");
+    answer(TAG_TITLES, 1, 200, "{\"channels\":[{\"id\":11,\"title\":\"one\",\"stream\":\"s1\"},{\"id\":12,\"title\":\"two\",\"stream\":\"s2\"}]}");
     assert(G.n == 2 && G.items[0].id == -13);
     catalogue_choose(0);
     assert(!strcmp(done, "plays two s2"));

@@ -10,8 +10,13 @@ void tell_let_go(void);
 void tell_do(int what);      /* one of its lines; or, with no such menu, what the page that's open can do */
 void tell_folder(int k);     /* into that folder, or out of it */
 
+/* Where there are titles in a grid. */
+void tell_filter(int f, int option);
+void tell_search(const char *s); /* the words that are typed now */
+void tell_more(void);        /* the end is near; or once more after a failure */
+
 /* On the page that's open. */
-void tell_back_to(int page); /* it's closed; page: the one that's seen then, by its number, 0: none */
+void tell_back_to(int page); /* it's closed; page: the one that's seen then, by its number, below 0 a list of titles; 0: none */
 void tell_person(int k);     /* their titles in place of the similar ones, 0: these again */
 void tell_like(int k, int id);
 void tell_episode(int k, int what);

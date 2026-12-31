@@ -1,7 +1,7 @@
 /* A title's page with no screen, no network and no focus: page.c alone. */
 #include "alone.h"
 #include "page.h"
-#include "film.h"
+#include "catalogue.h"
 #include "player.h"
 #include "app.h"
 #include "scene.h"
@@ -19,6 +19,7 @@ void play_trailer(const Item *it, const char *url) { snprintf(done, sizeof done,
 /* what the pages lie in, for tell.c */
 struct App A;
 static Page *open_now;
+static int grid_open_now;
 int title_pages(Page **to, int most) { (void)most; return open_now ? *to = open_now, 1 : 0; }
 void title_back_to(int page) { (void)page; open_now = NULL; }
 int player_asked(void) { return 0; }
@@ -26,6 +27,18 @@ Screen app_under(void) { return open_now ? TITLE : HOME; }
 const char *part_name(int part) { (void)part; return ""; }
 int scene_tab(void) { return 0; }
 const char *scene_tab_name(int tab) { (void)tab; return ""; }
+int scene_list(void) { return grid_open_now; }
+void scene_back(void) { grid_open_now = 0; A.screen = HOME; }
+Catalogue G;
+int filter_there(int f) { return f != STATUS; }
+int filter_options(int f) { return f + 2; }
+int filter_now(int f) { return f == YEAR; }
+const char *filter_name(int f) { return f == YEAR ? "2020" : "any"; }
+const char *option_name(int f, int k) { (void)f; return k ? "one" : "any"; }
+void filter_choose(int f, int option) { snprintf(done, sizeof done, "filter %d %d", f, option); }
+void catalogue_look_for(const char *s) { snprintf(done, sizeof done, "looks for %s", s); }
+void catalogue_more(void) { snprintf(done, sizeof done, "more"); }
+void catalogue_stale(void) {}
 Cell scene_cell(int row, int k) { (void)row; (void)k; return (Cell){ 0 }; }
 Page *scene_hold(int row, int k, int id) { (void)row; (void)k; (void)id; return NULL; }
 
@@ -164,6 +177,24 @@ int main(void)
     page_take(&late);
     assert(stale == before + 1); /* the home screen hears of it all the same */
     page_close(p);
+
+    /* what's told of the titles in a grid, and what's asked of them */
+    open_now = NULL;
+    grid_open_now = 4;
+    A.screen = GRID;
+    G = (Catalogue){ .open = CATALOGUE, .serial = 4, .more = 1 };
+    const char *all = tell(&(Scene){ .grid = 1, .title = "Фильмы" }, 0, "", 0);
+    assert(strstr(all, "\"pages\":[-4]") && strstr(all, "\"name\":\"2020\",\"now\":1") && strstr(all, "\"options\":[\"any\",\"one\",\"one\"") && strstr(all, "Ничего не нашлось"));
+    tell_filter(YEAR, 1);
+    assert(!strcmp(done, "filter 2 1"));
+    tell_filter(YEAR, 9);
+    tell_filter(FILTERS, 0);
+    tell_search("a"); /* it's no search */
+    assert(!strcmp(done, "filter 2 1"));
+    tell_more();
+    assert(!strcmp(done, "more"));
+    tell_back_to(0);
+    assert(!grid_open_now && A.screen == HOME);
     puts("a title's page: ok");
     return 0;
 }

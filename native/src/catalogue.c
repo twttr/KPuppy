@@ -30,7 +30,7 @@ static struct {
     int where;                /* q is looked for now: IN_TITLES... */
 } P;
 
-int catalogue_asked(const Result *r) { return (r->tag == TAG_PAGE || r->tag == TAG_CHANGE) && G.open && r->b == P.gen; }
+int catalogue_asked(const Result *r) { return (r->tag == TAG_TITLES || r->tag == TAG_CHANGE) && G.open && r->b == P.gen; }
 
 static void drop_items(void)
 {
@@ -56,7 +56,7 @@ static void years(int k, char *shown, size_t cap, int *from, int *to)
 void catalogue_more(void)
 {
     if (G.open == SEARCH) {
-        cinema->ask_search(G.q, P.where, PER_PAGE, G.page + 1, TAG_PAGE, G.page + 1, P.gen);
+        cinema->ask_search(G.q, P.where, PER_PAGE, G.page + 1, TAG_TITLES, G.page + 1, P.gen);
     } else {
         int page = G.open == CHANNELS ? 0 : G.page + 1;
         if (G.open == CATALOGUE) {
@@ -67,7 +67,7 @@ void catalogue_more(void)
             years(G.pick[YEAR], shown, sizeof shown, &l->from, &l->to);
             say("asked: %s", cinema->list_address(l, page));
         }
-        cinema->ask_list(&G.wanted, page, TAG_PAGE, G.page + 1, P.gen);
+        cinema->ask_list(&G.wanted, page, TAG_TITLES, G.page + 1, P.gen);
     }
     G.asked = 1;
     G.failed = 0;
@@ -84,6 +84,7 @@ static void open_as(int what)
 {
     catalogue_close();
     G.open = what;
+    G.serial++;
 }
 
 void catalogue_open(const char *type, const char *name, int genre)
@@ -134,6 +135,13 @@ void catalogue_remove(int k)
     if (G.changing) return;
     G.changing = 1;
     cinema->tell_folder(catalogue_folder(), G.items[k].id, 0, TAG_CHANGE, 0, P.gen);
+}
+
+void catalogue_stale(void)
+{
+    if (!catalogue_folder()) return;
+    drop_items();
+    catalogue_more();
 }
 
 int catalogue_named(void) { return G.q[strspn(G.q, " ")] != 0; }
@@ -224,6 +232,14 @@ void catalogue_take(const Result *r)
     } else {
         take_page(r);
     }
+}
+
+void catalogue_look_for(const char *s)
+{
+    size_t n = SDL_min(strlen(s), sizeof G.q - 1);
+    while (n && s[n] && ((unsigned char)s[n] & 0xc0) == 0x80) n--; /* whole letters only */
+    snprintf(G.q, sizeof G.q, "%.*s", (int)n, s);
+    G.typed = SDL_GetTicks() | 1;
 }
 
 void catalogue_type(const char *s)

@@ -95,6 +95,17 @@ FROM_VIEWS(void, letGo) { tell_let_go(); }
 FROM_VIEWS(void, act, jint what) { tell_do(what); }
 FROM_VIEWS(void, inFolder, jint k) { tell_folder(k); }
 
+FROM_VIEWS(void, filter, jint f, jint option) { tell_filter(f, option); }
+FROM_VIEWS(void, more) { tell_more(); }
+
+FROM_VIEWS(void, search, jbyteArray words)
+{
+    char s[400] = "";
+    jsize n = SDL_min((*env)->GetArrayLength(env, words), (jsize)sizeof s - 1);
+    (*env)->GetByteArrayRegion(env, words, 0, n, (jbyte *)s);
+    tell_search(s);
+}
+
 FROM_VIEWS(void, backTo, jint page) { tell_back_to(page); }
 FROM_VIEWS(void, person, jint k) { tell_person(k); }
 FROM_VIEWS(void, like, jint k, jint id) { tell_like(k, id); }

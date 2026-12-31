@@ -85,11 +85,19 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
             }
             val places = rememberSaveableStateHolder() // how far each was scrolled
             AnimatedVisibility(shown.covers, enter = EnterTransition.None, exit = fadeOut()) {
-                AnimatedContent(shown.page, contentKey = { it?.id }, transitionSpec = {
+                AnimatedContent(shown.page ?: shown.grid?.takeIf { it.id > 0 }, contentKey = ::number, transitionSpec = {
                     val way = if (depth(targetState) >= depth(initialState)) 1 else -1
                     (fadeIn() + slideInHorizontally { way * it / 8 }) togetherWith (fadeOut() + slideOutHorizontally { -way * it / 8 })
-                }) { page ->
-                    places.SaveableStateProvider(page?.id ?: 0) { if (page == null) Rows(shown, large, room) else TitleScreen(page, shown.words, with(density) { PaddingValues.Absolute(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) }) }
+                }) { over ->
+                    val bare = with(density) { PaddingValues.Absolute(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) }
+                    val part = shown.grid?.takeIf { it.id == 0 }
+                    places.SaveableStateProvider(number(over)) {
+                        when (over) {
+                            is TitlePage -> TitleScreen(over, shown.words, bare)
+                            is Grid -> GridScreen(over, shown, large, bare)
+                            else -> if (part != null) GridScreen(part, shown, large, room) else Rows(shown, large, room)
+                        }
+                    }
                 }
             }
             if (shown.bar && large) Rail(shown, Modifier.align(Alignment.CenterStart))
@@ -102,7 +110,9 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
     }
 }
 
-private fun depth(page: TitlePage?) = if (page == null) 0 else 1 + page.under.size
+/** What lies over the rows, as [Shown] has it: a title's page or a list of titles; that one's number is below 0. */
+private fun number(over: Any?) = (over as? TitlePage)?.id ?: -((over as? Grid)?.id ?: 0)
+private fun depth(over: Any?) = if (over is TitlePage) 1 + over.under.size else if (over is Grid) 1 else 0
 
 /* ---- the menu ---- */
 
@@ -147,14 +157,14 @@ private fun Rows(shown: Shown, large: Boolean, room: PaddingValues) = Surface(Mo
 }
 
 @Composable
-private fun Head(shown: Shown, modifier: Modifier) = Row(modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun Head(shown: Shown, modifier: Modifier) = Row(modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(shown.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
     if (shown.tab == 0) IconButton({ Views.open(MY_PART) }) { Icon(Icons.person, shown.tabs.getOrNull(2)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Beside(shown: Shown, modifier: Modifier) = SingleChoiceSegmentedButtonRow(modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 8.dp)) {
+internal fun Beside(shown: Shown, modifier: Modifier) = SingleChoiceSegmentedButtonRow(modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 8.dp)) {
     shown.beside.forEachIndexed { i, it ->
         SegmentedButton(it.part == shown.part, { if (it.part != shown.part) Views.open(it.part) }, SegmentedButtonDefaults.itemShape(i, shown.beside.size), icon = {}) {
             Text(it.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
