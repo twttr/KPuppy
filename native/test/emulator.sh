@@ -144,7 +144,7 @@ adb reverse tcp:8098 tcp:8098
 adb logcat -c
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
 logged 'rows: '
-press 'Название 10'
+press 'Название 9' # a film: its page has the button at once
 logged 'page of title'
 sleep 5
 touch 890 690
