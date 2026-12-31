@@ -10,6 +10,7 @@
 #include "cinema.h"
 #include "log.h"
 #include "offer.h"
+#include "scene.h"
 #include "ui.h"
 #include "words.h"
 
@@ -92,6 +93,7 @@ static void keep(View *v, Card *cards, int base, int begin, int from, int to, in
 
 static void keep_pictures(View *v)
 {
+    if (scene_native()) return; /* the views ask for their own */
     int begin = season_begin(v), end = begin + v->episode.n, last = begin + v->episode.first + EP_SEEN + 3;
     if (page_episodic(v->p)) keep(v, v->ep_cards, 0, begin, v->episode.first > 2 ? v->episode.first - 2 : 0, (last < end ? last : end) - begin, v->p->t.n, begin + v->episode.focus, TAG_THUMB, EP_W, EP_H);
     if (v->p->like) keep(v, v->like_cards, v->like_times * 1000, 0, v->likes.first - 3, v->likes.first + LIKE_SEEN + 4, v->likes.n, v->likes.focus, TAG_LIKE_POSTER, CARD_W, CARD_H);
@@ -143,6 +145,18 @@ static void close_view(void)
 }
 
 void title_close(void) { while (top) close_view(); }
+void title_back_to(int page)
+{
+    while (shown() && shown()->p->serial != page) close_view();
+}
+
+int title_pages(Page **to, int most)
+{
+    int n = 0;
+    for (const View *v = shown(); v && n < most; v = v->under) to[n++] = v->p;
+    return n;
+}
+
 const Item *title_item(void) { return shown() ? &shown()->p->t.it : NULL; }
 /* After a film: the page chooses the focus again, so it's on what's next now. */
 void title_refresh(void)
@@ -251,7 +265,7 @@ static void follow(View *v)
     }
     if (v->folders_times != p->folders_times) {
         v->folders_times = p->folders_times;
-        if (v == top) open_list(v, FOLDER_LIST);
+        if (v == top && (v->menu || !scene_native())) open_list(v, FOLDER_LIST);
     }
     if (p->removed) {
         p->removed = 0;
@@ -636,7 +650,7 @@ static void draw_episode(const View *v, int k, float x, float y, float a)
         snprintf(left, sizeof left, T("  ·  осталось %d мин"), (e->seconds - e->time + 59) / 60);
     }
     float focus = 0.72f + 0.28f * fminf(1, fmaxf(0, c->s));
-    snprintf(s, sizeof s, e->title[0] ? "%d. %s" : T("Серия %d"), e->number, e->title);
+    page_episode_name(e, s, sizeof s);
     put(U.semi, 25, s, x, y + EP_H + 38, EP_W, 0, a * focus);
     if (e->seconds) {
         snprintf(s, sizeof s, T("%d мин%s"), (e->seconds + 30) / 60, left);
@@ -677,7 +691,7 @@ static void draw_list(const View *v, float a)
     if (waits) shown = 3; /* about as many as there will be */
     const Episode *e = v->drawn == EPISODE_LIST ? &v->p->t.ep[season_begin(v) + v->episode.focus] : NULL;
     char name[220];
-    if (e) snprintf(name, sizeof name, e->title[0] ? "%d. %s" : T("Серия %d"), e->number, e->title);
+    if (e) page_episode_name(e, name, sizeof name);
     float w = FIT(v->drawn == MENU_LIST || v->drawn == LOAD_LIST || e ? 860 : 720), h = 150 + shown * LINE_H, x = (W - w) / 2, y = (H - h) / 2;
     r_fill(0, 0, 0, (Uint8)(170 * a));
     glass(x, y, w, h, 48, 1, a);

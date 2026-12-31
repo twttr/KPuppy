@@ -1,4 +1,4 @@
-/* What views.h has to show as one text (JSON), for the systems whose views are written in another language; and the menu of a held title. */
+/* What views.h has to show as one text (JSON), for the systems whose views are written in another language; and what's done on a title's page and in the menu of a held one. */
 #ifndef KP_TELL_H
 #define KP_TELL_H
 #include "scene.h"
@@ -7,6 +7,15 @@ const char *tell(const Scene *s, int bar, const char *said, int busy); /* as vie
 
 void tell_hold(int row, int k, int id); /* its menu is a part of the text till it's let go, or the screen is another */
 void tell_let_go(void);
-void tell_do(int what);      /* one of its lines */
+void tell_do(int what);      /* one of its lines; or, with no such menu, what the page that's open can do */
 void tell_folder(int k);     /* into that folder, or out of it */
+
+/* On the page that's open. */
+void tell_back_to(int page); /* it's closed; page: the one that's seen then, by its number, 0: none */
+void tell_person(int k);     /* their titles in place of the similar ones, 0: these again */
+void tell_like(int k, int id);
+void tell_episode(int k, int what);
+void tell_offer(int k);      /* what there is to choose from to have that episode here, -1: the next */
+void tell_choose(int k);     /* one of its lines */
+void tell_no_offer(void);
 #endif

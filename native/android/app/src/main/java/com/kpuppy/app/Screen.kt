@@ -1,8 +1,6 @@
 package com.kpuppy.app
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,11 +49,13 @@ private val dark = darkColorScheme(
 private const val MY_PART = 6
 private const val KEPT_PART = 7
 private const val SETTINGS_PART = 8
-private const val PLAY = 0
-private const val ANEW = 1
-private const val FOLDERS = 3
-private const val FOLLOW = 4
-private const val SEEN = 5
+internal const val PLAY = 0
+internal const val ANEW = 1
+internal const val LOAD = 2
+internal const val FOLDERS = 3
+internal const val FOLLOW = 4
+internal const val SEEN = 5
+internal const val GOOD = 8
 private const val REMOVE = 10
 
 private val RAIL = 88.dp
@@ -82,7 +83,15 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
             val room = with(density) {
                 PaddingValues.Absolute(left.toDp() + if (large) RAIL else 0.dp, top.toDp(), right.toDp(), bottom.toDp() + if (large) 0.dp else BAR)
             }
-            AnimatedVisibility(shown.covers, enter = EnterTransition.None, exit = fadeOut()) { Rows(shown, large, room) }
+            val places = rememberSaveableStateHolder() // how far each was scrolled
+            AnimatedVisibility(shown.covers, enter = EnterTransition.None, exit = fadeOut()) {
+                AnimatedContent(shown.page, contentKey = { it?.id }, transitionSpec = {
+                    val way = if (depth(targetState) >= depth(initialState)) 1 else -1
+                    (fadeIn() + slideInHorizontally { way * it / 8 }) togetherWith (fadeOut() + slideOutHorizontally { -way * it / 8 })
+                }) { page ->
+                    places.SaveableStateProvider(page?.id ?: 0) { if (page == null) Rows(shown, large, room) else TitleScreen(page, shown.words, with(density) { PaddingValues.Absolute(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) }) }
+                }
+            }
             if (shown.bar && large) Rail(shown, Modifier.align(Alignment.CenterStart))
             if (shown.bar && !large) Bar(shown, Modifier.align(Alignment.BottomCenter))
             if (shown.covers && shown.said.isNotEmpty()) Said(shown.said, Modifier.align(Alignment.BottomCenter).padding(room).padding(16.dp))
@@ -92,6 +101,8 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
         }
     }
 }
+
+private fun depth(page: TitlePage?) = if (page == null) 0 else 1 + page.under.size
 
 /* ---- the menu ---- */
 
@@ -182,7 +193,7 @@ private fun RowOf(row: Strip, shown: Shown, large: Boolean, pad: Dp, across: Mod
         else items(row.cells) {
             if (row.wide) Begun(row, it, frame)
             else if (it.id < 0 && it.picture.isEmpty()) Tile(row, it)
-            else Poster(row, it, poster)
+            else Poster(it, poster, Modifier.opens(row, it))
         }
     }
 }
@@ -194,7 +205,7 @@ private fun Modifier.opens(row: Strip, card: Cell) =
 @Composable
 private fun Begun(row: Strip, card: Cell, width: Dp) = Column(Modifier.width(width).clip(RoundedCornerShape(16.dp)).opens(row, card)) {
     Box(Modifier.clip(RoundedCornerShape(16.dp))) {
-        Picture(card, width, width * 9 / 16)
+        Picture(card.picture, card.name, width, width * 9 / 16)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
         Row(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 14.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Icon(Icons.play, null, tint = MaterialTheme.colorScheme.onPrimary) }
@@ -206,8 +217,8 @@ private fun Begun(row: Strip, card: Cell, width: Dp) = Column(Modifier.width(wid
 }
 
 @Composable
-private fun Poster(row: Strip, card: Cell, width: Dp) = Box(Modifier.clip(RoundedCornerShape(12.dp)).opens(row, card)) {
-    Picture(card, width, width * 3 / 2, named = true)
+internal fun Poster(card: Cell, width: Dp, opens: Modifier) = Box(Modifier.clip(RoundedCornerShape(12.dp)).then(opens)) {
+    Picture(card.picture, card.name, width, width * 3 / 2, named = true)
     if (card.badge > 0) Badge(Modifier.align(Alignment.TopEnd).padding(8.dp).heightIn(min = 24.dp), MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError) {
         Text("+${card.badge}", Modifier.padding(horizontal = 3.dp), style = MaterialTheme.typography.labelLarge)
     }
@@ -223,18 +234,18 @@ private fun Tile(row: Strip, card: Cell) = Surface(Modifier.clip(RoundedCornerSh
 
 /** named: its name stands there till the picture has come, and for the ear. */
 @Composable
-private fun Picture(card: Cell, width: Dp, height: Dp, named: Boolean = false) {
-    val key = with(LocalDensity.current) { Pictures.Key(card.picture, width.roundToPx(), height.roundToPx()) }
+internal fun Picture(url: String, name: String, width: Dp, height: Dp, named: Boolean = false) {
+    val key = with(LocalDensity.current) { Pictures.Key(url, width.roundToPx(), height.roundToPx()) }
     var shot by remember(key) { mutableStateOf<Pictures.Shot?>(null) }
     DisposableEffect(key) {
         val it = Pictures.use(key)
         shot = it
         onDispose { Pictures.leave(it) }
     }
-    Box(Modifier.size(width, height).background(MaterialTheme.colorScheme.surfaceContainerHigh).semantics { if (named) contentDescription = card.name }) {
+    Box(Modifier.size(width, height).background(MaterialTheme.colorScheme.surfaceContainerHigh).semantics { if (named) contentDescription = name }) {
         val image = shot?.image
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else if (named) Text(card.name, Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
+        else if (named) Text(name, Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -276,10 +287,10 @@ private fun HeldMenu(held: Held, shown: Shown) {
     }
 }
 
-private val icons: Map<Int, ImageVector> = mapOf(PLAY to Icons.play, ANEW to Icons.replay, FOLDERS to Icons.bookmark, FOLLOW to Icons.bell, SEEN to Icons.check, REMOVE to Icons.delete)
+internal val icons: Map<Int, ImageVector> = mapOf(PLAY to Icons.play, ANEW to Icons.replay, FOLDERS to Icons.bookmark, FOLLOW to Icons.bell, SEEN to Icons.check, REMOVE to Icons.delete)
 
 @Composable
-private fun Line(name: String, icon: ImageVector, does: () -> Unit) =
+internal fun Line(name: String, icon: ImageVector, does: () -> Unit) =
     ListItem({ Text(name) }, Modifier.clickable(onClick = does), leadingContent = { Icon(icon, null) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
 
 @Composable

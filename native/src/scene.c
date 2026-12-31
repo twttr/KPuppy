@@ -12,7 +12,8 @@
 #include <string.h>
 
 int scene_native(void) { return U.touch && views_there(); }
-int scene_covers(void) { return A.screen == HOME && scene_native(); }
+int scene_covers(void) { return (A.screen == HOME || A.screen == TITLE) && scene_native(); }
+static int rows_there(void) { return A.screen == HOME && scene_native(); }
 
 int scene_tab(void)
 {
@@ -78,7 +79,9 @@ void scene_show(void)
     int covers = scene_covers();
     if (covers) {
         if (A.message[0] && (Sint32)(A.message_until - SDL_GetTicks()) <= 0) A.message[0] = 0;
-        of_rows(&s);
+        Page *p[1];
+        if (A.screen == TITLE && title_pages(p, 1)) s = (Scene){ .page = p[0], .title = "", .part = A.part };
+        else of_rows(&s);
     }
     views_show(covers ? &s : NULL, U.touch && menu_has_tabs(), covers ? A.message : "", covers && player_asked());
 }
@@ -86,7 +89,7 @@ void scene_show(void)
 /* The rows may have changed since they were shown. */
 static int is_there(int row, int k, int id)
 {
-    return scene_covers() && row >= 0 && row < rows_n && rows[row].state == 1 && k >= 0 && k < rows[row].n && rows[row].items[k].id == id;
+    return rows_there() && row >= 0 && row < rows_n && rows[row].state == 1 && k >= 0 && k < rows[row].n && rows[row].items[k].id == id;
 }
 
 int scene_press(int row, int k, int id)
@@ -118,7 +121,7 @@ Page *scene_hold(int row, int k, int id)
 
 void scene_all(int row)
 {
-    if (!scene_covers() || row < 0 || row >= rows_n || !rows[row].list.type) return;
+    if (!rows_there() || row < 0 || row >= rows_n || !rows[row].list.type) return;
     A.dirty = A.touched = 1;
     grid_whole(&rows[row].list, T(rows[row].title));
     A.screen = app_under();

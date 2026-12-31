@@ -21,6 +21,7 @@ Screen app_under(void) { return TITLE; }
 void app_open(int part) { A.part = part; }
 Page *page_open(const Item *it, int similar) { static Page p; (void)similar; p.t.it.id = it->id; return &p; }
 void page_close(Page *p) { (void)p; }
+int title_pages(Page **to, int most) { static Page p; (void)most; return *to = &p, 1; }
 
 static Scene shown;
 static int there;
@@ -54,7 +55,7 @@ int main(void)
     assert(scene_hold(1, 0, 2)->t.it.id == 2 && A.screen == HOME);
     assert(!scene_press(1, 0, 2) && !strcmp(done, "title 2") && A.screen == TITLE);
     scene_show();
-    assert(!there && !scene_press(1, 0, 2));
+    assert(there && shown.page && !shown.n && !scene_press(1, 0, 2) && !scene_hold(1, 0, 2)); /* its page is over the rows */
 
     A.screen = HOME;
     rows_open(MY_ROWS, "Моё");

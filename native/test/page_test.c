@@ -3,6 +3,10 @@
 #include "page.h"
 #include "film.h"
 #include "player.h"
+#include "app.h"
+#include "scene.h"
+#include "../platform/tell.h"
+#include "cJSON.h"
 
 static int stale;
 int film_voice(int id, const char *key, const Play *p) { (void)id; (void)key; (void)p; return 0; }
@@ -11,6 +15,30 @@ void rows_stale(void) { stale++; }
 void play_title(const Item *it, int season, int video) { snprintf(done, sizeof done, "plays %d %d %d", it->id, season, video); }
 void play_title_anew(const Item *it, int season, int video) { snprintf(done, sizeof done, "anew %d %d %d", it->id, season, video); }
 void play_trailer(const Item *it, const char *url) { snprintf(done, sizeof done, "trailer %d %s", it->id, url); }
+
+/* what the pages lie in, for tell.c */
+struct App A;
+static Page *open_now;
+int title_pages(Page **to, int most) { (void)most; return open_now ? *to = open_now, 1 : 0; }
+void title_back_to(int page) { (void)page; open_now = NULL; }
+int player_asked(void) { return 0; }
+Screen app_under(void) { return open_now ? TITLE : HOME; }
+const char *part_name(int part) { (void)part; return ""; }
+int scene_tab(void) { return 0; }
+const char *scene_tab_name(int tab) { (void)tab; return ""; }
+Cell scene_cell(int row, int k) { (void)row; (void)k; return (Cell){ 0 }; }
+Page *scene_hold(int row, int k, int id) { (void)row; (void)k; (void)id; return NULL; }
+
+/* That part of what the system's views are told of the page, as text. */
+static const char *told(const char *name)
+{
+    static char *s;
+    const char *now = tell(&(Scene){ .page = open_now }, 0, "", 0);
+    static cJSON *all;
+    if (now) cJSON_Delete(all), all = cJSON_Parse(now);
+    free(s);
+    return s = cJSON_PrintUnformatted(cJSON_GetObjectItem(cJSON_GetObjectItem(all, "page"), name));
+}
 
 static void answer(int tag, int a, int status, const char *body)
 {
@@ -56,6 +84,20 @@ int main(void)
     assert(p->answers == 2 && p->episodes_times == 1 && page_can(p, ANEW)); /* the same episodes, one begun */
     page_do(p, ANEW);
     assert(!strcmp(done, "anew 7 1 2"));
+
+    /* the same for the system's views */
+    open_now = p;
+    A.screen = TITLE;
+    assert(!strcmp(told("main"), "[[0,\"Продолжить: серия 2\",1]]") && !strcmp(told("seasons"), "[[\"Сезон 1\",\"Изменить отметку у всего сезона 1\"],[\"Сезон 2\",\"Изменить отметку у всего сезона 2\"]]"));
+    assert(strstr(told("episodes"), "[1,0,20,0,-1,\"Серия 2\",\"50 мин · осталось 40 мин\",") && !strcmp(told("next"), "1") && !strcmp(told("people"), "[[1,\"А Б\"],[0,\"В Г\"],[0,\"Д Е\"]]"));
+    tell_do(ANEW);
+    assert(!strcmp(done, "anew 7 1 2"));
+    tell_episode(2, EPISODE_PLAY);
+    assert(!strcmp(done, "plays 7 2 1"));
+    tell_episode(3, EPISODE_PLAY); /* there's none */
+    tell_like(0, 5);
+    tell_offer(0); /* nothing can be kept here */
+    assert(!strcmp(done, "plays 7 2 1") && !told("offer"));
 
     /* an episode is marked at once, one at a time, and unmarked when it wasn't done */
     page_episode_do(p, 2, EPISODE_SEEN);

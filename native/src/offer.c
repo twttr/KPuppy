@@ -75,6 +75,8 @@ int offer_lines(void)
     }
 }
 
+int offer_waits(void) { return O.list == NOTHING; }
+
 void offer_says(int k, char *s, size_t cap)
 {
     const Track *t = &O.p.voice[O.list == OF_VOICES ? k : O.voice];
@@ -119,6 +121,12 @@ int offer_back(void)
     if (O.list != OF_QUALITIES && O.list != OF_VOICES) return 0;
     O.list = CHOICE;
     return 1;
+}
+
+int offer_got(int id, const Episode *e)
+{
+    const Download *d = downloads_find(id, e->season, e->number);
+    return !d ? -1 : d->state == D_THERE ? 100 : d->pieces ? SDL_min(99, d->got * 100 / d->pieces) : 0;
 }
 
 void offer_state(int id, const Episode *e, char *s, size_t cap)

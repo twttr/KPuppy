@@ -21,18 +21,43 @@ data class Cell(val k: Int, val id: Int, val badge: Int, val done: Int, val name
 data class Strip(val row: Int, val name: String, val waits: Boolean, val wide: Boolean, val whole: Boolean, val cells: List<Cell>)
 data class Part(val part: Int, val name: String)
 data class Held(val name: String, val known: Boolean, val times: Int, val does: List<Part>, val folders: List<Pair<Boolean, String>>)
+data class Does(val what: Int, val name: String, val on: Boolean)
+/** done: of 100, where it was left; got: of 100, how much of it is on the device; -1: nothing. */
+data class Episode(val k: Int, val season: Int, val done: Int, val seen: Boolean, val got: Int, val name: String, val note: String, val picture: String)
+data class Season(val name: String, val mark: String)
+data class Offer(val name: String, val lines: List<Pair<Boolean, String>>)
+/** A title's. under: those it lies over, by their numbers. */
+data class TitlePage(
+    val id: Int, val known: Boolean, val under: List<Int>, val name: String, val original: String, val picture: String, val plot: String, val facts: List<String>, val rates: List<String>,
+    val main: List<Does>, val does: List<Does>, val votes: List<Does>, val more: List<Does>, val got: Int,
+    val seasons: List<Season>, val next: Int, val marks: Boolean, val loads: Boolean, val episodes: List<Episode>,
+    val people: List<Pair<Boolean, String>>, val who: String, val likes: List<Cell>, val times: Int, val folders: List<Pair<Boolean, String>>, val offer: Offer?,
+)
 data class Shown(
     val covers: Boolean = false, val bar: Boolean = false, val busy: Boolean = false, val said: String = "",
     val tab: Int = 0, val tabs: List<String> = emptyList(), val words: List<String> = emptyList(),
     val title: String = "", val part: Int = -1, val beside: List<Part> = emptyList(), val links: List<Part> = emptyList(), val rows: List<Strip> = emptyList(),
-    val held: Held? = null,
+    val held: Held? = null, val page: TitlePage? = null,
 )
 
 /** The place of a word in [Shown.words], as views.c puts them. */
-enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO }
+enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK }
 
 private fun <T> JSONArray?.each(of: (JSONArray, Int) -> T): List<T> = this?.let { a -> List(a.length()) { of(a, it) } } ?: emptyList()
 private fun JSONObject.parts(name: String) = optJSONArray(name).each { a, i -> a.getJSONArray(i).let { Part(it.getInt(0), it.getString(1)) } }
+
+private fun JSONArray.cell() = Cell(getInt(0), getInt(1), getInt(2), getInt(3), getString(4), getString(5), getString(6))
+private fun JSONObject.said(name: String) = getJSONArray(name).each { a, i -> a.getString(i) }
+private fun JSONObject.ticked(name: String) = getJSONArray(name).each { a, i -> a.getJSONArray(i).let { (it.getInt(0) != 0) to it.getString(1) } }
+private fun JSONObject.does(name: String) = getJSONArray(name).each { a, i -> a.getJSONArray(i).let { Does(it.getInt(0), it.getString(1), it.getInt(2) != 0) } }
+private fun page(o: JSONObject, under: List<Int>) = TitlePage(
+    o.getInt("id"), o.getBoolean("known"), under, o.getString("name"), o.getString("original"), o.getString("picture"), o.getString("plot"), o.said("facts"), o.said("rates"),
+    o.does("main"), o.does("does"), o.does("votes"), o.does("more"), o.getInt("got"),
+    o.getJSONArray("seasons").each { a, i -> a.getJSONArray(i).let { Season(it.getString(0), it.getString(1)) } }, o.getInt("next"), o.getBoolean("marks"), o.getBoolean("loads"),
+    o.getJSONArray("episodes").each { a, i -> a.getJSONArray(i).let { Episode(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3) != 0, it.getInt(4), it.getString(5), it.getString(6), it.getString(7)) } },
+    o.ticked("people"), o.getString("who"), o.getJSONArray("likes").each { a, i -> a.getJSONArray(i).cell() }, o.getInt("times"), o.ticked("folders"),
+    o.optJSONObject("offer")?.let { Offer(it.getString("name"), it.ticked("lines")) },
+)
 
 /** Between the thread of SDL's loop, on which all of the app's own code runs, and this system's, which has the views. */
 @Keep
@@ -48,7 +73,11 @@ object Views {
     @JvmStatic
     fun show(json: ByteArray) {
         val it = read(JSONObject(String(json)))
-        main.post { shown = if (it.covers) it else shown.copy(covers = false, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, held = null) } // what was there fades out
+        main.post {
+            shown = if (it.page != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = null, page = it.page) // the rows stay under it
+            else if (it.covers) it
+            else shown.copy(covers = false, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, held = null) // what was there fades out
+        }
     }
 
     internal fun read(o: JSONObject) = Shown(
@@ -58,12 +87,13 @@ object Views {
         o.optJSONArray("rows").each { a, i ->
             val r = a.getJSONObject(i)
             Strip(r.getInt("row"), r.getString("name"), r.getBoolean("waits"), r.getBoolean("wide"), r.getBoolean("whole"), r.getJSONArray("cells").each { c, k ->
-                c.getJSONArray(k).let { Cell(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3), it.getString(4), it.getString(5), it.getString(6)) }
+                c.getJSONArray(k).cell()
             })
         },
         o.optJSONObject("held")?.let { h ->
-            Held(h.getString("name"), h.getBoolean("known"), h.getInt("times"), h.parts("does"), h.getJSONArray("folders").each { a, i -> a.getJSONArray(i).let { (it.getInt(0) != 0) to it.getString(1) } })
+            Held(h.getString("name"), h.getBoolean("known"), h.getInt("times"), h.parts("does"), h.ticked("folders"))
         },
+        o.optJSONObject("page")?.let { page(it, o.getJSONArray("pages").each { a, i -> a.getInt(i) }.dropLast(1)) },
     )
 
     /** What was pressed since is done here; if nothing was, it's waited for so long. */
@@ -93,6 +123,13 @@ object Views {
     fun closeMenu() = app { letGo() }
     fun choose(what: Int) = app { act(what) }
     fun intoFolder(k: Int) = app { inFolder(k) }
+    fun back(page: TitlePage) = app { backTo(page.under.lastOrNull() ?: 0) }
+    fun ofPerson(k: Int) = app { person(k) }
+    fun open(it: Cell) = app { like(it.k, it.id) }
+    fun choose(it: Episode, what: Int) = app { episode(it.k, what) }
+    fun offer(k: Int) = app { toOffer(k) }
+    fun chooseOffered(k: Int) = app { offered(k) }
+    fun noOffer() = app { offered(-1) }
     internal fun ask(n: Int, url: String, w: Int, h: Int) = app { want(n, url.toByteArray(), w, h) }
     internal fun askNoMore(n: Int) = app { if (unwant(n)) main.post { Pictures.take(n, null) } }
 
@@ -105,6 +142,12 @@ object Views {
     @JvmStatic private external fun letGo()
     @JvmStatic private external fun act(what: Int)
     @JvmStatic private external fun inFolder(k: Int)
+    @JvmStatic private external fun backTo(page: Int)
+    @JvmStatic private external fun person(k: Int)
+    @JvmStatic private external fun like(k: Int, id: Int)
+    @JvmStatic private external fun episode(k: Int, what: Int)
+    @JvmStatic private external fun toOffer(k: Int)
+    @JvmStatic private external fun offered(k: Int)
     @JvmStatic private external fun want(n: Int, url: ByteArray, w: Int, h: Int)
     @JvmStatic private external fun unwant(n: Int): Boolean
 }

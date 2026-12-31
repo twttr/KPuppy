@@ -358,6 +358,25 @@ void page_says(const Page *p, int what, char *s, size_t cap)
     }
 }
 
+/* Without the tick: an icon says that. */
+static const char *bare(const char *s) { return strncmp(s, "✓  ", strlen("✓  ")) ? s : s + strlen("✓  "); }
+
+int page_short(const Page *p, int what, char *s, size_t cap)
+{
+    int k = kp_next(&p->t), got = what == LOAD && k >= 0 ? offer_got(p->t.it.id, &p->t.ep[k]) : -1;
+    switch (what) {
+    case PLAY:
+        if (k >= 0 && p->t.ep[k].season) snprintf(s, cap, T("%s: серия %d"), p->t.ep[k].time > 0 ? T("Продолжить") : T("Смотреть"), p->t.ep[k].number);
+        else page_says(p, what, s, cap);
+        return 1;
+    case LOAD: snprintf(s, cap, "%s", got == 100 ? bare(T("✓  Скачано")) : got >= 0 ? T("Скачивается") : T("Скачать")); return got >= 0;
+    case FOLDERS: snprintf(s, cap, "%s", p->in_folder ? bare(T("✓  В закладках")) : T("В закладки")); return p->in_folder;
+    case FOLLOW: snprintf(s, cap, "%s", T("Буду смотреть")); return p->followed;
+    case SEEN: snprintf(s, cap, "%s", bare(T("✓  Просмотрено"))); return k >= 0 && p->t.ep[k].seen;
+    default: page_says(p, what, s, cap); return 0;
+    }
+}
+
 int page_menu(const Page *p, int what[PAGE_ACTIONS])
 {
     int n = 0, k = kp_next(&p->t);
@@ -394,6 +413,12 @@ void page_episode_says(const Page *p, int k, int what, char *s, size_t cap)
     if (what == EPISODE_LOAD) offer_state(p->t.it.id, e, s, cap);
     else if (what == EPISODE_SEASON) snprintf(s, cap, T("Изменить отметку у всего сезона %d"), e->season);
     else snprintf(s, cap, "%s", what == EPISODE_SEEN ? e->seen ? T("Снять отметку о просмотре") : T("Отметить просмотренной") : e->time > 0 && !e->seen ? T("Продолжить") : T("Смотреть"));
+}
+
+void page_episode_name(const Episode *e, char *s, size_t cap)
+{
+    if (e->title[0]) snprintf(s, cap, "%d. %s", e->number, e->title);
+    else snprintf(s, cap, T("Серия %d"), e->number);
 }
 
 void page_episode_do(Page *p, int k, int what)

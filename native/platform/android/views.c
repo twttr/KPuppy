@@ -95,6 +95,13 @@ FROM_VIEWS(void, letGo) { tell_let_go(); }
 FROM_VIEWS(void, act, jint what) { tell_do(what); }
 FROM_VIEWS(void, inFolder, jint k) { tell_folder(k); }
 
+FROM_VIEWS(void, backTo, jint page) { tell_back_to(page); }
+FROM_VIEWS(void, person, jint k) { tell_person(k); }
+FROM_VIEWS(void, like, jint k, jint id) { tell_like(k, id); }
+FROM_VIEWS(void, episode, jint k, jint what) { tell_episode(k, what); }
+FROM_VIEWS(void, toOffer, jint k) { tell_offer(k); }
+FROM_VIEWS(void, offered, jint k) { k < 0 ? tell_no_offer() : tell_choose(k); }
+
 FROM_VIEWS(void, want, jint n, jbyteArray url, jint w, jint h)
 {
     char s[400] = "";
