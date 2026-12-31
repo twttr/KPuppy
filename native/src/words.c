@@ -39,6 +39,7 @@ static const struct { const char *is[3]; } all[] = {
     /* what's kept on the device */
     { { "Загрузки", "Downloads", "Downloads" } },
     { { "Это устройство не показывает картинку такого видео", "This device can't show the picture of such a video", "Dieses Gerät kann das Bild eines solchen Videos nicht zeigen" } },
+    { { "Видео не запустилось, качество теперь %s", "The video didn't start, the quality is %s now", "Das Video startete nicht, die Qualität ist jetzt %s" } },
     { { "На паузе: %d %%", "Paused: %d %%", "Pausiert: %d %%" } },
     { { "Скачать", "Download", "Herunterladen" } },
     { { "Скачать серию %d", "Download episode %d", "Folge %d herunterladen" } },

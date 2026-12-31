@@ -876,6 +876,10 @@ void film_tick(Uint32 now, const VideoInfo *v)
     if (!F.steady && v->shown && F.moved_at == now && v->state == VIDEO_PLAYING && now - F.slow_at > STEADY) {
         F.steady = 1;
         F.breaks = F.searched = 0;
+        if (F.gone && !F.kept) { /* the next time from the one that did */
+            snprintf(F.c.source, sizeof F.c.source, "%s", F.p.source[F.p.source_now]);
+            remember();
+        }
     }
     int in = -1;
     for (int i = 0; i < SKIPS && v->shown && F.seek_to < 0; i++)
@@ -915,7 +919,13 @@ void film_tick(Uint32 now, const VideoInfo *v)
         F.looked = 1;
         /* 4K is the last of them, and what's lower comes after it. A source's files may each take long to fail */
         int next = F.p.n ? (F.address + 1) % F.p.n : 0, more = F.p.n && next != F.first_address && now - F.tried_at < TRY_FOR * (F.p.sources > 1 ? 4 : 1);
-        if (more) play_address(next);
+        if (more) {
+            int was = F.address;
+            char s[120];
+            play_address(next);
+            snprintf(s, sizeof s, T("Видео не запустилось, качество теперь %s"), quality_row(film_row(QUALITY)));
+            if (strncmp(F.p.from_where[was].kind, F.p.from_where[next].kind, strcspn(F.p.from_where[was].kind, " ") + 1)) message(s, 6000);
+        }
         if (F.live && now - F.tried_at < CHANNEL_FOR) {
             if (!F.again_at) F.again_at = now + 2000;
             else if ((Sint32)(now - F.again_at) >= 0) F.again_at = 0, play_address(0);
