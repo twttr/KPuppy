@@ -1,6 +1,9 @@
 /* What plays with no screen, no network and no video: film.c alone, told by this what the TV would tell. */
 #include "alone.h"
+#include "app.h"
 #include "film.h"
+#include "tell.h"
+#include "video.h"
 
 static int stale, screen = -1, refreshed;
 void rows_stale(void) { stale++; }
@@ -20,6 +23,31 @@ void video_seek(int ms) { sought = ms; }
 void video_voice(int k) { (void)k; }
 void video_stop(void) { tv = (VideoInfo){ 0 }; }
 VideoInfo video_info(void) { return tv; }
+
+/* What the system's views are told of it, with a list of the player's open. */
+struct App A = { .screen = PLAYER };
+static int open_list = -1, pressed = -1;
+int scene_native(void) { return 1; }
+int video_casts(void) { return CASTS_BY_GOOGLE; }
+void video_cast(void) { }
+int player_up(void) { return 1; }
+int player_list(void) { return open_list; }
+int player_says(const VideoInfo *v, char *head, char *note, size_t cap) { (void)v; (void)cap; *head = *note = 0; return SAYS_NOTHING; }
+void player_do(int what) { pressed = what; }
+void player_open(int list) { open_list = list; }
+void player_choose(int list, int k) { film_choose(list, k); }
+void player_seek(int s) { sought = s * 1000; }
+static int told(const char *what)
+{
+    cJSON *o = cJSON_CreateObject();
+    tell_film(o);
+    char *s = cJSON_PrintUnformatted(o);
+    int is = strstr(s, what) != NULL;
+    if (!is) puts(s);
+    free(s);
+    cJSON_Delete(o);
+    return is;
+}
 
 static void answer(int tag, int a, int status, const char *body)
 {
@@ -84,6 +112,22 @@ int main(void)
     assert(plays == start + 1); /* it's what's chosen already */
     char quality[8];
     strcpy(quality, F.c.quality);
+
+    /* the same for the system's views: the names of the lists with what's chosen, and the open one's rows */
+    at(130000);
+    assert(told("\"at\":130,\"length\":3000,") && told("\"lists\":[[2,\"Качество\",\"720p\"],[4,\"Серии\",\"\"]],\"open\":-1}"));
+    tell_list(QUALITY);
+    assert(told("\"open\":2,\"rows\":[[0,\"1080p\",\"\"],[1,\"720p\",\"\"]]}"));
+    strcpy(tv.cast, "TV");
+    assert(told("\"cast\":\"TV\""));
+    tell_loud(50);
+    assert(pressed == DO_STAY);
+    A.screen = TITLE;
+    tell_list(-1);
+    assert(open_list == QUALITY); /* the film has gone since */
+    A.screen = PLAYER;
+    tell_list(-1);
+    tv.cast[0] = 0;
 
     /* it broke off: asked for anew, and on from the same place */
     at(200000);

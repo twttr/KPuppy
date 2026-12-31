@@ -29,6 +29,9 @@ int scene_tab(void) { return 0; }
 const char *scene_tab_name(int tab) { (void)tab; return ""; }
 void tell_downloads(cJSON *in) { (void)in; }
 void tell_settings(cJSON *in) { (void)in; }
+void tell_film(cJSON *in) { (void)in; }
+int video_casts(void) { return 0; }
+int scene_native(void) { return 1; }
 int scene_list(void) { return grid_open_now; }
 void scene_back(void) { grid_open_now = 0; A.screen = HOME; }
 Catalogue G;

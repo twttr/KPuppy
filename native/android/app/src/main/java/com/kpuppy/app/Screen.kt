@@ -92,7 +92,7 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
                     val bare = with(density) { PaddingValues.Absolute(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) }
                     places.SaveableStateProvider(number(over)) {
                         when (over) {
-                            is TitlePage -> TitleScreen(over, shown.words, bare)
+                            is TitlePage -> TitleScreen(over, shown.words, shown.casts != 0, bare)
                             is Grid -> GridScreen(over, shown, large, bare)
                             is Kept -> KeptScreen(over, shown, bare)
                             is Settings -> SettingsScreen(over, shown, bare)
@@ -101,9 +101,10 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
                     }
                 }
             }
+            shown.film?.let { FilmScreen(it, shown, with(density) { PaddingValues.Absolute(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) }) }
             if (shown.bar && large) Rail(shown, Modifier.align(Alignment.CenterStart))
             if (shown.bar && !large) Bar(shown, Modifier.align(Alignment.BottomCenter))
-            if (shown.covers && shown.said.isNotEmpty()) Said(shown.said, Modifier.align(Alignment.BottomCenter).padding(room).padding(16.dp))
+            if ((shown.covers || shown.film != null) && shown.said.isNotEmpty()) Said(shown.said, Modifier.align(Alignment.BottomCenter).padding(room).padding(16.dp))
             if (shown.covers && shown.busy) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(null, null) {}, Alignment.Center) { CircularProgressIndicator() }
             shown.held?.let { HeldMenu(it, shown) }
             if (Views.naming) NewFolder(shown)

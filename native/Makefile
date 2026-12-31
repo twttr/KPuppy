@@ -43,7 +43,7 @@ test:
 	build/host/page_test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/downloads_test test/downloads_test.c src/downloads.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/downloads_test
-	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/film_test test/film_test.c src/film.c src/subs.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
+	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/film_test -Iplatform test/film_test.c platform/tell_film.c src/film.c src/subs.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/film_test
 	$(CC) -shared -fPIC -o build/host/libluna-service2.so.3 test/fake_bus.c
 	ln -sf libluna-service2.so.3 build/host/libglib-2.0.so.0 # the same file, so one copy of what it keeps

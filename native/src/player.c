@@ -4,6 +4,7 @@
 #include "grid.h"
 #include "log.h"
 #include "platform.h"
+#include "scene.h"
 #include "settings.h"
 #include "title.h"
 #include "ui.h"
@@ -29,6 +30,7 @@ static struct {
     int starts, closes, seeks, times; /* the film's, as they were when this last followed it */
     Uint32 key_at;
     float bar;
+    int up;   /* the bar is to be there */
     int zone, list, row, first; /* zone 0: the film, 1: the pills; list: of which pill, or -1 */
     int pill;
     float list_in;
@@ -75,6 +77,9 @@ void player_tick(Uint32 now, const VideoInfo *v)
     film_tick(now, v);
     if (F.live && F.steady && !was) grid_channel_stays();
     follow();
+    static VideoInfo was_so;
+    if (v->state != was_so.state || v->shown != was_so.shown || v->buffering != was_so.buffering || strcmp(v->cast, was_so.cast)) moving = 1; /* the system's views don't draw it frame by frame */
+    was_so = *v;
 }
 
 /* ---- the panel ---- */
@@ -177,6 +182,7 @@ void player_key(SDL_Keycode k)
         else if (k == SDLK_RETURN) film_retry();
         return;
     }
+    if (scene_native() && !F.live && (k == SDLK_UP || k == SDLK_DOWN)) return; /* no focus is seen there */
     if (F.live && (k == SDLK_UP || k == SDLK_DOWN)) {
         grid_next_channel(k == SDLK_UP ? 1 : -1);
     } else if (k == SDLK_v || k == SDLK_s || k == SDLK_y) {
@@ -251,6 +257,18 @@ static void turn(int loud, float by, int end)
 
 static int in_the_way(const VideoInfo *v) { return F.next_at || F.asked || F.back_at || F.failed || v->state == VIDEO_FAILED; }
 
+/* One on the film itself. was: the bar was there. */
+static void tap_film(const VideoInfo *v, int x, int was, Uint32 key_was)
+{
+    Uint32 now = SDL_GetTicks();
+    if (!F.live && F.length > 0 && abs(x - W / 2) > W / 6) {
+        P.key_at = key_was;
+        tap_side(v, x < W / 2 ? -1 : 1);
+    } else {
+        P.key_at = was ? now - 60000 : now;
+    }
+}
+
 /* A tap shows what's over the film and hides it, the button in the middle pauses, and the bar goes where the finger is. */
 void player_finger(Uint32 type, int x, int y)
 {
@@ -264,7 +282,7 @@ void player_finger(Uint32 type, int x, int y)
         from_x = x, from_y = last_y = y;
         moved = turning = 0;
         was = P.bar > 0.5f;
-        seeking = was && !busy && !F.live && F.length > 0 && P.list < 0 && y > 820 + LOW && y < 950 + LOW;
+        seeking = !scene_native() && was && !busy && !F.live && F.length > 0 && P.list < 0 && y > 820 + LOW && y < 950 + LOW;
     }
     if (abs(x - from_x) > 24 || abs(y - from_y) > 24) moved = 1;
     if (seeking) {
@@ -283,6 +301,11 @@ void player_finger(Uint32 type, int x, int y)
     if (turning > 0) turn(from_x > W / 2, (float)(last_y - y) / 800, up);
     last_y = y;
     if (!up || moved) return;
+    if (scene_native()) { /* the buttons are its own */
+        if (P.list >= 0) P.list = -1;
+        else if (!busy) tap_film(&v, x, was, key_was);
+        return;
+    }
     if (x < BACK_W && y < BACK_H && (was || busy)) {
         player_key(SDLK_ESCAPE);
     } else if ((was || busy) && video_casts() && x > P.cast_x - 20 && y < BACK_H) {
@@ -299,13 +322,62 @@ void player_finger(Uint32 type, int x, int y)
         player_key(SDLK_RETURN);
     } else if (was && abs(x - W / 2) < PAUSE_R + 30 && abs(y - (int)PAUSE_Y) < PAUSE_R + 30) {
         film_pause_or_go(&v);
-    } else if (!F.live && F.length > 0 && abs(x - W / 2) > W / 6) {
-        P.key_at = key_was;
-        tap_side(&v, x < W / 2 ? -1 : 1);
     } else {
-        P.key_at = was ? now - 60000 : now;
+        tap_film(&v, x, was, key_was);
     }
 }
+
+/* ---- what the system's own buttons do ---- */
+
+void player_do(int what)
+{
+    VideoInfo v = video_info();
+    follow();
+    P.key_at = SDL_GetTicks();
+    moving = 1;
+    if (what == DO_BACK) player_leave();
+    else if (what == DO_CAST) video_cast();
+    else if (what == DO_RETRY && in_the_way(&v)) F.next_at ? film_next() : film_retry();
+    if (what == DO_BACK || in_the_way(&v)) return;
+    if (what == DO_NEXT && film_has(NEXT)) film_next();
+    else if (what == DO_OFFER && film_offers()) film_pass_over();
+    else if (what == DO_PAUSE && (v.state == VIDEO_PLAYING || v.state == VIDEO_PAUSED)) film_pause_or_go(&v);
+    else if ((what == DO_EARLIER || what == DO_LATER) && !F.live) film_jump(&v, what == DO_EARLIER ? -10000 : 10000);
+}
+
+void player_open(int list)
+{
+    VideoInfo v = video_info();
+    follow();
+    P.key_at = SDL_GetTicks();
+    moving = 1;
+    if (list < 0) P.list = -1;
+    else if (list < NEXT && !in_the_way(&v)) open_list(list);
+}
+
+void player_choose(int list, int k)
+{
+    VideoInfo v = video_info();
+    follow();
+    P.key_at = SDL_GetTicks();
+    moving = 1;
+    if (in_the_way(&v) || k < 0 || (list != STYLE && !film_has(list)) || k >= film_rows(list) || (list == SUBS && k > F.p.subs)) return;
+    if (list == STYLE) film_style(k, 1, 1);
+    else film_choose(list, k);
+    if (list == EPISODES) P.list = -1;
+}
+
+void player_seek(int to)
+{
+    VideoInfo v = video_info();
+    follow();
+    P.key_at = SDL_GetTicks();
+    moving = 1;
+    if (!in_the_way(&v) && !F.live && F.length > 0) film_seek((int)fmaxf(0, fminf((float)F.length, (float)to * 1000)), 1);
+}
+
+int player_up(void) { return P.up; }
+int player_list(void) { return P.list; }
 
 int player_point(int x, int y)
 {
@@ -331,9 +403,9 @@ void player_update(float dt, const VideoInfo *v)
     follow();
     Uint32 quiet = SDL_GetTicks() - P.key_at;
     if (P.zone && P.list < 0 && quiet > 8000) P.zone = 0;
-    int bar = v->state != VIDEO_PLAYING || !v->shown || F.seek_to >= 0 || P.list >= 0 || v->cast[0] || quiet < (P.zone ? 8000 : 4000);
+    P.up = v->state != VIDEO_PLAYING || !v->shown || F.seek_to >= 0 || P.list >= 0 || v->cast[0] || quiet < (P.zone ? 8000 : 4000);
     if (offered()) moving = 1; /* till it goes */
-    fade(&P.bar, (float)bar, 0.25f, dt);
+    fade(&P.bar, (float)P.up, 0.25f, dt);
     fade(&P.list_in, (float)(P.list >= 0), 0.15f, dt);
 }
 
@@ -437,14 +509,15 @@ static void draw_gestures(void)
 {
     static Tex *icon[2];
     Uint32 now = SDL_GetTicks();
-    float gone = (float)(now - P.level_at), x = W / 2.0f - 210, a = fminf(1, (1100 - gone) / 250);
+    float gone = (float)(now - P.level_at), x = W / 2.0f - 210, y = scene_native() ? 170 : 60, /* (its buttons are up there) */
+          a = fminf(1, (1100 - gone) / 250);
     if (P.level_at && a > 0) {
         Tex **t = &icon[P.loud];
         if (!*t) *t = gfx_icon(P.loud ? ICON_SOUND : ICON_BRIGHTNESS, 40);
-        r_shape(x, 60, 420, 76, 38, 30, 30, 34, (Uint8)(225 * a), 0, 1, 1);
-        if (*t) r_image(*t, x + 28, 78, 40, 40, 255, 255, 255, (Uint8)(255 * a), 0);
-        r_shape(x + 92, 93, 290, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
-        if (P.level > 0) r_shape(x + 92, 93, fmaxf(10, 290 * P.level), 10, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
+        r_shape(x, y, 420, 76, 38, 30, 30, 34, (Uint8)(225 * a), 0, 1, 1);
+        if (*t) r_image(*t, x + 28, y + 18, 40, 40, 255, 255, 255, (Uint8)(255 * a), 0);
+        r_shape(x + 92, y + 33, 290, 10, 5, 255, 255, 255, (Uint8)(80 * a), 0, 1, 1);
+        if (P.level > 0) r_shape(x + 92, y + 33, fmaxf(10, 290 * P.level), 10, 5, 255, 255, 255, (Uint8)(255 * a), 0, 1, 1);
         moving = 1;
     }
     a = fminf(1, (900 - (float)(now - P.jump_at)) / 250);
@@ -500,47 +573,80 @@ static void draw_pills(float a)
     P.lift = lift;
 }
 
+int player_says(const VideoInfo *v, char *head, char *note, size_t cap)
+{
+    *head = *note = 0;
+    if (F.next_at) {
+        int left = (int)(F.next_at - SDL_GetTicks()) / 1000 + 1;
+        snprintf(head, cap, "%s", F.title);
+        snprintf(note, cap, T("Следующая серия через %d"), left > 0 ? left : 1);
+        return SAYS_NEXT;
+    }
+    if (F.back_at || (F.asked && F.again)) {
+        char server[80] = "";
+        snprintf(head, cap, "%s", F.title);
+        if (F.by_choice) return SAYS_WAITS;
+        if (F.searching) kp_finding(server, sizeof server);
+        if (*server) snprintf(note, cap, T("Сервер не отдаёт видео. Пробую «%s»"), server);
+        else snprintf(note, cap, "%s", F.searching ? T("Сервер не отдаёт видео. Ищу другой") : T("Видео прервалось. Продолжу с того же места"));
+        return SAYS_WAITS;
+    }
+    if (F.live && !v->shown && SDL_GetTicks() - F.tried_at < CHANNEL_FOR) {
+        if (SDL_GetTicks() - F.tried_at > 6000) snprintf(note, cap, "%s", T("Канал запускается, это может занять до минуты"));
+        return SAYS_NOTHING;
+    }
+    if (!F.failed || F.asked) return SAYS_NOTHING;
+    snprintf(head, cap, "%s", F.breaks ? T("Видео прервалось") : T("Видео не запустилось"));
+    /* the TV says the same of a file that isn't there and of one it can't play */
+    if (F.look_status == 403) snprintf(note, cap, "%s", F.searched ? T("Ни один сервер Кинопаба не отдал видео (403). Если включён VPN, проверь его.") : T("Сервер не отдал видео (403). Если включён VPN, проверь его."));
+    else if (F.look_status == 404 || F.look_status == 410) snprintf(note, cap, T("Этого файла сейчас нет на сервере (%d)"), F.look_status);
+    else snprintf(note, cap, "%s", v->error[0] ? v->error : T("Нет связи с сервером"));
+    return SAYS_FAILED;
+}
+
+/* Under the system's own views there are only the subtitles, and what a finger does to the film. */
+static void draw_under(const VideoInfo *v)
+{
+    int sample = P.list == SUBS && F.subs >= 0;
+    if (v->shown && !v->cast[0] && (F.said[0] || sample)) {
+        float foot = 1010 + DOWN - 200 * P.bar, up = places[settings.subs_place];
+        if (TALL) foot = CENTRE + W * 9 / 32.0f + 60, up = 0;
+        draw_subs(F.said[0] ? F.said : T("Так выглядят субтитры"), fmaxf(foot - up, 200));
+    }
+    draw_gestures();
+}
+
 void player_draw(const VideoInfo *v)
 {
     follow();
     float a = P.bar;
-    char s[200];
+    char s[300], head[300];
     P.hits = 0;
     if (!TALL || F.live) P.lift = 0;
+    int says = player_says(v, head, s, sizeof s);
+    if (scene_native()) {
+        if (!says) draw_under(v);
+        return;
+    }
     if (U.finger && (F.next_at || F.asked || F.back_at || F.failed)) {
         draw_back(1);
         if (video_casts()) draw_cast(v, 1);
     }
-    if (F.next_at) {
-        int left = (int)(F.next_at - SDL_GetTicks()) / 1000 + 1;
-        put(U.bold, 48, F.title, W / 2.0f, 440 + MIDDLE, TALL ? ROOM : W - 420, 1, 1);
-        snprintf(s, sizeof s, T("Следующая серия через %d"), left > 0 ? left : 1);
-        put_middle(U.semi, 36, s, 520 + MIDDLE, 0, 0.9f);
-        put_middle(U.medium, 28, U.touch ? T("Коснись экрана, чтобы включить её сразу.") : T("OK включит её сразу, Назад закроет плеер."), 590 + MIDDLE, 0, 0.6f);
+    if (says) {
+        put(U.bold, 48, head, W / 2.0f, 440 + MIDDLE, TALL ? ROOM : W - 420, 1, 1);
+        if (says == SAYS_WAITS) {
+            draw_spinner(W / 2.0f, 540 + MIDDLE, 34, 1);
+            put_middle(U.medium, 30, s, 640 + MIDDLE, W - 420, 0.8f);
+        } else if (says == SAYS_NEXT) {
+            put_middle(U.semi, 36, s, 520 + MIDDLE, 0, 0.9f);
+            put_middle(U.medium, 28, U.touch ? T("Коснись экрана, чтобы включить её сразу.") : T("OK включит её сразу, Назад закроет плеер."), 590 + MIDDLE, 0, 0.6f);
+        } else {
+            float more = put_middle(U.medium, 30, s, 520 + MIDDLE, W - 420, 0.8f);
+            put_middle(U.medium, 28, U.touch ? T("Коснись экрана, чтобы попробовать ещё раз.") : T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), 600 + MIDDLE + more, 0, 0.6f);
+        }
         return;
     }
-    if (F.back_at || (F.asked && F.again)) {
-        char server[80] = "";
-        if (F.searching) kp_finding(server, sizeof server);
-        if (*server) snprintf(s, sizeof s, T("Сервер не отдаёт видео. Пробую «%s»"), server);
-        else snprintf(s, sizeof s, "%s", F.searching ? T("Сервер не отдаёт видео. Ищу другой") : T("Видео прервалось. Продолжу с того же места"));
-        put(U.bold, 48, F.title, W / 2.0f, 440 + MIDDLE, TALL ? ROOM : W - 420, 1, 1);
-        draw_spinner(W / 2.0f, 540 + MIDDLE, 34, 1);
-        if (!F.by_choice) put_middle(U.medium, 30, s, 640 + MIDDLE, W - 420, 0.8f);
-        return;
-    }
-    if (F.live && !v->shown && SDL_GetTicks() - F.tried_at < CHANNEL_FOR) {
-        if (SDL_GetTicks() - F.tried_at > 6000) put_middle(U.medium, 30, T("Канал запускается, это может занять до минуты"), 640 + MIDDLE, 0, 0.7f);
-    } else if (F.failed && !F.asked) {
-        put_middle(U.bold, 48, F.breaks ? T("Видео прервалось") : T("Видео не запустилось"), 440 + MIDDLE, 0, 1);
-        /* the TV says the same of a file that isn't there and of one it can't play */
-        if (F.look_status == 403) snprintf(s, sizeof s, "%s", F.searched ? T("Ни один сервер Кинопаба не отдал видео (403). Если включён VPN, проверь его.") : T("Сервер не отдал видео (403). Если включён VPN, проверь его."));
-        else if (F.look_status == 404 || F.look_status == 410) snprintf(s, sizeof s, T("Этого файла сейчас нет на сервере (%d)"), F.look_status);
-        else snprintf(s, sizeof s, "%s", v->error[0] ? v->error : T("Нет связи с сервером"));
-        float more = put_middle(U.medium, 30, s, 520 + MIDDLE, W - 420, 0.8f);
-        put_middle(U.medium, 28, U.touch ? T("Коснись экрана, чтобы попробовать ещё раз.") : T("OK попробует ещё раз. Жёлтая кнопка или 0 покажет журнал."), 600 + MIDDLE + more, 0, 0.6f);
-        return;
-    }
+    if (*s) put_middle(U.medium, 30, s, 640 + MIDDLE, 0, 0.7f);
     if (!v->shown || v->buffering) draw_spinner(W / 2.0f, CENTRE, 34, 1);
     static Tex *scrim;
     if (!scrim) scrim = gfx_gradient(1, 0, 0.86f);

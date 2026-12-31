@@ -32,7 +32,7 @@ set(SDL_TEST OFF)
 add_subdirectory(${DEPS}/SDL2 SDL2 EXCLUDE_FROM_ALL)
 
 file(GLOB SOURCES CONFIGURE_DEPENDS ${NATIVE}/src/*.c ${NATIVE}/platform/ios/*.m ${NATIVE}/platform/ios/*.swift)
-add_executable(KPuppy MACOSX_BUNDLE ${SOURCES} ${NATIVE}/platform/tell.c ${NATIVE}/platform/tell_my.c ${NATIVE}/homeplus/render.c ${NATIVE}/homeplus/gfx.c ${NATIVE}/third_party/cJSON.c)
+add_executable(KPuppy MACOSX_BUNDLE ${SOURCES} ${NATIVE}/platform/tell.c ${NATIVE}/platform/tell_my.c ${NATIVE}/platform/tell_film.c ${NATIVE}/homeplus/render.c ${NATIVE}/homeplus/gfx.c ${NATIVE}/third_party/cJSON.c)
 set(OURS $<COMPILE_LANGUAGE:C,OBJC>)
 target_compile_definitions(KPuppy PRIVATE $<${OURS}:_GNU_SOURCE> $<${OURS}:GLES_SILENCE_DEPRECATION> $<${OURS}:KPUPPY_ID="${KPUPPY_ID}"> $<${OURS}:KPUPPY_VERSION="${KPUPPY_VERSION}">
     $<${OURS}:KPUPPY_CLIENT_SECRET="$ENV{KPUPPY_CLIENT_SECRET}">)

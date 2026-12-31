@@ -24,10 +24,11 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
         guard let o = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return }
         let bar = o["bar"] as? Bool ?? false, covers = o["covers"] as? Bool ?? false
         if it == nil {
-            guard bar || covers, let root else { return }
+            guard bar || covers || o["film"] != nil, let root else { return }
             it = Overlay(in: root)
         }
         it?.take(o, bar: bar, covers: covers)
+        if let it, let root { OverFilm.take(o, it.model, in: root) }
     }
 
     static func take(_ n: Int, _ image: CGImage?) { Shot.take(n, image) }
