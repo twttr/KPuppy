@@ -35,11 +35,12 @@ static AVPictureInPictureController *small; /* the window over other apps, which
 static Small *small_tells;
 static int small_on, small_asked, small_back; /* asked: by the app's button, so it stays when the app is in front; back: its own button was pressed */
 static int dark_from; /* ms: since there it has played with no picture; -1: it hasn't */
+static void empty(void);
 static int seek_to = -1, seeks; /* the player tells the place before until it's there */
 
 @implementation Small
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)c { small_on = 1; small_back = 0; say("video: in a small window"); }
-- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)c { small_on = 0; say("video: the small window is closed"); }
+- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)c { small_on = 0; if (!item) empty(); say("video: the small window is closed"); }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c failedToStartPictureInPictureWithError:(NSError *)e { small_on = 0; small_back = 1; say("video: no small window: %s", e.localizedDescription.UTF8String); }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))done { small_back = 1; done(YES); }
 @end
@@ -114,15 +115,20 @@ static void seek(int ms)
     }];
 }
 
+static void empty(void)
+{
+    [player replaceCurrentItemWithPlayerItem:nil];
+    ((AVPlayerLayer *)under.layer).player = nil;
+}
+
 void video_stop(void)
 {
     @autoreleasepool {
         seeks++;
         seek_to = -1;
         [player pause];
-        [player replaceCurrentItemWithPlayerItem:nil];
-        if (!small_on) ((AVPlayerLayer *)under.layer).player = nil; /* (without it the window would close between two episodes) */
         item = nil;
+        if (!small_on) empty(); /* (the window would close between two episodes) */
         voices = nil;
         wrong = nil;
         info.state = VIDEO_OFF;

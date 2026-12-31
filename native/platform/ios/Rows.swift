@@ -47,7 +47,7 @@ struct Rows: View {
                     if !shown.links.isEmpty { links }
                     ForEach(shown.rows) { StripView(strip: $0, large: large, pad: pad, all: model.word(.all), play: model.word(.play)) }
                 }
-                .padding(.vertical, 12)
+                .padding(.top, large || !shown.beside.isEmpty ? 12 : -12).padding(.bottom, 12) // (an empty head has its spacing all the same)
             }
             .onChange(of: model.toTop) { _ in withAnimation { to.scrollTo("top", anchor: .bottom) } }
         }
