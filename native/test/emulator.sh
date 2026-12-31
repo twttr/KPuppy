@@ -43,6 +43,7 @@ keys() { for k; do adb shell input keyevent $k; sleep 0.3; done; }
 # The middle of what the system's own views have by that name; they're waited for.
 where() {
     for _ in $(seq 20); do
+        adb shell rm -f /sdcard/views.xml # (it's left as it was when there's no quiet moment to look at)
         adb shell uiautomator dump /sdcard/views.xml >/dev/null 2>&1 || true
         adb exec-out cat /sdcard/views.xml >$OUT/views.xml || true
         python3 - "$1" $OUT/views.xml <<'END' && return

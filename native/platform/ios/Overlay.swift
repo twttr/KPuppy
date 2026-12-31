@@ -63,6 +63,7 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
         let tab = o["tab"] as? Int ?? 0
         name(o["tabs"] as? [String] ?? [])
         model.take(o, tab: tab, covers: covers)
+        backgroundColor = covers ? .black : .clear // (else the drawn screen that was there shows through as the rows fade in)
         if tab != told, pages.indices.contains(tab) {
             told = tab
             if menu.selectedIndex != tab { menu.selectedIndex = tab }

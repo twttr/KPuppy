@@ -61,8 +61,10 @@ static void first_screen(void)
     int native = scene_native();
     if (A.screen != LOADING && !(native && A.screen == HOME)) return;
     int known = home_known();
-    A.screen = known > 0 || (native && known != -1) ? HOME : LOADING;
-    if (known < 0) message(known == -2 ? T("Здесь пока пусто") : named(U.touch ? "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз." : "%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 7 * 86400000);
+    int mine = native && A.part == MY_PART; /* what's downloaded and the settings are there without the cinema */
+    A.screen = known > 0 || mine || (native && known != -1) ? HOME : LOADING;
+    if (known == -1 && mine) message(named("%s не отвечает"), 5000);
+    else if (known < 0) message(known == -2 ? T("Здесь пока пусто") : named(U.touch ? "%s не отвечает. Коснись экрана, чтобы попробовать ещё раз." : "%s не отвечает. Нажми OK, чтобы попробовать ещё раз."), 7 * 86400000);
 }
 
 static void to_other_cinema(void);

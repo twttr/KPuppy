@@ -1,7 +1,7 @@
 package com.kpuppy.app
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -82,7 +82,7 @@ fun Screen(shown: Shown, take: (Taken?, Boolean) -> Unit) {
             val room = with(density) {
                 PaddingValues.Absolute(left.toDp() + if (large) RAIL else 0.dp, top.toDp(), right.toDp(), bottom.toDp() + if (large) 0.dp else BAR)
             }
-            AnimatedVisibility(shown.covers, enter = fadeIn(), exit = fadeOut()) { Rows(shown, large, room) }
+            AnimatedVisibility(shown.covers, enter = EnterTransition.None, exit = fadeOut()) { Rows(shown, large, room) }
             if (shown.bar && large) Rail(shown, Modifier.align(Alignment.CenterStart))
             if (shown.bar && !large) Bar(shown, Modifier.align(Alignment.BottomCenter))
             if (shown.covers && shown.said.isNotEmpty()) Said(shown.said, Modifier.align(Alignment.BottomCenter).padding(room).padding(16.dp))
@@ -252,7 +252,8 @@ private fun HeldMenu(held: Held, shown: Shown) {
     val folders = remember { held.times } // how often they had come before they were asked for
     var asked by remember { mutableStateOf(false) }
     if (asked && shown.said.isNotEmpty()) LaunchedEffect(shown.said) { Views.closeMenu() } // there are none, or the cinema said something else
-    ModalBottomSheet({ Views.closeMenu() }) {
+    // (half open it would take a second Back to close)
+    ModalBottomSheet({ Views.closeMenu() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(held.name, Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
             if (!held.known || (asked && held.times == folders)) Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
