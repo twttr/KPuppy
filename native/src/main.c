@@ -317,6 +317,10 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (A.screen == SETTINGS || A.screen == KEPT) {
+        if (scene_covers()) {
+            scene_back();
+            return 1;
+        }
         if ((A.screen == KEPT ? kept_key : settings_key)(is_back(k) ? SDLK_ESCAPE : k)) return 1;
         if (k == SDLK_UP) M.on = 1;
         else app_open(HOME_PART);

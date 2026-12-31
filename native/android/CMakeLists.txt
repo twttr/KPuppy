@@ -7,7 +7,7 @@ set(SDL_STATIC OFF)
 add_subdirectory(${DEPS}/SDL2 SDL2)
 
 file(GLOB SOURCES CONFIGURE_DEPENDS ${NATIVE}/src/*.c ${NATIVE}/platform/android/*.c)
-list(APPEND SOURCES ${NATIVE}/platform/loader.c ${NATIVE}/platform/tell.c)
+list(APPEND SOURCES ${NATIVE}/platform/loader.c ${NATIVE}/platform/tell.c ${NATIVE}/platform/tell_my.c)
 add_library(main SHARED ${SOURCES} ${NATIVE}/homeplus/render.c ${NATIVE}/homeplus/gfx.c ${NATIVE}/third_party/cJSON.c)
 set_target_properties(main PROPERTIES C_STANDARD 11)
 target_compile_definitions(main PRIVATE _GNU_SOURCE KPUPPY_ID="${KPUPPY_ID}" KPUPPY_VERSION="${KPUPPY_VERSION}" KPUPPY_CLIENT_SECRET="${KPUPPY_CLIENT_SECRET}")

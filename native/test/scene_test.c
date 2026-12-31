@@ -141,5 +141,12 @@ int main(void)
     for (int i = 0; i < 99; i++) strcat(most, "я");
     catalogue_look_for(most);
     assert(strlen(G.q) == 158); /* whole letters */
+    catalogue_close();
+    A.part = SETTINGS_PART; /* it lies over "My list" and leads back there */
+    A.screen = SETTINGS;
+    scene_show();
+    assert(there && shown.settings && !shown.grid && scene_list() == SETTINGS_LIST);
+    scene_back();
+    assert(A.part == MY_PART && !scene_list());
     puts("scene: ok");
 }

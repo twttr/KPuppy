@@ -25,6 +25,7 @@ typedef struct {
 enum { GRID_ROW = -1 };
 typedef struct {
     const Page *page;        /* a title's, over the rows: there's nothing else then */
+    int kept, settings;      /* it's the screen of those */
     int grid;                /* there's G too, whose titles are the cells of the row GRID_ROW; of a search with no words there are rows as well */
     const char *title;
     int part;                /* of app.h's */
@@ -38,7 +39,8 @@ int scene_native(void);      /* the system's views are used: there are such, and
 int scene_covers(void);      /* they're over the whole screen now, so nothing is to be drawn */
 void scene_show(void);       /* hands them what there is now */
 
-int scene_list(void);        /* its number, if G lies over the rows; 0: it's a part of the menu, or not open */
+enum { KEPT_LIST = 1000001, SETTINGS_LIST };
+int scene_list(void);        /* what lies over the rows: G by its number, what's kept on the device or the settings; 0: nothing */
 void scene_back(void);       /* out of it: to the rows, or from a part to Home */
 
 int scene_tab(void);         /* the one that's open */
