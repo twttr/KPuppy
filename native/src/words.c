@@ -17,6 +17,9 @@ int words_of_locale(const char *locale)
 
 static const struct { const char *is[3]; } all[] = {
     /* the menu and the rows */
+    { { "Фильм, сериал или актёр", "A film, a series or an actor", "Film, Serie oder Schauspieler" } },
+    { { "Недавно искали", "Searched lately", "Zuletzt gesucht" } },
+    { { "Попробовать ещё раз", "Try again", "Noch einmal versuchen" } },
     { { "Поиск", "Search", "Suche" } },
     { { "Главная", "Home", "Start" } },
     { { "Фильмы", "Movies", "Filme" } },

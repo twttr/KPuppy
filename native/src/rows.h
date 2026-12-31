@@ -5,7 +5,7 @@
 #include "cinema.h"
 
 enum { TAG_ROW = 20, TAG_DETAILS, TAG_CHANGED, TAG_NEW_FOLDER, TAG_LEFT, ROWS_TAGS }; /* its answers'; home.c's own begin at the last */
-enum { NO_ROWS, HOME_ROWS, MOVIE_ROWS, SERIAL_ROWS, MORE_ROWS, MY_ROWS, ROWS_MOST = 10 }; /* the last: no part has more of them */
+enum { NO_ROWS, HOME_ROWS, MOVIE_ROWS, SERIAL_ROWS, MORE_ROWS, MY_ROWS, SEARCH_ROWS, ROWS_MOST = 10 }; /* the last: no part has more of them */
 
 typedef struct {
     const char *title;       /* in Russian, for T() */

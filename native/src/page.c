@@ -160,6 +160,7 @@ void page_take(const Result *r)
     Page *p = page_asked(r);
     int failed = r->status != 200;
     if (!failed && (r->tag == TAG_SEEN || r->tag == TAG_FOLLOW || r->tag == TAG_FOLDER || r->tag == TAG_REMOVED)) rows_stale();
+    if (!failed && r->tag == TAG_FOLDER) catalogue_stale();
     if (!p) return;
     switch (r->tag) {
     case TAG_PAGE: take_title(p, r); break;

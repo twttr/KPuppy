@@ -2,6 +2,7 @@
 #include "grid.h"
 #include "catalogue.h"
 #include "log.h"
+#include "scene.h"
 #include "settings.h"
 #include "ui.h"
 #include "words.h"
@@ -35,6 +36,7 @@ static struct {
     Card *cards;               /* one for each of G's items */
     int cards_n;
     int area, focus;
+    int part;                         /* the catalogue is a part of the menu */
     int pill, list, option, first;    /* the filter in focus; whether its list is open */
     float pill_x[FILTERS + 1], bar_x, list_in; /* bar_x: how far the filters were moved */
     int key_row, key_i, tv, found;    /* tv: the TV's own keyboard was asked for; found: to go on to what's found */
@@ -43,7 +45,7 @@ static struct {
 } P;
 
 int grid_is_open(void) { return G.open; }
-int grid_is_part(void) { return G.open == SEARCH || G.open == CHANNELS; }
+int grid_is_part(void) { return G.open == SEARCH || G.open == CHANNELS || (G.open == CATALOGUE && P.part); }
 int grid_asked(const Result *r) { return catalogue_asked(r); }
 
 int grid_asks_name(void) { return G.open == NAMING && U.finger; }
@@ -52,6 +54,7 @@ static void tv_keyboard(int on);
 
 static void keep_posters(void)
 {
+    if (scene_native()) return; /* they fetch their own */
     int logo = G.open == CHANNELS;
     for (int i = 0; i < G.n; i++) {
         int off = i / ACROSS - P.focus / ACROSS;
@@ -107,7 +110,14 @@ void grid_open(const char *type, const char *name, int genre)
 {
     grid_close();
     catalogue_open(type, name, genre);
+    P.part = 0;
     opened(CARDS);
+}
+
+void grid_part(const char *type, const char *name)
+{
+    grid_open(type, name, 0);
+    P.part = 1;
 }
 
 void grid_list(int what, int id, const char *name)
@@ -162,7 +172,7 @@ void grid_take(Result *r)
         keep_posters();
         return;
     }
-    int focus = P.focus, times = G.times, page = r->tag == TAG_PAGE && catalogue_asked(r);
+    int focus = P.focus, times = G.times, page = r->tag == TAG_TITLES && catalogue_asked(r);
     catalogue_take(r);
     follow();
     if (G.times != times && G.open == LIST) { /* the focus stays where it was, whatever title comes there */
@@ -283,6 +293,12 @@ static void to_cards(void)
 const Item *grid_item(void) { return G.open && G.open != CHANNELS && P.area == CARDS && !P.list && !P.tv && P.focus < G.n ? &G.items[P.focus] : NULL; }
 
 void grid_channel_stays(void) { if (G.open == CHANNELS && P.focus < G.n) settings_channel(-G.items[P.focus].id); }
+
+void grid_choose(int k)
+{
+    P.focus = k; /* the channels go on from it */
+    catalogue_choose(k);
+}
 
 void grid_next_channel(int way)
 {

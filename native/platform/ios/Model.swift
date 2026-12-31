@@ -38,6 +38,31 @@ struct Part: Equatable, Identifiable {
 struct Shown: Equatable {
     var title = "", part = -1
     var beside: [Part] = [], links: [Part] = [], rows: [Strip] = []
+    var grid: Grid?
+}
+
+struct Filter: Equatable, Identifiable { let id: Int, name: String, now: Int, options: [String] }
+
+/** Titles in a grid. id: its number, 0: it's a part of the menu; times: another when other titles are wanted; empty: what's said in place of them; looked: the words of the search. */
+struct Grid: Equatable {
+    let id: Int, times: Int, search: Bool, channels: Bool, waits: Bool, more: Bool, failed: Bool, empty: String, looked: String
+    let cells: [Cell], filters: [Filter], searched: [String]
+
+    init(_ o: [String: Any]) {
+        func yes(_ name: String) -> Bool { o[name] as? Bool ?? false }
+        id = o["id"] as? Int ?? 0
+        times = o["times"] as? Int ?? 0
+        search = yes("search")
+        channels = yes("channels")
+        waits = yes("waits")
+        more = yes("more")
+        failed = yes("failed")
+        empty = o["empty"] as? String ?? ""
+        looked = o["looked"] as? String ?? ""
+        cells = (o["cells"] as? [[Any]] ?? []).map(Cell.init)
+        filters = (o["filters"] as? [[String: Any]] ?? []).map { Filter(id: $0["f"] as? Int ?? 0, name: $0["name"] as? String ?? "", now: $0["now"] as? Int ?? 0, options: $0["options"] as? [String] ?? []) }
+        searched = o["searched"] as? [String] ?? []
+    }
 }
 
 struct Held: Equatable {
@@ -116,7 +141,7 @@ struct TitlePage: Equatable {
 }
 
 /** The place of a word among those told, as tell.c puts them. */
-enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back }
+enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again }
 
 final class Model: ObservableObject {
     @Published var tabs: [Shown] = Array(repeating: Shown(), count: 4)
@@ -128,7 +153,7 @@ final class Model: ObservableObject {
 
     func word(_ w: Word) -> String { w.rawValue < words.count ? words[w.rawValue] : "" }
 
-    /** page: a title's is open, over the rows, which stay as they were. */
+    /** page: a title's or a whole list is open, over the rows, which stay as they were. */
     func take(_ o: [String: Any], tab: Int, covers: Bool, page: Bool) {
         func set<T: Equatable>(_ at: ReferenceWritableKeyPath<Model, T>, _ to: T) { if self[keyPath: at] != to { self[keyPath: at] = to } }
         set(\.words, o["words"] as? [String] ?? [])
@@ -137,7 +162,7 @@ final class Model: ObservableObject {
         if page { return }
         if covers, tabs.indices.contains(tab) {
             set(\.tabs[tab], Shown(title: o["title"] as? String ?? "", part: o["part"] as? Int ?? -1, beside: Part.all(o["beside"]), links: Part.all(o["links"]),
-                                   rows: (o["rows"] as? [[String: Any]] ?? []).map(Strip.init)))
+                                   rows: (o["rows"] as? [[String: Any]] ?? []).map(Strip.init), grid: (o["grid"] as? [String: Any]).map(Grid.init)))
         }
         set(\.open, covers ? tab : nil)
     }

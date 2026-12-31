@@ -26,7 +26,13 @@ data class Does(val what: Int, val name: String, val on: Boolean)
 data class Episode(val k: Int, val season: Int, val done: Int, val seen: Boolean, val got: Int, val name: String, val note: String, val picture: String)
 data class Season(val name: String, val mark: String)
 data class Offer(val name: String, val lines: List<Pair<Boolean, String>>)
-/** A title's. under: those it lies over, by their numbers. */
+data class Filter(val f: Int, val name: String, val now: Int, val options: List<String>)
+/** Titles in a grid. id: its number if it lies over the rows, 0: it's a part of the menu; times: another when other titles are wanted; empty: what's said in place of them; looked: the words of the search. */
+data class Grid(
+    val id: Int, val times: Int, val search: Boolean, val channels: Boolean, val waits: Boolean, val more: Boolean, val failed: Boolean, val empty: String, val looked: String,
+    val cells: List<Cell>, val filters: List<Filter>, val searched: List<String>, val name: String = "",
+)
+/** A title's. under: those it lies over, by their numbers; below 0 it's a [Grid]. */
 data class TitlePage(
     val id: Int, val known: Boolean, val under: List<Int>, val name: String, val original: String, val picture: String, val plot: String, val facts: List<String>, val rates: List<String>,
     val main: List<Does>, val does: List<Does>, val votes: List<Does>, val more: List<Does>, val got: Int,
@@ -37,11 +43,11 @@ data class Shown(
     val covers: Boolean = false, val bar: Boolean = false, val busy: Boolean = false, val said: String = "",
     val tab: Int = 0, val tabs: List<String> = emptyList(), val words: List<String> = emptyList(),
     val title: String = "", val part: Int = -1, val beside: List<Part> = emptyList(), val links: List<Part> = emptyList(), val rows: List<Strip> = emptyList(),
-    val held: Held? = null, val page: TitlePage? = null,
+    val held: Held? = null, val grid: Grid? = null, val page: TitlePage? = null,
 )
 
 /** The place of a word in [Shown.words], as views.c puts them. */
-enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK }
+enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN }
 
 private fun <T> JSONArray?.each(of: (JSONArray, Int) -> T): List<T> = this?.let { a -> List(a.length()) { of(a, it) } } ?: emptyList()
 private fun JSONObject.parts(name: String) = optJSONArray(name).each { a, i -> a.getJSONArray(i).let { Part(it.getInt(0), it.getString(1)) } }
@@ -59,14 +65,23 @@ private fun page(o: JSONObject, under: List<Int>) = TitlePage(
     o.optJSONObject("offer")?.let { Offer(it.getString("name"), it.ticked("lines")) },
 )
 
+private fun grid(o: JSONObject, name: String) = Grid(
+    o.getInt("id"), o.getInt("times"), o.getBoolean("search"), o.getBoolean("channels"), o.getBoolean("waits"), o.getBoolean("more"), o.getBoolean("failed"), o.getString("empty"), o.getString("looked"),
+    o.getJSONArray("cells").each { a, i -> a.getJSONArray(i).cell() },
+    o.getJSONArray("filters").each { a, i -> a.getJSONObject(i).let { Filter(it.getInt("f"), it.getString("name"), it.getInt("now"), it.said("options")) } }, o.said("searched"),
+    name,
+)
+
 /** Between the thread of SDL's loop, on which all of the app's own code runs, and this system's, which has the views. */
 @Keep
 object Views {
+    private const val GRID_ROW = -1 // of scene.h
     private val main = Handler(Looper.getMainLooper())
     private val done = LinkedBlockingQueue<() -> Unit>()
     var shown by mutableStateOf(Shown())
         internal set
     var naming by mutableStateOf(false)      // a new folder's name is asked for
+    internal var lookedFor = ""              // what was typed last, till the app has it
     var toTop by mutableIntStateOf(0)        // the open part was chosen once more
 
     /** Called from the app's thread, below too. */
@@ -75,6 +90,7 @@ object Views {
         val it = read(JSONObject(String(json)))
         main.post {
             shown = if (it.page != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = null, page = it.page) // the rows stay under it
+            else if ((it.grid?.id ?: 0) > 0) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = it.held, grid = it.grid, page = null)
             else if (it.covers) it
             else shown.copy(covers = false, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, held = null) // what was there fades out
         }
@@ -93,6 +109,7 @@ object Views {
         o.optJSONObject("held")?.let { h ->
             Held(h.getString("name"), h.getBoolean("known"), h.getInt("times"), h.parts("does"), h.ticked("folders"))
         },
+        o.optJSONObject("grid")?.let { grid(it, o.optString("title")) },
         o.optJSONObject("page")?.let { page(it, o.getJSONArray("pages").each { a, i -> a.getInt(i) }.dropLast(1)) },
     )
 
@@ -124,6 +141,15 @@ object Views {
     fun choose(what: Int) = app { act(what) }
     fun intoFolder(k: Int) = app { inFolder(k) }
     fun back(page: TitlePage) = app { backTo(page.under.lastOrNull() ?: 0) }
+    fun backFromGrid() = app { backTo(0) }
+    fun choose(filter: Filter, option: Int) = app { filter(filter.f, option) }
+    fun lookFor(words: String) {
+        lookedFor = words
+        app { search(words.toByteArray()) }
+    }
+    fun goOn() = app { more() }
+    fun press(card: Cell) = app { press(GRID_ROW, card.k, card.id) }
+    fun menu(card: Cell) = app { hold(GRID_ROW, card.k, card.id) }
     fun ofPerson(k: Int) = app { person(k) }
     fun open(it: Cell) = app { like(it.k, it.id) }
     fun choose(it: Episode, what: Int) = app { episode(it.k, what) }
@@ -142,6 +168,9 @@ object Views {
     @JvmStatic private external fun letGo()
     @JvmStatic private external fun act(what: Int)
     @JvmStatic private external fun inFolder(k: Int)
+    @JvmStatic private external fun filter(f: Int, option: Int)
+    @JvmStatic private external fun search(words: ByteArray)
+    @JvmStatic private external fun more()
     @JvmStatic private external fun backTo(page: Int)
     @JvmStatic private external fun person(k: Int)
     @JvmStatic private external fun like(k: Int, id: Int)

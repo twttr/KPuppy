@@ -104,7 +104,11 @@ by_bar() { # has the player's bar shown and touches what's there, till the log h
     logged "$3"
 }
 press Catalogue
+logged 'asked: .*type=movie&sort=created-'
 shot 2-catalogue 5
+press 'Newest first'
+press Popular
+logged 'asked: .*type=movie&sort=views-'
 press Home
 hold 'Название 10'
 shot 3-held 4

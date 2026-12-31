@@ -61,9 +61,10 @@ static Row my_rows[] = {
     { "Закладки", { KP_FOLDERS } },
     { "Закладки", { KP_FOLDER } }, /* where there are no folders */
 };
+static Row search_rows[] = { { "Каталог по жанрам", { KP_GENRES, "movie" } } }; /* under an empty search of a system's own views */
 /* By their number, HOME_ROWS and so on. */
 #define ROWS(r) { r, sizeof r / sizeof *r }
-static const struct { Row *rows; int n; } sets[] = { { NULL, 0 }, ROWS(home_rows), ROWS(movie_rows), ROWS(serial_rows), ROWS(more_rows), ROWS(my_rows) };
+static const struct { Row *rows; int n; } sets[] = { { NULL, 0 }, ROWS(home_rows), ROWS(movie_rows), ROWS(serial_rows), ROWS(more_rows), ROWS(my_rows), ROWS(search_rows) };
 _Static_assert(sizeof more_rows / sizeof *more_rows <= ROWS_MOST, "ROWS_MOST");
 Row *rows = home_rows;
 int rows_n;

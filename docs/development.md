@@ -42,10 +42,10 @@ and no place on the screen, so keys, fingers and a system's own controls all cal
 `page.c` with `title.c`, `downloads.c` with `downloads_screen.c` and `film.c` with `player.c` are such pairs, and `app.c` leads from one screen to another
 (what a system's own tab bar needs of it are `part_there()`, `part_name()` and `app_open()`).
 
-In the view for fingers the screens of rows (Home, the catalogue's, My list), a title's page and the menu aren't drawn: they're the system's own views, SwiftUI's on an iPhone and an iPad,
+In the view for fingers the screens of rows (Home, My list), the grids of titles (the catalogue, the search, whole lists), a title's page and the menu aren't drawn: they're the system's own views, SwiftUI's on an iPhone and an iPad,
 Compose's (Material 3) on Android's tablets and phones. `scene.c` says what there is to show and takes the presses, `views.h` is what a system does with it. Both get it as one
 JSON text from `platform/tell.c`, only when something is another than before; what's in it is read by `platform/ios/Model.swift` and `Views.kt`, and shown by `Rows.swift` with
-`Overlay.swift` (the bar of tabs, the menu of a held title), `Title.swift` with `Titles.swift` (the stack of pages) and by `Screen.kt` and `Title.kt`. The other systems share `platform/no_views.c`, which has none.
+`Overlay.swift` (the bar of tabs, the menu of a held title), `Title.swift` with `Titles.swift` (the stack of pages), `Grid.swift` and by `Screen.kt`, `Title.kt` and `Grid.kt`. The other systems share `platform/no_views.c`, which has none.
 
 The menu for a hand has four parts, `scene_tab()`; `app.c`'s parts lie within them. The screens that are still drawn are seen where the views have nothing. On Android the menu lies
 beside them (`views_beside()`): SDL's surface gets the rest of the window, `KPuppyActivity.taken()`. On iOS it lies over them.

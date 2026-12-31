@@ -57,6 +57,12 @@ int main(void)
     assert(!strcmp(settings.quality, "2160p") && !strcmp(settings.voice, "eng") && settings.view == 2 && !settings.watching && !setting_on(WATCHING));
     assert(settings.channel[0] == 5 && settings.channel[1] == 14 && settings.channel[11] == 3);
     disk_clear();
+    settings_searched("a");
+    settings_searched("б");
+    settings_searched("a");
+    memset(settings.searched, 0, sizeof settings.searched);
+    settings_init(dir);
+    assert(!strcmp(settings.searched[0], "a") && !strcmp(settings.searched[1], "б") && !*settings.searched[2]);
     puts("settings: ok");
     return 0;
 }

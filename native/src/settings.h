@@ -15,12 +15,14 @@ typedef struct {
     int view;        /* 0 as the device is, 1 for a TV, 2 for fingers */
     int reminded;    /* the day (since 1970) it last said that the subscription ends */
     int channel[12]; /* the ones watched last, the latest first; 0: no more */
+    char searched[5][160]; /* the words that led to a title, the latest first; "": no more */
 } Settings;
 extern Settings settings;
 
 void settings_init(const char *data_dir);
 void settings_save(void);
 void settings_channel(int id); /* it's being watched */
+void settings_searched(const char *words); /* NULL: none of them are kept any more */
 int settings_touch(void);       /* the view is the one for fingers */
 void settings_remind(void); /* says so when the subscription is about to end, once a day */
 void settings_take(Result *r);

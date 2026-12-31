@@ -324,7 +324,8 @@ static int key(SDL_Keycode sym, int scancode)
     }
     if (A.screen == GRID) {
         focus_moved = SDL_GetTicks();
-        if (grid_key(is_back(k) ? SDLK_ESCAPE : k)) {
+        if (scene_covers()) scene_back();
+        else if (grid_key(is_back(k) ? SDLK_ESCAPE : k)) {
             if (title_item()) A.screen = TITLE;
         } else if (k == SDLK_UP) {
             M.on = 1;

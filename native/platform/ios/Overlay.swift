@@ -51,6 +51,7 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
         addSubview(menu.view)
         root.view.addSubview(self) // (in the window itself no menu would open: it needs a controller above it)
         menu.didMove(toParent: root)
+        titles.holds = self
         root.addChild(titles)
         titles.view.frame = bounds
         titles.view.autoresizingMask = autoresizingMask
@@ -70,7 +71,8 @@ final class Overlay: UIView, UITabBarControllerDelegate, UIContextMenuInteractio
         name(o["tabs"] as? [String] ?? [])
         let open = o["pages"] as? [Int] ?? []
         model.take(o, tab: tab, covers: covers, page: !open.isEmpty)
-        titles.take(open, (o["page"] as? [String: Any]).map(TitlePage.init), animated: shows)
+        let list = (o["grid"] as? [String: Any]).map(Grid.init)
+        titles.take(open, (o["page"] as? [String: Any]).map(TitlePage.init), list?.id ?? 0 > 0 ? list : nil, o["title"] as? String ?? "", animated: shows)
         menu.view.accessibilityElementsHidden = !open.isEmpty
         backgroundColor = covers ? .black : .clear // (else the drawn screen that was there shows through as the rows fade in)
         if tab != told, pages.indices.contains(tab) {

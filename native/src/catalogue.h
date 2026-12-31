@@ -4,12 +4,13 @@
 #define KP_CATALOGUE_H
 #include "cinema.h"
 
-enum { TAG_PAGE = 60, TAG_GENRES, TAG_COUNTRIES, TAG_CHANGE, CATALOGUE_TAGS }; /* its answers'; grid.c's own begin at the last */
+enum { TAG_TITLES = 60, TAG_GENRES, TAG_COUNTRIES, TAG_CHANGE, CATALOGUE_TAGS }; /* its answers'; grid.c's own begin at the last */
 enum { CATALOGUE = 1, SEARCH, LIST, CHANNELS, NAMING }; /* open */
 enum { GENRE, COUNTRY, YEAR, RATING, QUALITY, STATUS, SORT, FILTERS };
 
 typedef struct {
     int open;                 /* what it is, 0: closed */
+    int serial;               /* another one each time it's opened */
     int times;                /* how often it was emptied: what was in it is no more */
     char name[160];
     List wanted;              /* all but the search */
@@ -38,6 +39,8 @@ void catalogue_more(void);         /* asks for the next page, or for the same ag
 void catalogue_choose(int k);      /* opens a title's page, or plays a channel */
 int catalogue_folder(void);        /* the folder of bookmarks that's shown, or 0 */
 void catalogue_remove(int k);      /* takes a title out of that */
+void catalogue_look_for(const char *s); /* in place of what's typed */
+void catalogue_stale(void);        /* what's in a folder of bookmarks has changed */
 void catalogue_type(const char *s); /* NULL: the last letter goes; "": all of them */
 int catalogue_named(void);         /* something was typed */
 void catalogue_create(void);       /* the folder of that name */

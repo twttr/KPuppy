@@ -38,7 +38,7 @@ static const char *const views[] = { "Авто", "Для ТВ", "Для каса
 static const char *const streams[] = { "Фиксированный", "Адаптивный" };
 
 static const char *const spoken[] = { "", "rus", "ukr", "eng", "ger", "fre", "spa", "ita", "pol", "jpn", "kor" };
-enum { SPOKEN = sizeof spoken / sizeof *spoken, CHANNELS = sizeof settings.channel / sizeof *settings.channel };
+enum { SPOKEN = sizeof spoken / sizeof *spoken, CHANNELS = sizeof settings.channel / sizeof *settings.channel, SEARCHED = sizeof settings.searched / sizeof *settings.searched };
 
 Settings settings = { .quality = "1080p", .watching = 1, .skips = 1, .subs_size = 1 };
 
@@ -69,6 +69,8 @@ void settings_save(void)
     cJSON_AddNumberToObject(o, "view", settings.view);
     cJSON_AddNumberToObject(o, "reminded", settings.reminded);
     cJSON_AddItemToObject(o, "channels", cJSON_CreateIntArray(settings.channel, CHANNELS));
+    cJSON *searched = cJSON_AddArrayToObject(o, "searched");
+    for (int i = 0; i < SEARCHED && *settings.searched[i]; i++) cJSON_AddItemToArray(searched, cJSON_CreateString(settings.searched[i]));
     cJSON_AddStringToObject(o, "language", languages[words_language].id);
     cJSON_AddStringToObject(o, "cinema", cinema->key);
     char *text = cJSON_PrintUnformatted(o);
@@ -84,6 +86,21 @@ void settings_channel(int id)
     while (k < CHANNELS - 1 && settings.channel[k] != id) k++;
     memmove(settings.channel + 1, settings.channel, (size_t)k * sizeof *settings.channel);
     settings.channel[0] = id;
+    settings_save();
+}
+
+void settings_searched(const char *words)
+{
+    if (!words) {
+        memset(settings.searched, 0, sizeof settings.searched);
+        settings_save();
+        return;
+    }
+    int k = 0;
+    if (!*words || !strcmp(settings.searched[0], words)) return;
+    while (k < SEARCHED - 1 && strcmp(settings.searched[k], words)) k++;
+    memmove(settings.searched + 1, settings.searched, (size_t)k * sizeof *settings.searched);
+    snprintf(settings.searched[0], sizeof *settings.searched, "%s", words);
     settings_save();
 }
 
@@ -106,7 +123,7 @@ static int saved_number(const cJSON *o, const char *key, int most, int other)
 
 void settings_init(const char *data_dir)
 {
-    char text[2000] = "";
+    char text[4000] = "";
     snprintf(P.file, sizeof P.file, "%s/settings.json", data_dir);
     FILE *f = fopen(P.file, "r");
     if (f) {
@@ -136,6 +153,11 @@ void settings_init(const char *data_dir)
     for (int i = 0; i < CHANNELS; i++) {
         const cJSON *c = cJSON_GetArrayItem(channels, i);
         settings.channel[i] = cJSON_IsNumber(c) ? (int)c->valuedouble : 0;
+    }
+    const cJSON *searched = cJSON_GetObjectItemCaseSensitive(o, "searched");
+    for (int i = 0; i < SEARCHED; i++) {
+        const cJSON *c = cJSON_GetArrayItem(searched, i);
+        snprintf(settings.searched[i], sizeof *settings.searched, "%s", cJSON_IsString(c) ? c->valuestring : "");
     }
     const cJSON *c = cJSON_GetObjectItemCaseSensitive(o, "cinema");
     if (cJSON_IsString(c) && !strcmp(c->valuestring, vokino.key)) cinema = &vokino;
