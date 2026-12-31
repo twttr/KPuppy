@@ -64,7 +64,7 @@ struct TitleView: View {
                 .padding(.bottom, 24)
             }
             .ignoresSafeArea(edges: .top)
-            .onPreferenceChange(Foot.self) { passed($0 < top + 60) }
+            .onPreferenceChange(Foot.self) { passed($0 < top + 130) }
             .onChange(of: page.who) { who in if !who.isEmpty { withAnimation { to.scrollTo("likes", anchor: .bottom) } } }
         }
     }
@@ -154,12 +154,12 @@ struct TitleView: View {
                 Button { does(it.id) } label: { action(it.name, icon(it), it.on, it.id == TitleView.load && (0..<100).contains(page.got) ? page.got : nil) }.buttonStyle(Pressed())
             }
             if !page.votes.isEmpty {
-                let on = page.votes.contains(where: \.on)
+                let mine = page.votes.first(where: \.on)
                 Menu {
                     ForEach(page.votes) { it in
                         Button { tell_do(Int32(it.id)) } label: { Label(it.name, systemImage: it.id == TitleView.good ? "hand.thumbsup" : "hand.thumbsdown") }
                     }
-                } label: { action(model.word(.rate), on ? "star.fill" : "star", on, nil) }
+                } label: { action(model.word(.rate), mine.map { $0.id == TitleView.good ? "hand.thumbsup.fill" : "hand.thumbsdown.fill" } ?? "hand.thumbsup", mine != nil, nil) }
             }
         }
         .frame(minHeight: 56, alignment: .top)

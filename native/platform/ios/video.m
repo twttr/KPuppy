@@ -11,6 +11,10 @@
 #include "log.h"
 #include "serve.h"
 #include "video.h"
+#include "words.h"
+
+@interface Small : NSObject <AVPictureInPictureControllerDelegate>
+@end
 
 @interface Film : UIView
 @end
@@ -27,9 +31,21 @@ static NSString *wrong; /* why it broke off, told by a notification */
 static VideoInfo info;
 static NSUInteger told; /* of the film's errors, how many are in the log */
 static int from, track, begun, paused, ended;
+static AVPictureInPictureController *small; /* the window over other apps, which the system opens as the app goes behind them */
+static Small *small_tells;
+static int small_on;
+static int dark_from; /* ms: since there it has played with no picture; -1: it hasn't */
 static int seek_to = -1, seeks; /* the player tells the place before until it's there */
 
+@implementation Small
+- (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)c { small_on = 1; say("video: in a small window"); }
+- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)c { small_on = 0; say("video: the small window is closed"); }
+- (void)pictureInPictureController:(AVPictureInPictureController *)c failedToStartPictureInPictureWithError:(NSError *)e { small_on = 0; say("video: no small window: %s", e.localizedDescription.UTF8String); }
+- (void)pictureInPictureController:(AVPictureInPictureController *)c restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))done { done(YES); } /* (the film's screen is still there) */
+@end
+
 const int video_alone = 0;
+int video_floats(void) { return small_on ? 2 : small.pictureInPicturePossible && player.timeControlStatus != AVPlayerTimeControlStatusPaused; }
 int video_casts(void) { return CASTS_BY_AIRPLAY; }
 
 void video_see_through(SDL_Window *win)
@@ -58,6 +74,9 @@ void video_start(void)
     NSNotificationCenter *heard = NSNotificationCenter.defaultCenter;
     [heard addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         if (n.object == item) ended = 1;
+    }];
+    [heard addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+        if (small_on) [small stopPictureInPicture];
     }];
     [heard addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         NSError *e = n.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];
@@ -112,6 +131,7 @@ void video_play(const char *url, int from_ms, int voice)
         from = from_ms, track = voice;
         begun = paused = ended = 0;
         told = 0;
+        dark_from = -1;
         NSURL *address = [NSURL URLWithString:*url == '/' ? serve_file(@(url)) : @(url)]; /* AVPlayer takes no playlist from the disk */
         if (!address) {
             wrong = @"not an address";
@@ -123,6 +143,11 @@ void video_play(const char *url, int from_ms, int voice)
         [player replaceCurrentItemWithPlayerItem:item];
         player.appliesMediaSelectionCriteriaAutomatically = NO; /* the app chooses the voice, and draws the subtitles */
         ((AVPlayerLayer *)under.layer).player = player;
+        if (!small && AVPictureInPictureController.isPictureInPictureSupported) {
+            small = [[AVPictureInPictureController alloc] initWithPlayerLayer:(AVPlayerLayer *)under.layer];
+            small.delegate = small_tells = [Small new];
+            if (@available(iOS 14.2, *)) small.canStartPictureInPictureAutomaticallyFromInline = YES;
+        }
         AVPlayerItem *its = item;
         [asset loadMediaSelectionGroupForMediaCharacteristic:AVMediaCharacteristicAudible completionHandler:^(AVMediaSelectionGroup *found, NSError *e) {
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -177,7 +202,14 @@ VideoInfo video_info(void)
             if (from > 0) seek(from); /* a channel begins where it is now */
         }
         int away = player.externalPlaybackActive, was_away = info.cast[0] != 0;
-        if (begun && seek_to < 0 && (away || ((AVPlayerLayer *)under.layer).readyForDisplay)) info.shown = 1;
+        if (begun && seek_to < 0 && (away || small_on || ((AVPlayerLayer *)under.layer).readyForDisplay)) info.shown = 1;
+        /* AVPlayer plays the sound alone when it can't decode the picture, and calls that no error */
+        if (info.shown || !begun || seek_to >= 0 || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) dark_from = -1;
+        else if (dark_from < 0) dark_from = ms(item.currentTime);
+        else if (!wrong && ms(item.currentTime) - dark_from > 4000) {
+            wrong = @(T("Это устройство не показывает картинку такого видео"));
+            [player pause];
+        }
         if (away != was_away) {
             snprintf(info.cast, sizeof info.cast, "%s", away ? AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portName.UTF8String ?: "TV" : "");
             say("video: shown %s", away ? "on a TV" : "here");
@@ -185,6 +217,7 @@ VideoInfo video_info(void)
         int waits = info.shown && player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
         if (waits != info.buffering) say("video: %s", waits ? player.reasonForWaitingToPlay.UTF8String ?: "waits" : "goes on");
         info.buffering = waits;
+        if (small_on) paused = player.timeControlStatus == AVPlayerTimeControlStatusPaused; /* (it has buttons of its own) */
         info.position = seek_to >= 0 ? seek_to : begun ? ms(item.currentTime) : from;
         info.duration = ms(item.duration);
         info.at = SDL_GetTicks();

@@ -392,7 +392,7 @@ static void hide(int hidden)
     S.hidden = hidden;
     A.dirty = 1;
     S.ok_at = 0;
-    int away = video_info().cast[0]; /* the TV goes on with it */
+    int away = video_info().cast[0] || video_floats(); /* the TV goes on with it, or a small window */
     if (hidden && !video_alone && A.screen == PLAYER && (away || !player_asked())) {
         if (!away) player_pause();
     } else if (hidden) player_forget(), player_leave();
@@ -693,8 +693,9 @@ int main(int argc, char *argv[])
             v = video_info();
         }
         static Uint32 with_us; /* the TV was switched off, and nobody sees the film: not at once, as the next episode takes a moment to get there */
-        if (!S.hidden || v.cast[0]) with_us = now;
-        else if (A.screen == PLAYER && v.state == VIDEO_PLAYING && now - with_us > 5000) player_pause();
+        int floats = video_floats();
+        if (!S.hidden || v.cast[0] || floats == 2) with_us = now;
+        else if (A.screen == PLAYER && v.state == VIDEO_PLAYING && now - with_us > (floats ? 1500 : 5000)) player_pause(); /* (the small window didn't come, or was closed) */
         if (now - second > 1000) { /* the clock, the film's time */
             second = now;
             A.dirty = 1;

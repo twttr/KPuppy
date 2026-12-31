@@ -151,6 +151,14 @@ int scene_press(int row, int k, int id)
     return 0;
 }
 
+void scene_play(int row, int k, int id)
+{
+    if (id <= 0 || row < 0 || !is_there(row, k, id) || player_asked()) return;
+    A.dirty = A.touched = 1;
+    A.message[0] = 0;
+    play_title(&rows[row].items[k], 0, 0);
+}
+
 void scene_folder(const char *name)
 {
     A.dirty = 1;

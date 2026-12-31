@@ -29,7 +29,7 @@ data class Offer(val name: String, val lines: List<Pair<Boolean, String>>)
 /** What may lie over the rows, but for a title's page. id: its number, 0: it's a part of the menu. */
 sealed interface Listed { val id: Int }
 /** part: of 100, how much of it is there, or where it was left. */
-data class Download(val serial: Int, val there: Boolean, val part: Int, val name: String, val about: String, val state: String, val picture: String)
+data class Download(val serial: Int, val there: Boolean, val part: Int, val name: String, val about: String, val state: String, val picture: String, val paused: Int = -1) // paused: -1: it can't be
 data class Kept(override val id: Int, val name: String, val all: List<Download>, val room: String) : Listed
 data class Setting(val row: Int, val name: String, val about: String, val waits: Boolean, val switch: Boolean, val leaves: Boolean, val now: Int, val options: List<String>)
 data class Settings(override val id: Int, val name: String, val user: String, val until: String, val rows: List<Setting>) : Listed
@@ -63,7 +63,7 @@ data class Shown(
 )
 
 /** The place of a word in [Shown.words], as views.c puts them. */
-enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN, DELETE, TO_TV, PAUSE, EARLIER, LATER, PLAY_NOW, CLOSE, SOUND_AND_PICTURE, LOUDNESS, PLACE, NEXT_EPISODE }
+enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN, DELETE, TO_TV, PAUSE, EARLIER, LATER, PLAY_NOW, CLOSE, SOUND_AND_PICTURE, LOUDNESS, PLACE, NEXT_EPISODE, RESUME }
 
 private fun <T> JSONArray?.each(of: (JSONArray, Int) -> T): List<T> = this?.let { a -> List(a.length()) { of(a, it) } } ?: emptyList()
 private fun JSONObject.parts(name: String) = optJSONArray(name).each { a, i -> a.getJSONArray(i).let { Part(it.getInt(0), it.getString(1)) } }
@@ -82,7 +82,7 @@ private fun page(o: JSONObject, under: List<Int>) = TitlePage(
 )
 
 private fun over(o: JSONObject, name: String): Listed? = o.optJSONObject("kept")?.let {
-    Kept(it.getInt("id"), name, it.getJSONArray("all").each { a, i -> a.getJSONArray(i).let { d -> Download(d.getInt(0), d.getInt(1) != 0, d.getInt(2), d.getString(3), d.getString(4), d.getString(5), d.getString(6)) } }, it.getString("room"))
+    Kept(it.getInt("id"), name, it.getJSONArray("all").each { a, i -> a.getJSONArray(i).let { d -> Download(d.getInt(0), d.getInt(1) != 0, d.getInt(2), d.getString(3), d.getString(4), d.getString(5), d.getString(6), d.getInt(7)) } }, it.getString("room"))
 } ?: o.optJSONObject("settings")?.let {
     Settings(it.getInt("id"), name, it.getString("user"), it.getString("until"), it.getJSONArray("rows").each { a, i ->
         a.getJSONObject(i).let { s -> Setting(s.getInt("row"), s.getString("name"), s.getString("about"), s.getBoolean("waits"), s.getBoolean("switch"), s.getBoolean("leaves"), s.getInt("now"), s.said("options")) }
@@ -164,6 +164,7 @@ object Views {
     private fun app(what: () -> Unit) = done.put(what)
 
     fun press(row: Strip, card: Cell) = app { if (press(row.row, card.k, card.id)) main.post { naming = true } }
+    fun play(row: Strip, card: Cell) = app { play(row.row, card.k, card.id) }
     fun all(row: Strip) = app { whole(row.row) }
     fun open(part: Int) = app { part(part) }
     fun openTab(to: Int) = app { if (!tab(to)) main.post { toTop++ } }
@@ -200,6 +201,7 @@ object Views {
     internal fun askNoMore(n: Int) = app { if (unwant(n)) main.post { Pictures.take(n, null) } }
 
     @JvmStatic private external fun press(row: Int, k: Int, id: Int): Boolean
+    @JvmStatic private external fun play(row: Int, k: Int, id: Int)
     @JvmStatic private external fun whole(row: Int)
     @JvmStatic private external fun part(to: Int)
     @JvmStatic private external fun tab(to: Int): Boolean

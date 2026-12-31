@@ -1,6 +1,6 @@
 import SwiftUI
 
-/** What's kept on the device: pressed it plays, a swipe or a held one's menu deletes it. */
+/** What's kept on the device: pressed it plays, or its download pauses and goes on, a swipe or a held one's menu deletes it. */
 struct KeptView: View {
     let kept: Kept
     @ObservedObject var model: Model
@@ -33,6 +33,7 @@ struct KeptView: View {
             }
             Spacer(minLength: 0)
             if it.there { Image(systemName: "play.fill").foregroundStyle(accent).frame(width: 32).accessibilityHidden(true) }
+            if it.paused >= 0 { Image(systemName: it.paused != 0 ? "arrow.down.circle" : "pause.circle").font(.title2).foregroundStyle(accent).frame(width: 32).accessibilityLabel(model.word(it.paused != 0 ? .resume : .pause)) }
         }
         .foregroundStyle(.white).contentShape(Rectangle())
     }

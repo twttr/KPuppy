@@ -55,6 +55,7 @@ internal fun KeptScreen(kept: Kept, shown: Shown, room: PaddingValues) {
                     Text(it.state, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     if (!it.there || it.part in 1..99) LinearProgressIndicator({ it.part / 100f }, Modifier.fillMaxWidth().padding(top = 4.dp), drawStopIndicator = {})
                 }
+                if (it.paused >= 0) Icon(if (it.paused != 0) Icons.download else Icons.pause, shown.words.getOrNull((if (it.paused != 0) Word.RESUME else Word.PAUSE).ordinal), tint = MaterialTheme.colorScheme.primary)
                 IconButton({ away = it }) { Icon(Icons.delete, "$delete: ${it.name}") }
             }
         }

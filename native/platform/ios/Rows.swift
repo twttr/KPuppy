@@ -37,7 +37,7 @@ struct Rows: View {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 24) { head }.id("top")
                     if !shown.links.isEmpty { links }
-                    ForEach(shown.rows) { StripView(strip: $0, large: large, pad: pad, all: model.word(.all)) }
+                    ForEach(shown.rows) { StripView(strip: $0, large: large, pad: pad, all: model.word(.all), play: model.word(.play)) }
                 }
                 .padding(.vertical, 12)
             }
@@ -124,7 +124,7 @@ struct Pressed: ButtonStyle {
 }
 
 private struct StripView: View {
-    let strip: Strip, large: Bool, pad: CGFloat, all: String
+    let strip: Strip, large: Bool, pad: CGFloat, all: String, play: String
 
     var body: some View {
         let poster = CGSize(width: large ? 136 : 116, height: large ? 204 : 174), frame = CGSize(width: large ? 340 : 300, height: large ? 191 : 169)
@@ -152,6 +152,12 @@ private struct StripView: View {
                             else { Poster(cell: cell, size: poster) }
                         }
                         .buttonStyle(Pressed()).background(Spot(strip: strip.id, cell: cell, picture: strip.wide ? frame : poster))
+                        .overlay(alignment: .topLeading) {
+                            if strip.wide {
+                                Button { scene_play(Int32(strip.id), Int32(cell.k), Int32(cell.id)) } label: { Color.clear.frame(width: 64, height: 64).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain).padding(.top, frame.height - 64).accessibilityLabel("\(play): \(cell.name)")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, pad)

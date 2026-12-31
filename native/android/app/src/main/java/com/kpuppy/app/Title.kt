@@ -61,7 +61,7 @@ internal fun TitleScreen(page: TitlePage, words: List<String>, casts: Boolean, a
     val does = { what: Int ->
         when (what) {
             LOAD -> Views.offer(-1)
-            GOOD -> over = Over.Votes
+            GOOD, BAD -> over = Over.Votes
             else -> {
                 if (what == FOLDERS) folders = page.times
                 Views.choose(what)
@@ -225,7 +225,7 @@ private fun Main(page: TitlePage, modifier: Modifier) = Button({ Views.choose(PL
 /** Those under the main button, as icons with a word each. */
 @Composable
 private fun Actions(page: TitlePage, rate: String, modifier: Modifier, does: (Int) -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = 72.dp), Arrangement.spacedBy(4.dp)) {
-    val all = page.does + if (page.votes.isEmpty()) emptyList() else listOf(Does(GOOD, rate, page.votes.any { it.on }))
+    val all = page.does + if (page.votes.isEmpty()) emptyList() else listOf(Does(page.votes.find { it.on }?.what ?: GOOD, rate, page.votes.any { it.on }))
     for (it in all) Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { does(it.what) }.padding(vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         val scheme = MaterialTheme.colorScheme
         Box(Modifier.size(56.dp, 40.dp).background(if (it.on) scheme.secondaryContainer else scheme.surfaceContainerHighest, RoundedCornerShape(if (it.on) 12.dp else 20.dp)), Alignment.Center) {
@@ -238,7 +238,8 @@ private fun Actions(page: TitlePage, rate: String, modifier: Modifier, does: (In
 
 private fun actionIcon(it: Does): ImageVector = when (it.what) {
     LOAD -> if (it.on) Icons.check else Icons.download
-    GOOD -> Icons.star
+    GOOD -> Icons.good
+    BAD -> Icons.bad
     else -> icons[it.what] ?: Icons.more
 }
 

@@ -133,6 +133,20 @@ int main(void)
     downloads_tick(now += 1000, 0);
     assert(!d->full && *going);
 
+    /* paused by hand it stays so, also when there's something to begin it anew for */
+    downloads_pause(d, 1);
+    assert(!*going && strstr(in(d, "../list.json"), "\"paused\":1"));
+    put_there(d, "stopped", "403");
+    downloads_tick(now += 1000, 0);
+    downloads_tick(SDL_GetTicks() + 70000, 0);
+    assert(d->state == D_WAITS && times(TAG_FILES) == 2);
+    downloads_pause(d, 0);
+    downloads_tick(SDL_GetTicks() + 70000, 0);
+    assert(times(TAG_FILES) == 3);
+    answer(TAG_FILES, 9, 200, LEFT_AT(600));
+    list_them();
+    assert(d->state == D_COMES && *going);
+
     /* all is there: also after the app was begun anew */
     put_there(d, "2.ts", "1");
     put_there(d, "3.ts", "1");

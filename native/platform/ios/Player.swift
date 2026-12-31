@@ -39,9 +39,10 @@ struct Playing: Equatable {
     }
 }
 
-/** What's over the film, itself over SDL's view. Where nothing of it is, a finger is SDL's: it shows and hides this, jumps, and changes the light and the sound (player.c). */
+/** What's over the film, itself over SDL's view. Where no button of it is, a finger is SDL's: it shows and hides this, jumps, and changes the light and the sound (player.c). */
 final class OverFilm: UIView {
     private static var it: OverFilm?
+    fileprivate static var buttons: [CGRect] = [] // of all that takes a finger; iOS 18 doesn't tell by hitTest() whether SwiftUI has something there
     private let model: Model
     private var shows = false
 
@@ -81,8 +82,7 @@ final class OverFilm: UIView {
     }
 
     override func hitTest(_ at: CGPoint, with event: UIEvent?) -> UIView? {
-        guard shows, let v = super.hitTest(at, with: event) else { return nil }
-        return v === self || v is Bare.Film ? nil : v
+        shows && OverFilm.buttons.contains { $0.contains(at) } ? super.hitTest(at, with: event) : nil
     }
 
     // (what a button leaves unused isn't a finger on the film)
@@ -92,11 +92,14 @@ final class OverFilm: UIView {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {}
 }
 
-/** The place where the film itself is touched. */
-private struct Bare: UIViewRepresentable {
-    final class Film: UIView {}
-    func makeUIView(context: Context) -> Film { Film() }
-    func updateUIView(_ v: Film, context: Context) {}
+private struct Buttons: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+private extension View {
+    /** It takes a finger, which else is the film's. */
+    func touched() -> some View { background { GeometryReader { Color.clear.preference(key: Buttons.self, value: [$0.frame(in: .global)]) } } }
 }
 
 /* Of player.h and film.h */
@@ -117,14 +120,14 @@ struct PlayerView: View {
             GeometryReader { g in
                 let tall = g.size.height > g.size.width
                 ZStack {
-                    Bare().ignoresSafeArea()
                     if !film.cast.isEmpty { away(film) }
-                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, min(g.size.width, 640) - 40) } else { over(film, tall, narrow: g.size.width < 500) }
+                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, min(g.size.width, 640) - 40).touched() } else { over(film, tall, narrow: g.size.width < 500) }
                     if film.open >= 0 { panel(film, tall, g.size) }
                     Over(model: model)
                 }
             }
             .foregroundStyle(.white).tint(accent).preferredColorScheme(.dark)
+            .onPreferenceChange(Buttons.self) { OverFilm.buttons = $0 }
         }
     }
 
@@ -143,7 +146,7 @@ struct PlayerView: View {
                     Spacer(minLength: 0)
                     if film.says == 0 {
                         if !film.cast.isEmpty, !film.note.isEmpty { Text(film.note).font(.subheadline).padding(.bottom, 8).allowsHitTesting(false) }
-                        if film.length > 0 { Scrub(film: film, name: model.word(.place)) }
+                        if film.length > 0 { Scrub(film: film, name: model.word(.place)).touched() }
                     }
                 }
                 .transition(.opacity)
@@ -151,7 +154,7 @@ struct PlayerView: View {
             }
             if !film.offer.isEmpty {
                 Button { press(offer) } label: { Text(film.offer).font(.headline).foregroundStyle(.black).padding(.horizontal, 22).frame(height: 48).background(.white, in: Capsule()) }
-                    .buttonStyle(Pressed()).padding(.bottom, film.up ? 76 : 16)
+                    .buttonStyle(Pressed()).touched().padding(.bottom, film.up ? 76 : 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
@@ -187,7 +190,7 @@ struct PlayerView: View {
 
     private func round(_ icon: String, _ name: String, _ size: CGFloat = 44, _ font: Font = .body.weight(.semibold), lit: Bool = false, _ does: @escaping () -> Void) -> some View {
         Button(action: does) { Image(systemName: icon).font(font).foregroundStyle(lit ? accent : .white).frame(width: size, height: size).modifier(Glassy(shape: Circle(), pressed: true)).contentShape(Circle()) }
-            .buttonStyle(.plain).accessibilityLabel(name)
+            .buttonStyle(.plain).accessibilityLabel(name).touched()
     }
 
     private func trio(_ film: Playing) -> some View {
@@ -204,7 +207,7 @@ struct PlayerView: View {
             Text(film.head).font(.title.bold()).lineLimit(3).accessibilityAddTraits(.isHeader)
             if !film.note.isEmpty { Text(film.note).font(.body) }
             if film.says == saysNext || film.says == saysFailed {
-                Button { press(retry) } label: { Text(model.word(film.says == saysNext ? .playNow : .again)).font(.headline).foregroundStyle(.black).padding(.horizontal, 26).frame(height: 50).background(.white, in: Capsule()) }.buttonStyle(Pressed())
+                Button { press(retry) } label: { Text(model.word(film.says == saysNext ? .playNow : .again)).font(.headline).foregroundStyle(.black).padding(.horizontal, 26).frame(height: 50).background(.white, in: Capsule()) }.buttonStyle(Pressed()).touched()
             } else { ProgressView().controlSize(.large) }
         }
         .multilineTextAlignment(.center).frame(maxWidth: 560)
@@ -293,7 +296,7 @@ struct PlayerView: View {
             .id(film.open)
         }
         .frame(width: tall ? min(size.width - 24, 480) : 320, height: min(high, tall ? size.height * 0.55 : size.height - 84))
-        .background(Color.black.opacity(0.45), in: shape).modifier(Glassy(shape: shape)).clipShape(shape)
+        .background(Color.black.opacity(0.45), in: shape).modifier(Glassy(shape: shape)).clipShape(shape).touched()
         .padding(.trailing, tall ? 0 : 20).padding(.top, tall ? 0 : 68).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: tall ? .bottom : .topTrailing)
     }

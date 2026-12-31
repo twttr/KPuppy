@@ -78,6 +78,7 @@ void views_take(Result *r)
 #define FROM_VIEWS(type, name, ...) JNIEXPORT type JNICALL Java_com_kpuppy_app_Views_##name(JNIEnv *env, jclass c, ##__VA_ARGS__)
 
 FROM_VIEWS(jboolean, press, jint row, jint k, jint id) { return (jboolean)scene_press(row, k, id); }
+FROM_VIEWS(void, play, jint row, jint k, jint id) { scene_play(row, k, id); }
 FROM_VIEWS(void, whole, jint row) { scene_all(row); }
 FROM_VIEWS(void, part, jint to) { scene_part(to); }
 FROM_VIEWS(jboolean, tab, jint to) { return (jboolean)scene_to_tab(to); }

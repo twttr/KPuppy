@@ -14,7 +14,7 @@ void tell_folder(int k);     /* into that folder, or out of it */
 /* tell_my.c's: what's kept on the device, and the settings. */
 void tell_downloads(cJSON *in);
 void tell_settings(cJSON *in);
-void tell_kept(int serial, int remove); /* played or removed, for good */
+void tell_kept(int serial, int remove); /* played, or its download paused or gone on with; or removed, for good */
 void tell_setting(int row, int k); /* as settings_press() */
 
 /* tell_film.c's: the film that plays. */
