@@ -92,6 +92,17 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
     grep -q 'the end;' $OUT/kpuppy.log || break
     begin
 done
+by_bar() { # has the player's bar shown and touches what's there, till the log has it: on a slow machine the bar may still be there, and the first touch puts it away
+    for _ in 1 2 3; do
+        sleep 6
+        touch 900 300
+        sleep 1
+        touch "$1" "$2"
+        sleep 2
+        adb logcat -d -s 'KPuppy:*' | grep "$3" >/dev/null && break
+    done
+    logged "$3"
+}
 press Catalogue
 logged 'asked: .*type=movie&sort=created-'
 shot 2-catalogue 5
@@ -112,22 +123,11 @@ shot 5-player 8 # its bar has gone
 adb shell input swipe $((300 * w / 1920)) $((500 * w / 1920)) $((300 * w / 1920)) $((900 * w / 1920)) 400 # darker
 sleep 1
 adb shell input swipe $((1600 * w / 1920)) $((900 * w / 1920)) $((1600 * w / 1920)) $((600 * w / 1920)) 400 # louder
-touch 900 300
-sleep 1
-touch 1240 988 # the film's bar
-logged "play: a finger's jump"
+by_bar 1240 988 "play: a finger's jump" # the film's own bar
 logged 'level: light'
 logged 'level: sound'
 shot 6-seek 4
-for _ in 1 2 3; do # on a slow machine the bar may still be there, and the first touch puts it away
-    sleep 6
-    touch 900 300 # its bar, and the list of TVs
-    sleep 1
-    touch 1800 80
-    sleep 2
-    adb logcat -d -s 'KPuppy:*' | grep -q 'video: the list of screens' && break
-done
-logged 'video: the list of screens'
+by_bar 1800 80 'video: the list of screens'
 shot 6-screens 4
 keys BACK
 keys HOME # the film waits
