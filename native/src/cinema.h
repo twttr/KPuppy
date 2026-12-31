@@ -94,6 +94,7 @@ enum { IN_TITLES, IN_DIRECTORS, IN_CAST, PLACES };
 
 struct Cinema {
     const char *name, *key;       /* as it's called; what tells its titles from another's among what's kept of them */
+    int at_once;                  /* how many of its requests are made at the same time, 0: as many as there are workers. The others are for pictures */
     void (*init)(const char *data_dir);
     int (*signed_in)(void);
     void (*sign_out)(void);

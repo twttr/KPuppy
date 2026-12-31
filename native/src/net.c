@@ -377,6 +377,7 @@ static SDL_mutex *lock, *decoding[2]; /* pictures: large ones, small ones */
 void (*net_decoded)(Result *r);
 static SDL_cond *wake;
 static Job *jobs;
+static int asking;        /* workers that wait for a cinema's answer */
 static Result *done, **done_tail = &done;
 Uint32 net_event = (Uint32)-1;
 
@@ -434,15 +435,25 @@ static void kept_put(const char *url, char *body, size_t len)
     SDL_UnlockMutex(lock);
 }
 
+static int asks(const Job *j) { return !j->fn && !j->fit_w && !j->file; }
+
+/* The first job that may be begun, out of the list; NULL: none may. Under lock. */
+static Job *next_job(void)
+{
+    Job **p = &jobs, *j;
+    while (*p && asks(*p) && (*p)->r->from->at_once && asking >= (*p)->r->from->at_once) p = &(*p)->next;
+    if ((j = *p)) *p = j->next, asking += asks(j);
+    return j;
+}
+
 static int worker(void *arg)
 {
     (void)arg;
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW); /* the frame goes first */
     for (;;) {
         SDL_LockMutex(lock);
-        while (!jobs) SDL_CondWait(wake, lock);
-        Job *j = jobs;
-        jobs = j->next;
+        Job *j;
+        while (!(j = next_job())) SDL_CondWait(wake, lock);
         SDL_UnlockMutex(lock);
         Result *r = j->r;
         if (j->fn) {
@@ -474,6 +485,11 @@ static int worker(void *arg)
             Reply a = j->file ? http(j->url, NULL, NULL) : r->from->call(j->url, j->post);
             r->status = a.status;
             r->body = a.body;
+            if (asks(j)) {
+                SDL_LockMutex(lock);
+                asking--;
+                SDL_UnlockMutex(lock);
+            }
         }
         free(j->url);
         free(j->post);

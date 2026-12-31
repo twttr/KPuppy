@@ -101,6 +101,13 @@ int main(void)
     scene_show();
     scene_show();
     assert(jobs_n == was + 1 && jobs[was].a == 7);
+    /* back at them soon after, they're there at once, and again only the first is asked for */
+    answer(TAG_LEFT, 7, "{\"item\":{\"id\":7,\"videos\":[{\"number\":1,\"duration\":7200,\"watching\":{\"status\":0,\"time\":60}}]}}");
+    rows_open(HOME_ROWS, "Главная");
+    was = jobs_n;
+    scene_show();
+    scene_show();
+    assert(jobs_n == was + 1 && jobs[was].tag == TAG_LEFT && jobs[was].a == 7 && scene_cell(0, 1).done == 50);
 
     A.part = SERIAL_PART;
     assert(scene_tab() == CATALOGUE_TAB && scene_to_tab(CATALOGUE_TAB) && A.part == MOVIE_PART && !scene_to_tab(CATALOGUE_TAB));

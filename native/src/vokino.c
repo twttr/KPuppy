@@ -619,8 +619,8 @@ static void qualities(cJSON *item, const cJSON *answer, const char *id)
     }
 }
 
-/* The titles of a list's first pages in one answer: a row shows them all. */
-static char *many(const char *path, int pages, int *status)
+/* The titles of a list's first pages in one answer, as a row shows them all; no further page once there are enough. */
+static char *many(const char *path, int pages, int enough, int *status)
 {
     char one[120];
     cJSON *all = NULL, *o = NULL;
@@ -636,7 +636,7 @@ static char *many(const char *path, int pages, int *status)
         if (!all) all = cJSON_CreateArray();
         add_titles(all, at(o, "channels"));
         cJSON_Delete(o);
-        if (last) break;
+        if (last || cJSON_GetArraySize(all) >= enough) break;
     }
     if (!o) return cJSON_Delete(all), NULL;
     o = cJSON_CreateObject();
@@ -733,7 +733,7 @@ static Reply call(const char *path, const char *post)
         o = look(address, 0, &a.status);
         a.body = o ? strdup(truth(at(at(o, "bookmarks"), "watch")) ? "{\"folders\":[{\"id\":1}]}" : "{\"folders\":[]}") : NULL;
     }
-    else if (!strncmp(path, "all ", 4)) a.body = many(path + 4, 8, &a.status);
+    else if (!strncmp(path, "all ", 4)) a.body = many(path + 4, 8, strstr(path, "timeline") ? 40 : 1000, &a.status);
     else if (!strncmp(path, "similar ", 8)) o = look(address, 0, &a.status), a.body = o ? similar(o) : NULL;
     else {
         Reply r = get(path);
@@ -882,7 +882,7 @@ static void ask_person(const char *name, int directs, int tag, int a, int b)
 }
 
 const Cinema vokino = {
-    .name = "VoKino", .key = "v",
+    .name = "VoKino", .key = "v", .at_once = 2, /* (get() makes them wait for each other) */
     .init = init,
     .signed_in = signed_in,
     .sign_out = sign_out,

@@ -6,6 +6,7 @@
 - On a phone everything is drawn larger, the menu is a bar at the foot, and on an iPhone the picture behind it all goes to the screen's edges, under the camera too. It can be held upright or sideways, and turned while a film plays
 - Phones and tablets get a look of their own, first Home, the catalogue's rows, "My list" and the menu: Material on Android, the system's own on an iPhone and an iPad. The menu has four parts: Home, Catalogue, My list with the downloads and the settings, and Search
 - A tablet can be held upright too
+- VoKino's posters no longer wait for its slow answers, and the catalogue is there as you left it when you come back within ten minutes
 - There Home begins with what you watched last, films and series, each with a frame, the episode and how much of it is left
 - A film's or a series' page there has one main button that says what it goes on with, four actions under it and the rest behind "⋯"; the episodes are a list by season, on a tablet beside the description
 - The catalogue there is one grid of titles with its filters over it: the order, the genre, the year, the country, the rating and 4K. The search has the device's own keyboard, remembers what you looked for lately and offers the genres

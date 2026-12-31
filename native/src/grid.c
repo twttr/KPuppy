@@ -116,7 +116,9 @@ void grid_open(const char *type, const char *name, int genre)
 
 void grid_part(const char *type, const char *name)
 {
-    grid_open(type, name, 0);
+    grid_close();
+    catalogue_part(type, name);
+    opened(CARDS);
     P.part = 1;
 }
 
