@@ -119,7 +119,7 @@ struct PlayerView: View {
                 ZStack {
                     Bare().ignoresSafeArea()
                     if !film.cast.isEmpty { away(film) }
-                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, g.size.width - 40) } else { over(film, tall) }
+                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, min(g.size.width, 640) - 40) } else { over(film, tall) }
                     if film.open >= 0 { panel(film, tall, g.size) }
                     Over(model: model)
                 }
@@ -236,7 +236,7 @@ struct PlayerView: View {
                     if film.next { tile(model.word(.nextEpisode), "") { press(next) } }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 8)
+            .frame(maxWidth: 600).padding(.horizontal, 20).padding(.vertical, 8).frame(maxWidth: .infinity)
         }
     }
 

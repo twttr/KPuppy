@@ -213,6 +213,9 @@ UPRIGHT = """1500 tap 567,1261;2300 shot /dev/null;2400 tap 450,945;4300 drag 30
 11800 tap 91,1261;13500 tap 120,950;15500 shot /dev/null;15600 tap 200,690;16500 said play: 1080p;21000 tap 330,300;21700 tap 500,930;22500 tap 120,1140;23300 shot /dev/null;
 23400 tap 330,200;23900 tap 560,80;25000 shot /dev/null;25100 turn;26100 shot /dev/null;26200 turn;27200 Escape;28200 Escape;30000 shot /dev/null;30500 quit"""
 RUNS += ((UPRIGHT, ["drawn as 660 x 1348", "/v1/items?type=", "page of title", "play: a finger's jump to", "video: shown on a TV", "drawn as 1500 x 780", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
+# a tablet, upright and then turned: a title from the row, and back
+RUNS += (("1500 shot /dev/null;2500 tap 300,700;5000 shot /dev/null;5500 turn;6500 shot /dev/null;7000 Escape;8000 shot /dev/null;8500 quit", ["drawn as 1080 x 1593", "page of title", "drawn as 1920 x 1301", "the end;"],
+          {"KPUPPY_TOUCH": "1", "KPUPPY_W": "800", "KPUPPY_H": "1180"}),)
 # at the end of a row its first card in sight, a part of which is out of it, opens too
 RUNS += (("1500 drag 600,750,100,750;3500 tap 100,750;6000 quit", ["page of title", "the end;"], {"KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}),)
 # a new folder with fingers: the window for its name, put away by a tap beside it, then by "Cancel", then made; an empty name isn't taken

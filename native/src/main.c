@@ -440,8 +440,8 @@ static void fit(void)
 {
     int w = 0, h = 0, high = U.touch && platform_small() ? 780 : 1080, wide = high * 16 / 9;
     SDL_GetWindowSize(S.win, &w, &h);
-    int upright = platform_small() && h > w;
-    if (upright) high = 1173, wide = 660;
+    int upright = h > w;
+    if (upright) high = platform_small() ? 1173 : 1440, wide = platform_small() ? 660 : 1080;
     S.side = platform_side();
     if (upright) h -= S.side;
     else w -= 2 * S.side;
@@ -572,7 +572,7 @@ int main(int argc, char *argv[])
     say("KPuppy " KPUPPY_VERSION "; SDL %d.%d.%d", sdl.major, sdl.minor, sdl.patch);
     r_gl_attributes();
     S.win = SDL_CreateWindow("KPuppy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, getenv("KPUPPY_W") ? atoi(getenv("KPUPPY_W")) : 1920, getenv("KPUPPY_H") ? atoi(getenv("KPUPPY_H")) : 1080,
-                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (platform_small() ? SDL_WINDOW_RESIZABLE : 0) | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP)); /* (that's what lets it be turned) */
+                             SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | platform_window | (platform_touch() == 1 ? SDL_WINDOW_RESIZABLE : 0) | (getenv("KPUPPY_SCRIPT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP)); /* (that's what lets it be turned) */
     if (S.win) fit();
     if (!S.win || !r_init(S.win, W, H, free_part())) {
         say("window or OpenGL ES: %s", SDL_GetError());

@@ -179,9 +179,9 @@ private fun Says(film: Playing, word: (Word) -> String, modifier: Modifier) = Co
     }
 }
 
-/** On a phone held upright, while the film is on a TV. */
+/** On a screen held upright, while the film is on a TV. */
 @Composable
-private fun Remote(film: Playing, casts: Boolean, word: (Word) -> String, modifier: Modifier) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
+private fun Remote(film: Playing, casts: Boolean, word: (Word) -> String, modifier: Modifier) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).wrapContentWidth().widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Press(Icons.back, word(Word.BACK), BACK)
         if (casts) CastButton(film.cast, word)

@@ -20,7 +20,7 @@ The Magic Remote's pointer works too. On Android TV the arrows, the middle butto
 
 ## Fingers
 
-On a tablet or a phone the app has a view for fingers. "View" in the settings changes between it and the TV's. A phone can be held upright, to choose a film and send it to a TV with one hand, or sideways, to watch it. The menu has four parts, at the foot of a phone's screen, at the top of an iPad's and at the side of an Android tablet's: Home, Catalogue (movies, series, live TV and the rest), "My list" (the history, the bookmarks, the downloads, the settings and the other cinema) and Search.
+On a tablet or a phone the app has a view for fingers. "View" in the settings changes between it and the TV's. Both can be held upright or sideways: a phone upright is for choosing a film and sending it to a TV with one hand, sideways for watching it. The menu has four parts, at the foot of a phone's screen, at the top of an iPad's and at the side of an Android tablet's: Home, Catalogue (movies, series, live TV and the rest), "My list" (the history, the bookmarks, the downloads, the settings and the other cinema) and Search.
 
 | Gesture | Browsing | Player |
 |---|---|---|
