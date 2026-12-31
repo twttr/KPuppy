@@ -63,7 +63,7 @@ data class Shown(
 )
 
 /** The place of a word in [Shown.words], as views.c puts them. */
-enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN, DELETE, TO_TV, PAUSE, EARLIER, LATER, PLAY_NOW, CLOSE, SOUND_AND_PICTURE, LOUDNESS, PLACE, NEXT_EPISODE, RESUME }
+enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN, DELETE, TO_TV, PAUSE, EARLIER, LATER, PLAY_NOW, CLOSE, SOUND_AND_PICTURE, LOUDNESS, PLACE, NEXT_EPISODE, RESUME, SMALL_WINDOW }
 
 private fun <T> JSONArray?.each(of: (JSONArray, Int) -> T): List<T> = this?.let { a -> List(a.length()) { of(a, it) } } ?: emptyList()
 private fun JSONObject.parts(name: String) = optJSONArray(name).each { a, i -> a.getJSONArray(i).let { Part(it.getInt(0), it.getString(1)) } }

@@ -199,7 +199,7 @@ struct TitlePage: Equatable {
 }
 
 /** The place of a word among those told, as tell.c puts them. */
-enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again, delete, toTv, pause, earlier, later, playNow, close, soundAndPicture, loudness, place, nextEpisode, resume }
+enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again, delete, toTv, pause, earlier, later, playNow, close, soundAndPicture, loudness, place, nextEpisode, resume, smallWindow }
 
 final class Model: ObservableObject {
     @Published var tabs: [Shown] = Array(repeating: Shown(), count: 4)

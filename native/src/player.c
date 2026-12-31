@@ -27,6 +27,7 @@ enum { LIST_SEEN = 8, ROW_H = 66, PILL_H = 62, PILL_MOST = 350, PAUSE_R = 74 };
 static const int sizes[] = { 40, 48, 58, 70 }, places[] = { 0, 50, 100, 800 }; /* px; above the foot */
 
 static struct {
+    Uint32 small_at; /* the small window was asked for; 0: it has come */
     int starts, closes, seeks, times; /* the film's, as they were when this last followed it */
     Uint32 key_at;
     float bar;
@@ -66,11 +67,32 @@ void player_take(Result *r)
     follow();
 }
 
+/* What plays shows or hides what's over it, and with that goes what's offered. */
+static void bar_goes(int away, Uint32 now)
+{
+    P.key_at = away ? now - 60000 : now;
+    if (away) film_offer_goes();
+}
+
+/* 0: it was closed, and the film with it. */
+static int small_window(Uint32 now)
+{
+    int floats = video_floats();
+    if (floats == 2) P.small_at = 0;
+    else if (floats < 0 || (P.small_at && (Sint32)(now - P.small_at) > 3000)) film_aside(0), P.key_at = now;
+    else if (!P.small_at) {
+        player_leave();
+        return 0;
+    }
+    return 1;
+}
+
 void player_tick(Uint32 now, const VideoInfo *v)
 {
+    if (F.aside && !small_window(now)) return;
     if (P.tap_at && now - P.tap_at > 300) { /* there was no second */
         P.tap_at = 0;
-        P.key_at = P.bar > 0.5f ? now - 60000 : now;
+        bar_goes(P.bar > 0.5f, now);
         moving = 1;
     }
     int was = F.steady;
@@ -265,7 +287,7 @@ static void tap_film(const VideoInfo *v, int x, int was, Uint32 key_was)
         P.key_at = key_was;
         tap_side(v, x < W / 2 ? -1 : 1);
     } else {
-        P.key_at = was ? now - 60000 : now;
+        bar_goes(was, now);
     }
 }
 
@@ -341,7 +363,11 @@ void player_do(int what)
     if (what == DO_BACK || in_the_way(&v)) return;
     if (what == DO_NEXT && film_has(NEXT)) film_next();
     else if (what == DO_OFFER && film_offers()) film_pass_over();
-    else if (what == DO_PAUSE && (v.state == VIDEO_PLAYING || v.state == VIDEO_PAUSED)) film_pause_or_go(&v);
+    else if (what == DO_SMALL && v.shown && video_small(1)) {
+        P.list = -1;
+        P.small_at = SDL_GetTicks() | 1;
+        film_aside(1);
+    } else if (what == DO_PAUSE && (v.state == VIDEO_PLAYING || v.state == VIDEO_PAUSED)) film_pause_or_go(&v);
     else if ((what == DO_EARLIER || what == DO_LATER) && !F.live) film_jump(&v, what == DO_EARLIER ? -10000 : 10000);
 }
 

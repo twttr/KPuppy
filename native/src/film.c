@@ -382,6 +382,7 @@ static void search(void)
 
 void play_title(const Item *it, int season, int video)
 {
+    if (F.aside) player_leave();
     if (F.asked) return;
     drop_ahead();
     F.live = 0;
@@ -395,7 +396,7 @@ void play_title(const Item *it, int season, int video)
 
 void play_title_anew(const Item *it, int season, int video)
 {
-    if (F.asked) return;
+    if (player_asked()) return;
     play_title(it, season, video);
     F.anew = 1;
 }
@@ -418,12 +419,14 @@ static void play_other(const char *title, const char *label, const char *kind, c
 
 void play_trailer(const Item *it, const char *url)
 {
+    if (F.aside) player_leave();
     F.live = 0;
     play_other(it->title, T("Трейлер"), "trailer", url);
 }
 
 void play_channel(const char *title, const char *url)
 {
+    if (F.aside) player_leave();
     F.live = 1;
     play_other(title, T("Прямой эфир"), "channel", url);
 }
@@ -450,7 +453,8 @@ void film_next(void)
 }
 
 int player_saving(void) { return F.marks > 0; }
-int player_asked(void) { return F.asked; }
+int player_asked(void) { return F.aside ? 0 : F.asked; }
+int player_aside(void) { return F.aside; }
 void player_forget(void)
 {
     F.asked = F.searching = 0;
@@ -465,7 +469,8 @@ void player_leave(void)
     drop_subs();
     player_forget();
     drop_ahead();
-    F.on = 0;
+    F.on = F.aside = 0;
+    video_small(0);
     F.other = -1;
     F.next_at = F.back_at = 0;
     player_screen(0, told || !F.id);
@@ -761,6 +766,15 @@ void film_pass_over(void)
     if (F.offer == SKIPS) say("play: the other place to begin at, %d s", F.other / 1000);
     F.seek_at = SDL_GetTicks() - 501; /* at once */
     F.offer = F.other = -1;
+}
+
+void film_offer_goes(void) { F.offer_at = SDL_GetTicks() - OFFER_FOR; }
+
+void film_aside(int on)
+{
+    F.aside = on;
+    if (!on) video_small(0);
+    player_screen(!on, 1);
 }
 
 void film_pause(int on)

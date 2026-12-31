@@ -114,6 +114,7 @@ static void tell_name(void)
 
 void sign_out(void)
 {
+    player_leave();
     cinema->sign_out();
     if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
     job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
@@ -133,6 +134,7 @@ void app_enter(void)
 
 static void to_other_cinema(void)
 {
+    player_leave(); /* (it may be in a small window, and its next episode is this cinema's) */
     cinema = other_cinema();
     say("cinema: %s", cinema->name);
     settings_save();

@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import UIKit
 
@@ -103,7 +104,7 @@ private extension View {
 }
 
 /* Of player.h and film.h */
-private let back = 0, pause = 1, earlier = 2, later = 3, next = 4, offer = 5, retry = 7, stay = 8
+private let back = 0, pause = 1, earlier = 2, later = 3, next = 4, offer = 5, retry = 7, stay = 8, small = 9
 let castIt = 6
 private let saysNext = 2, saysFailed = 3
 private let episodes = 4
@@ -181,6 +182,7 @@ struct PlayerView: View {
             Spacer(minLength: 0)
             round("airplayvideo", model.word(.toTv), lit: !film.cast.isEmpty) { press(castIt) }
             if film.says == 0 {
+                if film.cast.isEmpty, !film.waits, AVPictureInPictureController.isPictureInPictureSupported() { round("pip.enter", model.word(.smallWindow)) { press(small) } }
                 if let its = film.lists.first(where: { $0.id == episodes }) { round("list.bullet", its.name) { tell_list(Int32(episodes)) } }
                 if film.next { round("forward.end.fill", model.word(.nextEpisode)) { press(next) } }
                 if let first = film.lists.first(where: { $0.id != episodes }) { round("slider.horizontal.3", model.word(.soundAndPicture)) { tell_list(film.open >= 0 && film.open != episodes ? -1 : Int32(first.id)) } }

@@ -33,19 +33,28 @@ static NSUInteger told; /* of the film's errors, how many are in the log */
 static int from, track, begun, paused, ended;
 static AVPictureInPictureController *small; /* the window over other apps, which the system opens as the app goes behind them */
 static Small *small_tells;
-static int small_on;
+static int small_on, small_asked, small_back; /* asked: by the app's button, so it stays when the app is in front; back: its own button was pressed */
 static int dark_from; /* ms: since there it has played with no picture; -1: it hasn't */
 static int seek_to = -1, seeks; /* the player tells the place before until it's there */
 
 @implementation Small
-- (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)c { small_on = 1; say("video: in a small window"); }
+- (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)c { small_on = 1; small_back = 0; say("video: in a small window"); }
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)c { small_on = 0; say("video: the small window is closed"); }
-- (void)pictureInPictureController:(AVPictureInPictureController *)c failedToStartPictureInPictureWithError:(NSError *)e { small_on = 0; say("video: no small window: %s", e.localizedDescription.UTF8String); }
-- (void)pictureInPictureController:(AVPictureInPictureController *)c restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))done { done(YES); } /* (the film's screen is still there) */
+- (void)pictureInPictureController:(AVPictureInPictureController *)c failedToStartPictureInPictureWithError:(NSError *)e { small_on = 0; small_back = 1; say("video: no small window: %s", e.localizedDescription.UTF8String); }
+- (void)pictureInPictureController:(AVPictureInPictureController *)c restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))done { small_back = 1; done(YES); }
 @end
 
 const int video_alone = 0;
-int video_floats(void) { return small_on ? 2 : small.pictureInPicturePossible && player.timeControlStatus != AVPlayerTimeControlStatusPaused; }
+int video_floats(void) { return small_back ? -1 : small_on ? 2 : small.pictureInPicturePossible && player.timeControlStatus != AVPlayerTimeControlStatusPaused; }
+int video_small(int on)
+{
+    if (on && !small.pictureInPicturePossible) return 0;
+    small_asked = on;
+    small_back = 0;
+    if (on) [small startPictureInPicture];
+    else if (small_on) [small stopPictureInPicture];
+    return 1;
+}
 int video_casts(void) { return CASTS_BY_AIRPLAY; }
 
 void video_see_through(SDL_Window *win)
@@ -76,7 +85,7 @@ void video_start(void)
         if (n.object == item) ended = 1;
     }];
     [heard addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
-        if (small_on) [small stopPictureInPicture]; /* (any sooner it doesn't) */
+        if (small_on && !small_asked) [small stopPictureInPicture]; /* (any sooner it doesn't) */
     }];
     [heard addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         NSError *e = n.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];
@@ -112,7 +121,7 @@ void video_stop(void)
         seek_to = -1;
         [player pause];
         [player replaceCurrentItemWithPlayerItem:nil];
-        ((AVPlayerLayer *)under.layer).player = nil;
+        if (!small_on) ((AVPlayerLayer *)under.layer).player = nil; /* (without it the window would close between two episodes) */
         item = nil;
         voices = nil;
         wrong = nil;

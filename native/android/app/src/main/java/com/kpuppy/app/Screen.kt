@@ -149,12 +149,14 @@ private fun Rows(shown: Shown, large: Boolean, room: PaddingValues) = Surface(Mo
             if (top != Views.toTop) list.animateScrollToItem(0)
             top = Views.toTop
         }
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = room.calculateTopPadding(), bottom = room.calculateBottomPadding() + 16.dp)) {
-            val across = Modifier.padding(start = room.calculateLeftPadding(LayoutDirection.Ltr), end = room.calculateRightPadding(LayoutDirection.Ltr))
-            item(contentType = 0) { Head(shown, across.padding(start = pad, end = 8.dp)) }
-            if (shown.beside.isNotEmpty()) item(contentType = 1) { Beside(shown, across.padding(horizontal = pad)) }
-            if (shown.links.isNotEmpty()) item(contentType = 2) { Links(shown, across.padding(horizontal = pad)) }
-            items(shown.rows, { it.row }, { 3 }) { RowOf(it, shown, large, pad, across, room) }
+        val across = Modifier.padding(start = room.calculateLeftPadding(LayoutDirection.Ltr), end = room.calculateRightPadding(LayoutDirection.Ltr))
+        Column(Modifier.padding(top = room.calculateTopPadding())) {
+            Head(shown, across.padding(start = pad, end = 8.dp))
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = room.calculateBottomPadding() + 16.dp)) {
+                if (shown.beside.isNotEmpty()) item(contentType = 1) { Beside(shown, across.padding(horizontal = pad)) }
+                if (shown.links.isNotEmpty()) item(contentType = 2) { Links(shown, across.padding(horizontal = pad)) }
+                items(shown.rows, { it.row }, { 3 }) { RowOf(it, shown, large, pad, across, room) }
+            }
         }
     }
 }

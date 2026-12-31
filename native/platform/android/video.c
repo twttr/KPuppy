@@ -62,6 +62,7 @@ void video_stop(void)
 
 void video_quit(void) { video_stop(); }
 int video_floats(void) { return 0; }
+int video_small(int on) { (void)on; return 0; }
 int video_casts(void) { JNIEnv *env = SDL_AndroidGetJNIEnv(); return (*env)->CallStaticBooleanMethod(env, film, m_casts) ? CASTS_BY_GOOGLE : CASTS_NOT; }
 void video_cast(void)
 {

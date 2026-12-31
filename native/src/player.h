@@ -12,6 +12,7 @@ void play_title_anew(const Item *it, int season, int video); /* the same, from i
 void play_trailer(const Item *it, const char *url);
 void play_channel(const char *title, const char *url);
 int player_asked(void);     /* a film was asked for and the cinema hasn't answered */
+int player_aside(void);     /* it plays in a small window, and the screen is another */
 void player_forget(void);   /* that question */
 void player_leave(void);
 int player_mine(const Result *r); /* an answer still waited for */
@@ -27,7 +28,7 @@ void player_update(float dt, const VideoInfo *v);
 void player_draw(const VideoInfo *v);
 
 /* For the system's own views over the film (tell_film.c), which has the lists of film.h by its numbers. What isn't on a button is a finger's here all the same. */
-enum { DO_BACK, DO_PAUSE, DO_EARLIER, DO_LATER, DO_NEXT, DO_OFFER, DO_CAST, DO_RETRY, DO_STAY }; /* DO_STAY: a finger is still at them */
+enum { DO_BACK, DO_PAUSE, DO_EARLIER, DO_LATER, DO_NEXT, DO_OFFER, DO_CAST, DO_RETRY, DO_STAY, DO_SMALL }; /* DO_STAY: a finger is still at them */
 void player_do(int what);
 void player_open(int list); /* -1: none */
 void player_choose(int list, int k);

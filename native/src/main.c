@@ -393,7 +393,7 @@ static void hide(int hidden)
     A.dirty = 1;
     S.ok_at = 0;
     int away = video_info().cast[0] || video_floats(); /* the TV goes on with it, or a small window */
-    if (hidden && !video_alone && A.screen == PLAYER && (away || !player_asked())) {
+    if (hidden && !video_alone && (A.screen == PLAYER || player_aside()) && (away || !player_asked())) {
         if (!away) player_pause();
     } else if (hidden) player_forget(), player_leave();
 }
@@ -683,12 +683,12 @@ int main(int argc, char *argv[])
             if (moving) break;
         }
         app_tick(now);
-        if (downloads_tick(now, A.screen == PLAYER)) A.dirty = 1;
+        if (downloads_tick(now, A.screen == PLAYER || player_aside())) A.dirty = 1;
         if (A.screen == HOME) rows_tick();
         if (!S.hidden && !scene_covers()) picture_want(now); /* (iOS lets nobody draw in the background) */
         if (A.screen == GRID && grid_tick(now)) A.dirty = 1;
         VideoInfo v = video_info();
-        if (A.screen == PLAYER) {
+        if (A.screen == PLAYER || player_aside()) {
             player_tick(now, &v);
             v = video_info();
         }

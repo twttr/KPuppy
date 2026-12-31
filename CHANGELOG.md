@@ -15,7 +15,7 @@
 - KinoPub's films and episodes can be downloaded to an iPad, an iPhone and an Android tablet or phone, in the quality and with the voice you choose, and watched without a network. They're in "Downloads", where the app opens when the cinema doesn't answer
 - A download can be paused and gone on with: press it in "Downloads"
 - On a phone or a tablet the round button of a card in "Continue watching" plays at once; the rest of the card opens the title's page
-- On an iPad and an iPhone a film goes on in a small window when the app goes behind another
+- On an iPad and an iPhone a film goes on in a small window when the app goes behind another, and a button in the player puts it there while you look for something else in the app
 - Series you follow that have new episodes are in a row of their own on the home screen
 - In the view for fingers a new bookmark folder is named in a small window with the device's keyboard
 - In the view for fingers a film can be sent to a TV by the button in the player's corner: from an iPad or an iPhone by AirPlay, from Android to a Chromecast. The subtitles aren't shown there yet

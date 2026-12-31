@@ -169,6 +169,7 @@ static const struct { const char *is[3]; } all[] = {
     { { "%s: сезон %d, серия %d", "%s: season %d, episode %d", "%s: Staffel %d, Folge %d" } },
     { { "%s: серия %d", "%s: episode %d", "%s: Folge %d" } },
     { { "Продолжить", "Continue", "Weiter" } },
+    { { "В маленькое окно", "Into a small window", "In ein kleines Fenster" } },
     { { "Смотреть", "Play", "Abspielen" } },
     { { "Отметить просмотренной", "Mark as watched", "Als gesehen markieren" } },
     { { "Снять отметку о просмотре", "Mark as not watched", "Als nicht gesehen markieren" } },

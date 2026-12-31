@@ -19,8 +19,14 @@ struct Rows: View {
                 Color.black.ignoresSafeArea()
                 Group {
                     if let grid = shown.grid, grid.search { SearchView(shown: shown, grid: grid, model: model) }
-                    else if let grid = shown.grid { GridView(grid: grid, model: model) { head } }
-                    else { rows }
+                    else if large { part }
+                    else {
+                        NavigationStack {
+                            part.navigationTitle(shown.title).toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { if tab == 0 { Button { scene_part(Int32(myPart)) } label: { Image(systemName: "person.fill") }.tint(.white).accessibilityLabel(model.tabs[2].title) } }
+                            }
+                        }
+                    }
                 }
                 .id(shown.part)
                 Over(model: model)
@@ -30,6 +36,8 @@ struct Rows: View {
         .tint(accent)
         .preferredColorScheme(.dark)
     }
+
+    @ViewBuilder private var part: some View { if let grid = shown.grid { GridView(grid: grid, model: model) { head } } else { rows } }
 
     private var rows: some View {
         ScrollViewReader { to in
@@ -50,12 +58,13 @@ struct Rows: View {
     private var pad: CGFloat { large ? 32 : 16 }
 
     @ViewBuilder private var head: some View {
-        HStack {
+        // (on an iPad the menu lies where the system's bar would have it)
+        if large { HStack {
             Text(shown.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Spacer()
             if tab == 0 { Account(name: model.tabs[2].title) }
         }
-        .padding(.horizontal, pad)
+        .padding(.horizontal, pad) }
         if !shown.beside.isEmpty {
             Picker(shown.title, selection: Binding(get: { shown.part }, set: { if $0 != shown.part { scene_part(Int32($0)) } })) {
                 ForEach(shown.beside) { Text($0.name).tag($0.id) }
