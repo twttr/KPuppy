@@ -93,7 +93,11 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
     begin
 done
 press Catalogue
+logged 'asked: .*type=movie&sort=created-'
 shot 2-catalogue 5
+press 'Newest first'
+press Popular
+logged 'asked: .*type=movie&sort=views-'
 press Home
 hold 'Название 10'
 shot 3-held 4
