@@ -17,11 +17,10 @@ struct Rows: View {
         ZStack {
             if open {
                 Color.black.ignoresSafeArea()
-                ScrollViewReader { to in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 24) { inside }.padding(.vertical, 12)
-                    }
-                    .onChange(of: model.toTop) { _ in withAnimation { to.scrollTo("top", anchor: .bottom) } }
+                Group {
+                    if let grid = shown.grid, grid.search { SearchView(shown: shown, grid: grid, model: model) }
+                    else if let grid = shown.grid { GridView(grid: grid, model: model) { head } }
+                    else { rows }
                 }
                 .id(shown.part)
                 Over(model: model)
@@ -32,25 +31,37 @@ struct Rows: View {
         .preferredColorScheme(.dark)
     }
 
+    private var rows: some View {
+        ScrollViewReader { to in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 24) { head }.id("top")
+                    if !shown.links.isEmpty { links }
+                    ForEach(shown.rows) { StripView(strip: $0, large: large, pad: pad, all: model.word(.all)) }
+                }
+                .padding(.vertical, 12)
+            }
+            .onChange(of: model.toTop) { _ in withAnimation { to.scrollTo("top", anchor: .bottom) } }
+        }
+    }
+
     private var shown: Shown { model.tabs[tab] }
     private var large: Bool { width == .regular }
     private var pad: CGFloat { large ? 32 : 16 }
 
-    @ViewBuilder private var inside: some View {
+    @ViewBuilder private var head: some View {
         HStack {
             Text(shown.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Spacer()
             if tab == 0 { Account(name: model.tabs[2].title) }
         }
-        .padding(.horizontal, pad).id("top")
+        .padding(.horizontal, pad)
         if !shown.beside.isEmpty {
             Picker(shown.title, selection: Binding(get: { shown.part }, set: { if $0 != shown.part { scene_part(Int32($0)) } })) {
                 ForEach(shown.beside) { Text($0.name).tag($0.id) }
             }
             .pickerStyle(.segmented).frame(maxWidth: 560).padding(.horizontal, pad)
         }
-        if !shown.links.isEmpty { links }
-        ForEach(shown.rows) { StripView(strip: $0, large: large, pad: pad, all: model.word(.all)) }
     }
 
     private var links: some View {

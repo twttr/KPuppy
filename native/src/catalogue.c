@@ -238,6 +238,7 @@ void catalogue_look_for(const char *s)
 {
     size_t n = SDL_min(strlen(s), sizeof G.q - 1);
     while (n && s[n] && ((unsigned char)s[n] & 0xc0) == 0x80) n--; /* whole letters only */
+    if (strlen(G.q) == n && !strncmp(G.q, s, n)) return;
     snprintf(G.q, sizeof G.q, "%.*s", (int)n, s);
     G.typed = SDL_GetTicks() | 1;
 }
