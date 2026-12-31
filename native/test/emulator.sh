@@ -92,17 +92,6 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
     grep -q 'the end;' $OUT/kpuppy.log || break
     begin
 done
-by_bar() { # has the player's bar shown and touches what's there, till the log has it: on a slow machine the bar may still be there, and the first touch puts it away
-    for _ in 1 2 3; do
-        sleep 6
-        touch 900 300
-        sleep 1
-        touch "$1" "$2"
-        sleep 2
-        adb logcat -d -s 'KPuppy:*' | grep "$3" >/dev/null && break
-    done
-    logged "$3"
-}
 press Catalogue
 logged 'asked: .*type=movie&sort=created-'
 shot 2-catalogue 5
@@ -123,11 +112,15 @@ shot 5-player 8 # its bar has gone
 adb shell input swipe $((300 * w / 1920)) $((500 * w / 1920)) $((300 * w / 1920)) $((900 * w / 1920)) 400 # darker
 sleep 1
 adb shell input swipe $((1600 * w / 1920)) $((900 * w / 1920)) $((1600 * w / 1920)) $((600 * w / 1920)) 400 # louder
-by_bar 1240 988 "play: a finger's jump" # the film's own bar
+keys MEDIA_PLAY_PAUSE # with it what's over the film stays there
+logged 'video: paused'
+press 'Place in the film' # the middle of its bar
+logged "play: a finger's jump"
 logged 'level: light'
 logged 'level: sound'
 shot 6-seek 4
-by_bar 1800 80 'video: the list of screens'
+press 'To a TV'
+logged 'video: the list of screens'
 shot 6-screens 4
 keys BACK
 keys HOME # the film waits
@@ -169,6 +162,6 @@ adb logcat -c
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
 logged 'downloads: 1'
 shot 11-downloads 8
-adb shell input tap $((w / 4)) $((h / 5)) # (beside the menu)
+press 'Название 9'
 logged 'video: playing, shown'
 shot 12-kept 3

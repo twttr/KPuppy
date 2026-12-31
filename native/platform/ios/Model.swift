@@ -198,13 +198,14 @@ struct TitlePage: Equatable {
 }
 
 /** The place of a word among those told, as tell.c puts them. */
-enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again, delete }
+enum Word: Int { case all, cancel, create, newFolder, folderName, bookmark, marksGo, episodes, similar, rate, cast, director, play, download, mark, unmark, more, back, hint, searched, again, delete, toTv, pause, earlier, later, playNow, close, soundAndPicture, loudness, place, nextEpisode }
 
 final class Model: ObservableObject {
     @Published var tabs: [Shown] = Array(repeating: Shown(), count: 4)
     @Published var open: Int? // the tab whose rows are over what's drawn
     @Published var said = ""
     @Published var busy = false
+    @Published var film: Playing? // it fades out with what it had
     @Published var toTop = 0  // the open tab was pressed once more
     @Published private var words: [String] = []
 
@@ -214,7 +215,7 @@ final class Model: ObservableObject {
     func take(_ o: [String: Any], tab: Int, covers: Bool, page: Bool) {
         func set<T: Equatable>(_ at: ReferenceWritableKeyPath<Model, T>, _ to: T) { if self[keyPath: at] != to { self[keyPath: at] = to } }
         set(\.words, o["words"] as? [String] ?? [])
-        set(\.said, covers ? o["said"] as? String ?? "" : "")
+        set(\.said, covers || o["film"] != nil ? o["said"] as? String ?? "" : "")
         set(\.busy, covers && o["busy"] as? Bool ?? false)
         if page { return }
         if covers, tabs.indices.contains(tab) {

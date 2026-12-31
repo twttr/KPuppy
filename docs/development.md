@@ -42,10 +42,10 @@ and no place on the screen, so keys, fingers and a system's own controls all cal
 `page.c` with `title.c`, `downloads.c` with `downloads_screen.c` and `film.c` with `player.c` are such pairs, and `app.c` leads from one screen to another
 (what a system's own tab bar needs of it are `part_there()`, `part_name()` and `app_open()`).
 
-In the view for fingers the screens of rows (Home, My list), the grids of titles (the catalogue, the search, whole lists), the downloads, the settings, a title's page and the menu aren't drawn: they're the system's own views, SwiftUI's on an iPhone and an iPad,
+In the view for fingers the screens of rows (Home, My list), the grids of titles (the catalogue, the search, whole lists), the downloads, the settings, what's over a film, a title's page and the menu aren't drawn: they're the system's own views, SwiftUI's on an iPhone and an iPad,
 Compose's (Material 3) on Android's tablets and phones. `scene.c` says what there is to show and takes the presses, `views.h` is what a system does with it. Both get it as one
 JSON text from `platform/tell.c`, only when something is another than before; what's in it is read by `platform/ios/Model.swift` and `Views.kt`, and shown by `Rows.swift` with
-`Overlay.swift` (the bar of tabs, the menu of a held title), `Title.swift` with `Titles.swift` (the stack of pages), `Grid.swift`, `My.swift` and by `Screen.kt`, `Title.kt`, `Grid.kt` and `My.kt`. The other systems share `platform/no_views.c`, which has none.
+`Overlay.swift` (the bar of tabs, the menu of a held title), `Title.swift` with `Titles.swift` (the stack of pages), `Grid.swift`, `My.swift`, `Player.swift` and by `Screen.kt`, `Title.kt`, `Grid.kt`, `My.kt` and `Player.kt`. The other systems share `platform/no_views.c`, which has none.
 
 The menu for a hand has four parts, `scene_tab()`; `app.c`'s parts lie within them. The screens that are still drawn are seen where the views have nothing. On Android the menu lies
 beside them (`views_beside()`): SDL's surface gets the rest of the window, `KPuppyActivity.taken()`. On iOS it lies over them.
@@ -58,7 +58,8 @@ what's pressed waits in a queue, `Views.await()`, and all of the app's own funct
 There's one set of screens with two ways to use them. `U.touch` is the view for fingers (the setting "View", or what the device is), `U.finger` says that
 the last to be used in it was a finger: then nothing is lit as in focus, what's in sight moves with the finger (`drag()` in `ui.c`, which hands over to the
 same springs), and the buttons for going back and for a pause are drawn. A key brings the focus back. In the player a finger up or down the
-left side is for the screen's light and at the right side for the sound (`platform_level()`), two taps at a side jump by 10 s.
+left side is for the screen's light and at the right side for the sound (`platform_level()`), two taps at a side jump by 10 s. Those are `player.c`'s
+under the system's own views too: over a film they take only what falls on a button, and the subtitles are drawn as everywhere.
 
 The screens are drawn in a space of `W` by `H`, which `fit()` in `main.c` chooses: 1920 by 1080 on a TV, higher on a tablet. On a phone (`platform_small()`) in the view for
 fingers it's 780 high and as wide as the screen's shape asks for, so everything is larger there and there's room for less. Held upright (`TALL` in `ui.h`) it's 660 wide and as high as it comes; what a row has no room for goes below or moves sideways. `platform_side()` is what the camera takes

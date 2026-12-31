@@ -113,9 +113,9 @@ void scene_show(void)
 {
     static Scene s;
     if (!views_there()) return;
-    int covers = scene_covers();
+    int covers = scene_covers(), says = covers || (A.screen == PLAYER && scene_native());
+    if (says && A.message[0] && (Sint32)(A.message_until - SDL_GetTicks()) <= 0) A.message[0] = 0;
     if (covers) {
-        if (A.message[0] && (Sint32)(A.message_until - SDL_GetTicks()) <= 0) A.message[0] = 0;
         Page *p[1];
         if (A.screen == TITLE && title_pages(p, 1)) s = (Scene){ .page = p[0], .title = "", .part = A.part };
         else if (A.screen == KEPT || A.screen == SETTINGS) s = (Scene){ .title = part_name(A.part), .part = A.part, .kept = A.screen == KEPT, .settings = A.screen == SETTINGS };
@@ -126,7 +126,7 @@ void scene_show(void)
             if (A.screen == HOME || (G.open == SEARCH && !G.q[0])) of_rows(&s);
         }
     }
-    views_show(covers ? &s : NULL, U.touch && menu_has_tabs(), covers ? A.message : "", covers && player_asked());
+    views_show(covers ? &s : NULL, U.touch && menu_has_tabs(), says ? A.message : "", covers && player_asked());
 }
 
 /* The rows may have changed since they were shown. */

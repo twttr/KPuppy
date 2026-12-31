@@ -50,7 +50,7 @@ private sealed interface Over {
 }
 
 @Composable
-internal fun TitleScreen(page: TitlePage, words: List<String>, around: PaddingValues) = Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+internal fun TitleScreen(page: TitlePage, words: List<String>, casts: Boolean, around: PaddingValues) = Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     fun word(w: Word) = words.getOrElse(w.ordinal) { "" }
     var over by remember { mutableStateOf<Over?>(null) }
     var folders by remember { mutableIntStateOf(-1) } // how often they had come before they were asked for
@@ -108,7 +108,7 @@ internal fun TitleScreen(page: TitlePage, words: List<String>, around: PaddingVa
                     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(vertical = 16.dp)) { beneath(20.dp, Modifier) }
                 }
             }
-            Top(page, ::word, 0f, Modifier.padding(sides).padding(start = 8.dp, top = top + 8.dp), does, wide = true) { over = Over.People }
+            Top(page, ::word, 0f, Modifier.padding(sides).padding(start = 8.dp, top = top + 8.dp), does, wide = true, casts) { over = Over.People }
         } else {
             val across = Modifier.padding(sides)
             val high = if (maxWidth >= 600.dp) 480.dp else 400.dp
@@ -130,7 +130,7 @@ internal fun TitleScreen(page: TitlePage, words: List<String>, around: PaddingVa
             }
             val gone by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
             val shade by animateFloatAsState(if (gone) 1f else 0f, label = "the bar's ground")
-            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = shade)).padding(sides).padding(top = top)) { Top(page, ::word, shade, Modifier, does) { over = Over.People } }
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = shade)).padding(sides).padding(top = top)) { Top(page, ::word, shade, Modifier, does, casts = casts) { over = Over.People } }
         }
     }
 
@@ -178,11 +178,11 @@ private fun Sheet(name: String, close: () -> Unit, inside: @Composable ColumnSco
 
 /** Back, and what's done seldom. */
 @Composable
-private fun Top(page: TitlePage, word: (Word) -> String, shade: Float, modifier: Modifier, does: (Int) -> Unit, wide: Boolean = false, people: () -> Unit) = Row(modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Top(page: TitlePage, word: (Word) -> String, shade: Float, modifier: Modifier, does: (Int) -> Unit, wide: Boolean = false, casts: Boolean, people: () -> Unit) = Row(modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(if (wide) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
     val over = IconButtonDefaults.iconButtonColors(Color.Black.copy(alpha = 0.4f * (1 - shade)), Color.White)
     IconButton({ Views.back(page) }, Modifier.semantics { contentDescription = word(Word.BACK) }, colors = over) { Icon(Icons.back, null) }
-    if (wide) Spacer(Modifier.width(8.dp))
-    else Text(page.name, Modifier.weight(1f).padding(horizontal = 12.dp).alpha(shade), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (!wide) Text(page.name, Modifier.weight(1f).padding(horizontal = 12.dp).alpha(shade), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (casts) IconButton({ Views.film(CAST_IT) }, Modifier.semantics { contentDescription = word(Word.TO_TV) }, colors = over) { Icon(Icons.cast, null) }
     if (page.more.isNotEmpty() || page.people.isNotEmpty()) Box {
         var open by remember { mutableStateOf(false) }
         IconButton({ open = true }, Modifier.semantics { contentDescription = word(Word.MORE) }, colors = over) { Icon(Icons.more, null) }

@@ -46,15 +46,24 @@ data class TitlePage(
     val seasons: List<Season>, val next: Int, val marks: Boolean, val loads: Boolean, val episodes: List<Episode>,
     val people: List<Pair<Boolean, String>>, val who: String, val likes: List<Cell>, val times: Int, val folders: List<Pair<Boolean, String>>, val offer: Offer?,
 )
+data class ListOf(val list: Int, val name: String, val now: String)
+data class Row3(val on: Boolean, val name: String, val more: String)
+data class Also(val list: Int, val name: String, val rows: List<Row3>)
+/** The film that plays. Times in seconds; loud: of 100, the TV's it's on, -1: it can't be told; says: something is there in place of it (player.h); open: the list whose rows these are, or -1. */
+data class Playing(
+    val title: String, val label: String, val picture: String, val up: Boolean, val at: Int, val length: Int, val ends: String, val paused: Boolean, val waits: Boolean,
+    val says: Int, val head: String, val note: String, val cast: String, val loud: Int, val subs: String, val offer: String, val next: Boolean,
+    val lists: List<ListOf>, val open: Int, val rows: List<Row3>, val also: Also?,
+)
 data class Shown(
     val covers: Boolean = false, val bar: Boolean = false, val busy: Boolean = false, val said: String = "",
     val tab: Int = 0, val tabs: List<String> = emptyList(), val words: List<String> = emptyList(),
     val title: String = "", val part: Int = -1, val beside: List<Part> = emptyList(), val links: List<Part> = emptyList(), val rows: List<Strip> = emptyList(),
-    val held: Held? = null, val grid: Grid? = null, val over: Listed? = null, val page: TitlePage? = null,
+    val held: Held? = null, val grid: Grid? = null, val over: Listed? = null, val page: TitlePage? = null, val casts: Int = 0, val film: Playing? = null,
 )
 
 /** The place of a word in [Shown.words], as views.c puts them. */
-enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN, DELETE }
+enum class Word { ALL, CANCEL, CREATE, NEW_FOLDER, FOLDER_NAME, BOOKMARK, MARKS_GO, EPISODES, SIMILAR, RATE, CAST, DIRECTOR, PLAY, DOWNLOAD, MARK, UNMARK, MORE, BACK, HINT, SEARCHED, AGAIN, DELETE, TO_TV, PAUSE, EARLIER, LATER, PLAY_NOW, CLOSE, SOUND_AND_PICTURE, LOUDNESS, PLACE, NEXT_EPISODE }
 
 private fun <T> JSONArray?.each(of: (JSONArray, Int) -> T): List<T> = this?.let { a -> List(a.length()) { of(a, it) } } ?: emptyList()
 private fun JSONObject.parts(name: String) = optJSONArray(name).each { a, i -> a.getJSONArray(i).let { Part(it.getInt(0), it.getString(1)) } }
@@ -87,6 +96,14 @@ private fun grid(o: JSONObject, name: String) = Grid(
     name,
 )
 
+private fun JSONObject.rows() = optJSONArray("rows").each { a, i -> a.getJSONArray(i).let { Row3(it.getInt(0) != 0, it.getString(1), it.getString(2)) } }
+private fun film(o: JSONObject) = Playing(
+    o.getString("title"), o.getString("label"), o.getString("picture"), o.getBoolean("up"), o.getInt("at"), o.getInt("length"), o.getString("ends"), o.getBoolean("paused"), o.getBoolean("waits"),
+    o.getInt("says"), o.getString("head"), o.getString("note"), o.getString("cast"), o.getInt("loud"), o.getString("subs"), o.getString("offer"), o.getBoolean("next"),
+    o.getJSONArray("lists").each { a, i -> a.getJSONArray(i).let { ListOf(it.getInt(0), it.getString(1), it.getString(2)) } }, o.getInt("open"), o.rows(),
+    o.optJSONObject("also")?.let { Also(it.getInt("list"), it.getString("name"), it.rows()) },
+)
+
 /** Between the thread of SDL's loop, on which all of the app's own code runs, and this system's, which has the views. */
 @Keep
 object Views {
@@ -104,10 +121,10 @@ object Views {
     fun show(json: ByteArray) {
         val it = read(JSONObject(String(json)))
         main.post {
-            shown = if (it.page != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = null, page = it.page) // the rows stay under it
-            else if (it.over != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, held = it.held, over = it.over, page = null)
+            shown = if (it.page != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, casts = it.casts, held = null, page = it.page) // the rows stay under it
+            else if (it.over != null) shown.copy(covers = true, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, casts = it.casts, held = it.held, over = it.over, page = null)
             else if (it.covers) it
-            else shown.copy(covers = false, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, held = null) // what was there fades out
+            else shown.copy(covers = false, bar = it.bar, busy = it.busy, said = it.said, tab = it.tab, tabs = it.tabs, words = it.words, casts = it.casts, held = null, film = it.film) // what was there fades out
         }
     }
 
@@ -125,7 +142,7 @@ object Views {
             Held(h.getString("name"), h.getBoolean("known"), h.getInt("times"), h.parts("does"), h.ticked("folders"))
         },
         o.optJSONObject("grid")?.let { grid(it, o.optString("title")) }?.takeIf { it.id == 0 }, over(o, o.optString("title")),
-        o.optJSONObject("page")?.let { page(it, o.getJSONArray("pages").each { a, i -> a.getInt(i) }.dropLast(1)) },
+        o.optJSONObject("page")?.let { page(it, o.getJSONArray("pages").each { a, i -> a.getInt(i) }.dropLast(1)) }, o.optInt("casts"), o.optJSONObject("film")?.let(::film),
     )
 
     /** What was pressed since is done here; if nothing was, it's waited for so long. */
@@ -174,6 +191,11 @@ object Views {
     fun offer(k: Int) = app { toOffer(k) }
     fun chooseOffered(k: Int) = app { offered(k) }
     fun noOffer() = app { offered(-1) }
+    fun film(what: Int) = app { player(what) }
+    fun openList(list: Int) = app { list(list) }
+    fun chooseRow(list: Int, k: Int) = app { row(list, k) }
+    fun seek(s: Int) = app { seekTo(s) }
+    fun loud(part: Int) = app { loudness(part) }
     internal fun ask(n: Int, url: String, w: Int, h: Int) = app { want(n, url.toByteArray(), w, h) }
     internal fun askNoMore(n: Int) = app { if (unwant(n)) main.post { Pictures.take(n, null) } }
 
@@ -197,6 +219,11 @@ object Views {
     @JvmStatic private external fun episode(k: Int, what: Int)
     @JvmStatic private external fun toOffer(k: Int)
     @JvmStatic private external fun offered(k: Int)
+    @JvmStatic private external fun player(what: Int)
+    @JvmStatic private external fun list(list: Int)
+    @JvmStatic private external fun row(list: Int, k: Int)
+    @JvmStatic private external fun seekTo(s: Int)
+    @JvmStatic private external fun loudness(part: Int)
     @JvmStatic private external fun want(n: Int, url: ByteArray, w: Int, h: Int)
     @JvmStatic private external fun unwant(n: Int): Boolean
 }

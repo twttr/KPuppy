@@ -26,6 +26,18 @@ void player_tick(Uint32 now, const VideoInfo *v);
 void player_update(float dt, const VideoInfo *v);
 void player_draw(const VideoInfo *v);
 
+/* For the system's own views over the film (tell_film.c), which has the lists of film.h by its numbers. What isn't on a button is a finger's here all the same. */
+enum { DO_BACK, DO_PAUSE, DO_EARLIER, DO_LATER, DO_NEXT, DO_OFFER, DO_CAST, DO_RETRY, DO_STAY }; /* DO_STAY: a finger is still at them */
+void player_do(int what);
+void player_open(int list); /* -1: none */
+void player_choose(int list, int k);
+void player_seek(int s);
+int player_up(void);        /* what's over the film is to be seen */
+int player_list(void);      /* the one that's open, or -1 */
+/* What's said in place of the film. note: under it. */
+enum { SAYS_NOTHING, SAYS_WAITS, SAYS_NEXT, SAYS_FAILED };
+int player_says(const VideoInfo *v, char *head, char *note, size_t cap);
+
 /* app.c's: the film's screen comes or goes. told: what's watched is still on its way to the cinema (TAG_MARK) */
 void player_screen(int on, int told);
 #endif

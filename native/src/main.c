@@ -168,7 +168,7 @@ static void render(float dt, const VideoInfo *v)
     if (menu_has_tabs()) menu_draw_tabs();
     if (A.screen == GRID && grid_asks_name()) grid_draw(1);
     if (title_menu()) title_menu_draw();
-    if (A.message[0]) {
+    if (A.message[0] && !(A.screen == PLAYER && scene_native())) {
         if ((Sint32)(A.message_until - SDL_GetTicks()) <= 0) {
             A.message[0] = 0;
         } else {
@@ -613,7 +613,8 @@ int main(int argc, char *argv[])
         SDL_Event e;
         int wait = moving || A.dirty ? 0 : S.hidden ? 500 : A.screen == PLAYER ? 100 : 60;
         int views = scene_covers();
-        if (views) wait = S.hidden ? 500 : 30;
+        views |= A.screen == PLAYER && scene_native(); /* theirs are over the film */
+        if (views && wait) wait = S.hidden ? 500 : 30;
         if (scene_native()) views_wait(views ? wait : 0); /* (the menu is theirs over what's drawn, too) */
         int got = wait && !views ? SDL_WaitEventTimeout(&e, wait) : SDL_PollEvent(&e);
         for (; got; got = SDL_PollEvent(&e)) {

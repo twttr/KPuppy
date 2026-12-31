@@ -17,6 +17,14 @@ void tell_settings(cJSON *in);
 void tell_kept(int serial, int remove); /* played or removed, for good */
 void tell_setting(int row, int k); /* as settings_press() */
 
+/* tell_film.c's: the film that plays. */
+void tell_film(cJSON *in);
+void tell_player(int what);  /* DO_... of player.h */
+void tell_list(int list);    /* of film.h; -1: none is open */
+void tell_row(int list, int k);
+void tell_seek(int s);
+void tell_loud(int part);    /* the TV it's on, of 100 */
+
 /* Where there are titles in a grid. */
 void tell_filter(int f, int option);
 void tell_search(const char *s); /* the words that are typed now */

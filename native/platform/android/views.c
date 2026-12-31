@@ -115,6 +115,12 @@ FROM_VIEWS(void, episode, jint k, jint what) { tell_episode(k, what); }
 FROM_VIEWS(void, toOffer, jint k) { tell_offer(k); }
 FROM_VIEWS(void, offered, jint k) { k < 0 ? tell_no_offer() : tell_choose(k); }
 
+FROM_VIEWS(void, player, jint what) { tell_player(what); }
+FROM_VIEWS(void, list, jint list) { tell_list(list); }
+FROM_VIEWS(void, row, jint list, jint k) { tell_row(list, k); }
+FROM_VIEWS(void, seekTo, jint s) { tell_seek(s); }
+FROM_VIEWS(void, loudness, jint part) { tell_loud(part); }
+
 FROM_VIEWS(void, want, jint n, jbyteArray url, jint w, jint h)
 {
     char s[400] = "";

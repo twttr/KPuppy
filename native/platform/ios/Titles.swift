@@ -138,7 +138,9 @@ final class PageScreen: UIHostingController<TitleView>, Numbered {
             all.append(UIMenu(title: model.word(.cast), image: UIImage(systemName: "person.2"), children: people))
         }
         let button = all.isEmpty ? nil : UIBarButtonItem(title: model.word(.more), image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: all))
-        navigationItem.leftBarButtonItem = beside ? button : nil
-        navigationItem.rightBarButtonItem = beside ? nil : button
+        let cast = UIBarButtonItem(title: model.word(.toTv), image: UIImage(systemName: "airplayvideo"), primaryAction: UIAction(title: model.word(.toTv), image: UIImage(systemName: "airplayvideo")) { _ in press(castIt) })
+        let both = [button, cast].compactMap { $0 }
+        navigationItem.leftBarButtonItems = beside ? both : nil
+        navigationItem.rightBarButtonItems = beside ? nil : both
     }
 }
