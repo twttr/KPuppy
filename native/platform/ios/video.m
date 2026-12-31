@@ -75,8 +75,8 @@ void video_start(void)
     [heard addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         if (n.object == item) ended = 1;
     }];
-    [heard addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
-        if (small_on) [small stopPictureInPicture];
+    [heard addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+        if (small_on) [small stopPictureInPicture]; /* (any sooner it doesn't) */
     }];
     [heard addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         NSError *e = n.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];

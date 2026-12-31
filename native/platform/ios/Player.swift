@@ -123,7 +123,7 @@ struct PlayerView: View {
                     if !film.cast.isEmpty { away(film) }
                     if !film.cast.isEmpty, tall, film.says == 0 { remote(film, min(g.size.width, 640) - 40).touched() } else { over(film, tall, narrow: g.size.width < 500) }
                     if film.open >= 0 { panel(film, tall, g.size) }
-                    Over(model: model)
+                    Over(model: model).padding(.bottom, film.offer.isEmpty ? 0 : film.up ? 128 : 68) // (over that button)
                 }
             }
             .foregroundStyle(.white).tint(accent).preferredColorScheme(.dark)
