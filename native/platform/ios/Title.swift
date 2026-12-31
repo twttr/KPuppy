@@ -45,13 +45,13 @@ struct TitleView: View {
 
     private func one(_ whole: CGSize, top: CGFloat) -> some View {
         let hero = CGSize(width: whole.width, height: min(whole.width >= 600 ? 480 : 400, whole.height * 0.72)) // (on a phone's side the main button is in sight)
-        let pad: CGFloat = width == .regular ? 32 : 16
+        let pad: CGFloat = width == .regular ? 32 : 16, aside = (whole.width - inner(whole)) / 2
         return ScrollViewReader { to in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     behind(hero, wide: false)
-                        .overlay(alignment: .bottomLeading) { about(44).padding(.horizontal, pad) }
-                        .padding(.horizontal, -(whole.width - inner(whole)) / 2)
+                        .overlay(alignment: .bottomLeading) { about(44).padding(.horizontal, pad + aside) }
+                        .padding(.horizontal, -aside)
                         .background { GeometryReader { Color.clear.preference(key: Foot.self, value: $0.frame(in: .global).maxY) } }
                     VStack(alignment: .leading, spacing: 16) {
                         mainButton
