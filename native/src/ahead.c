@@ -190,7 +190,7 @@ static void count(int by)
     speed.now += by;
     if (now - speed.told < REPORT || !speed.busy || !speed.each) return;
     size_t there = 0;
-    for (int i = 0; i < SLOTS; i++) if (slot[i].file >= 0) there += slot[i].len;
+    for (int i = 0; i < SLOTS; i++) if (slot[i].file >= 0 && is_wanted((Place){ slot[i].file, slot[i].part })) there += slot[i].len; /* not what was played */
     say("ahead: %.1f Mbit/s in all, %.1f a connection of %d, %.0f MB kept", speed.bytes * 8 / 1000.0 / speed.busy, speed.bytes * 8 / 1000.0 / speed.each, pace.now, there / 1e6);
     speed.bytes = speed.busy = speed.each = 0;
     speed.told = now;
