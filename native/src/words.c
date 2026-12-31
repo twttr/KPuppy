@@ -232,6 +232,7 @@ static const struct { const char *is[3]; } all[] = {
     { { "Видео не запустилось", "The video didn't start", "Das Video ist nicht gestartet" } },
     { { "Этого файла сейчас нет на сервере (%d)", "The server doesn't have this file right now (%d)", "Der Server hat diese Datei gerade nicht (%d)" } },
     { { "Пауза", "Paused", "Pause" } },
+    { { "Поставить на паузу", "Pause", "Pausieren" } },
     { { "до %d:%02d", "ends at %d:%02d", "bis %d:%02d" } },
     { { "Без названия", "Untitled", "Ohne Namen" } },
     { { "без названия", "untitled", "ohne Namen" } },

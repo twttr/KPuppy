@@ -13,13 +13,13 @@ struct KeptView: View {
                     .swipeActions(edge: .trailing) { delete(it) }
                     .contextMenu { delete(it) }
             }
-            Text(kept.room).font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear).listRowSeparator(.hidden)
+            Text(kept.room).id(kept.room).font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear).listRowSeparator(.hidden)
         }
         .listStyle(.plain).scrollContentBackground(.hidden)
     }
 
     private func delete(_ it: Download) -> some View {
-        Button(role: .destructive) { tell_kept(Int32(it.id), 1) } label: { Label(model.word(.delete), systemImage: "trash") }
+        Button(role: .destructive) { tell_kept(Int32(it.id), 1) } label: { Label(model.word(.delete), systemImage: "trash") }.tint(.red)
     }
 
     private func row(_ it: Download) -> some View {

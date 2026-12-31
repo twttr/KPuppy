@@ -609,7 +609,7 @@ static void draw_under(const VideoInfo *v)
 {
     int sample = P.list == SUBS && F.subs >= 0;
     if (v->shown && !v->cast[0] && (F.said[0] || sample)) {
-        float foot = 1010 + DOWN - 200 * P.bar, up = places[settings.subs_place];
+        float foot = 1010 + DOWN - 150 * P.bar, up = places[settings.subs_place]; /* (between the system's bar and its button in the middle) */
         if (TALL) foot = CENTRE + W * 9 / 32.0f + 60, up = 0;
         draw_subs(F.said[0] ? F.said : T("Так выглядят субтитры"), fmaxf(foot - up, 200));
     }

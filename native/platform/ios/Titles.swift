@@ -51,6 +51,7 @@ final class Titles: UINavigationController, UINavigationControllerDelegate {
             if let holds { its.view.addInteraction(UIContextMenuInteraction(delegate: holds)) }
             return its
         }
+        if !ids.isEmpty { view.window?.endEditing(true) } // (the search is another controller's, and would keep its keyboard)
         view.isHidden = false
         view.isUserInteractionEnabled = !ids.isEmpty
         setViewControllers([viewControllers[0]] + all, animated: animated)

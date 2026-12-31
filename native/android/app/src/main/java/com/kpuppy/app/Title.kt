@@ -111,22 +111,23 @@ internal fun TitleScreen(page: TitlePage, words: List<String>, casts: Boolean, a
             Top(page, ::word, 0f, Modifier.padding(sides).padding(start = 8.dp, top = top + 8.dp), does, wide = true, casts) { over = Over.People }
         } else {
             val across = Modifier.padding(sides)
-            val high = if (maxWidth >= 600.dp) 480.dp else 400.dp
+            val high = minOf(if (maxWidth >= 600.dp) 480.dp else 400.dp, maxHeight * 0.72f) // (on a phone's side the main button is in sight)
+            val pad = if (maxWidth >= 600.dp) 24.dp else 16.dp
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = foot + 24.dp)) {
                 item(contentType = 0) {
                     Box(Modifier.fillMaxWidth().height(high)) {
                         Behind(page, this@BoxWithConstraints.maxWidth, high, wide = false)
-                        Box(across.padding(horizontal = 16.dp).align(Alignment.BottomStart)) { About(page, large = false) }
+                        Box(across.padding(horizontal = pad).align(Alignment.BottomStart)) { About(page, large = false) }
                     }
                 }
                 item(contentType = 1) {
-                    Column(across.padding(horizontal = 16.dp).padding(top = 16.dp).widthIn(max = 560.dp), Arrangement.spacedBy(16.dp)) {
+                    Column(across.padding(horizontal = pad).padding(top = 16.dp).widthIn(max = 560.dp), Arrangement.spacedBy(16.dp)) {
                         Main(page, Modifier.fillMaxWidth())
                         Actions(page, word(Word.RATE), Modifier, does)
                         Plot(page, MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                beneath(16.dp, across)
+                beneath(pad, across)
             }
             val gone by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
             val shade by animateFloatAsState(if (gone) 1f else 0f, label = "the bar's ground")

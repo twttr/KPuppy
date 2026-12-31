@@ -119,7 +119,7 @@ struct PlayerView: View {
                 ZStack {
                     Bare().ignoresSafeArea()
                     if !film.cast.isEmpty { away(film) }
-                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, min(g.size.width, 640) - 40) } else { over(film, tall) }
+                    if !film.cast.isEmpty, tall, film.says == 0 { remote(film, min(g.size.width, 640) - 40) } else { over(film, tall, narrow: g.size.width < 500) }
                     if film.open >= 0 { panel(film, tall, g.size) }
                     Over(model: model)
                 }
@@ -130,7 +130,7 @@ struct PlayerView: View {
 
     // ---- over the film
 
-    @ViewBuilder private func over(_ film: Playing, _ tall: Bool) -> some View {
+    @ViewBuilder private func over(_ film: Playing, _ tall: Bool, narrow: Bool) -> some View {
         let seen = film.up || film.says != 0
         LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .black.opacity(0.12), location: 0.4), .init(color: .black.opacity(0.72), location: 1)], startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea().allowsHitTesting(false).opacity(seen ? 1 : 0).animation(.easeInOut(duration: 0.25), value: seen)
@@ -138,7 +138,8 @@ struct PlayerView: View {
         ZStack {
             if seen {
                 VStack(spacing: 0) {
-                    top(film)
+                    top(film, narrow)
+                    if narrow { names(film).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12) }
                     Spacer(minLength: 0)
                     if film.says == 0 {
                         if !film.cast.isEmpty, !film.note.isEmpty { Text(film.note).font(.subheadline).padding(.bottom, 8).allowsHitTesting(false) }
@@ -159,16 +160,21 @@ struct PlayerView: View {
         .animation(.easeInOut(duration: 0.25), value: seen)
     }
 
-    private func top(_ film: Playing) -> some View {
+    /** What plays: between the buttons, or under them where there's no room for it. */
+    private func names(_ film: Playing) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if film.says == 0 {
+                Text(film.title).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+                if !film.label.isEmpty { Text(film.label).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1) }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func top(_ film: Playing, _ narrow: Bool) -> some View {
         HStack(spacing: 12) {
             round("xmark", model.word(.back)) { press(back) }
-            VStack(alignment: .leading, spacing: 1) {
-                if film.says == 0 {
-                    Text(film.title).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    if !film.label.isEmpty { Text(film.label).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1) }
-                }
-            }
-            .allowsHitTesting(false)
+            if !narrow { names(film) }
             Spacer(minLength: 0)
             round("airplayvideo", model.word(.toTv), lit: !film.cast.isEmpty) { press(castIt) }
             if film.says == 0 {
@@ -258,8 +264,8 @@ struct PlayerView: View {
     private func panel(_ film: Playing, _ tall: Bool, _ size: CGSize) -> some View {
         let tabs = film.lists.filter { $0.id != episodes }, shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         // (a scrolled list takes all it's given)
-        let line = { (it: Playing.Row) -> CGFloat in it.more.isEmpty ? 46 : 54 }
-        let high = 64 + film.rows.map(line).reduce(0, +) + (film.also.map { 46 + CGFloat($0.rows.count) * 46 } ?? 0)
+        let line = { (it: Playing.Row) -> CGFloat in it.more.isEmpty ? 44 : 50 }
+        let high = 64 + film.rows.map(line).reduce(0, +) + (film.also.map { 38 + CGFloat($0.rows.count) * 44 } ?? 0)
         return VStack(spacing: 0) {
             HStack {
                 if film.open != episodes, tabs.count > 1 {

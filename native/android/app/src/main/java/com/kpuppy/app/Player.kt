@@ -64,7 +64,7 @@ internal fun FilmScreen(film: Playing, shown: Shown, around: PaddingValues) = Bo
             AnimatedVisibility(film.up || film.says != 0, enter = fadeIn(), exit = fadeOut()) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 0.4f to Color.Black.copy(alpha = 0.12f), 1f to Color.Black.copy(alpha = 0.72f))))
                 Box(room) {
-                    Top(film, shown.casts != 0, ::word, Modifier.align(Alignment.TopCenter))
+                    Top(film, shown.casts != 0, this@BoxWithConstraints.maxWidth < 500.dp, ::word, Modifier.align(Alignment.TopCenter))
                     if (film.says != 0) Says(film, ::word, Modifier.align(Alignment.Center))
                     else {
                         if (!film.waits) Trio(film, ::word, Modifier.align(Alignment.Center))
@@ -93,14 +93,23 @@ private fun Away(film: Playing, width: Dp, height: Dp, tall: Boolean) = Surface(
 }
 
 @Composable
-private fun Top(film: Playing, casts: Boolean, word: (Word) -> String, modifier: Modifier) = Row(modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Top(film: Playing, casts: Boolean, narrow: Boolean, word: (Word) -> String, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 8.dp)) {
+    Buttons(film, casts, narrow, word)
+    if (narrow) Names(film, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+/** What plays: between the buttons, or under them where there's no room for it. */
+@Composable
+private fun Names(film: Playing, modifier: Modifier) = Column(modifier) {
+    if (film.says != 0) return@Column
+    Text(film.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (film.label.isNotEmpty()) Text(film.label, color = Color(0xffdcdce0), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun Buttons(film: Playing, casts: Boolean, narrow: Boolean, word: (Word) -> String) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Press(Icons.back, word(Word.BACK), BACK)
-    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-        if (film.says == 0) {
-            Text(film.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (film.label.isNotEmpty()) Text(film.label, color = Color(0xffdcdce0), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    if (narrow) Spacer(Modifier.weight(1f)) else Names(film, Modifier.weight(1f).padding(horizontal = 8.dp))
     if (casts) CastButton(film.cast, word)
     if (film.says != 0) return@Row
     film.lists.find { it.list == EPISODES }?.let { IconButton({ Views.openList(EPISODES) }) { Icon(Icons.list, it.name) } }

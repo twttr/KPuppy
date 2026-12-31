@@ -5,6 +5,7 @@ struct TitleView: View {
     @ObservedObject var its: PageModel
     @ObservedObject var model: Model
     var passed: (Bool) -> Void = { _ in } // the name has gone up, out of sight
+    @Environment(\.horizontalSizeClass) private var width
     @State private var chosen = -1        // the season; till one is chosen it's the next episode's
     @State private var folders = -1       // how often they had come before they were asked for
     @State private var showsFolders = false
@@ -43,12 +44,13 @@ struct TitleView: View {
     // ---- as it lies
 
     private func one(_ whole: CGSize, top: CGFloat) -> some View {
-        let hero = CGSize(width: whole.width, height: whole.width >= 600 ? 480 : 400)
+        let hero = CGSize(width: whole.width, height: min(whole.width >= 600 ? 480 : 400, whole.height * 0.72)) // (on a phone's side the main button is in sight)
+        let pad: CGFloat = width == .regular ? 32 : 16
         return ScrollViewReader { to in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     behind(hero, wide: false)
-                        .overlay(alignment: .bottomLeading) { about(44).padding(.horizontal, 16) }
+                        .overlay(alignment: .bottomLeading) { about(44).padding(.horizontal, pad) }
                         .padding(.horizontal, -(whole.width - inner(whole)) / 2)
                         .background { GeometryReader { Color.clear.preference(key: Foot.self, value: $0.frame(in: .global).maxY) } }
                     VStack(alignment: .leading, spacing: 16) {
@@ -56,8 +58,8 @@ struct TitleView: View {
                         actions
                         plot(.secondary)
                     }
-                    .frame(maxWidth: 560, alignment: .leading).padding(.horizontal, 16)
-                    beneath(16, grid: false)
+                    .frame(maxWidth: 560, alignment: .leading).padding(.horizontal, pad)
+                    beneath(pad, grid: false)
                 }
                 .padding(.bottom, 24)
             }

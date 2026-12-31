@@ -27,7 +27,7 @@ struct GridView<Head: View>: View {
                     }
                     .padding(.vertical, 12)
                 }
-                .onChange(of: grid.times) { _ in to.scrollTo("top", anchor: .top) }
+                .onChange(of: grid.times) { _ in to.scrollTo("top", anchor: .bottom) }
                 .onChange(of: model.toTop) { _ in withAnimation { to.scrollTo("top", anchor: .bottom) } }
             }
         }
@@ -91,6 +91,7 @@ private struct Filters: View {
 
 /** The search has the system's own field; with nothing typed there's what was looked for lately, and the genres. */
 struct SearchView: View {
+    @Environment(\.horizontalSizeClass) private var width
     let shown: Shown, grid: Grid
     @ObservedObject var model: Model
     @State private var words: String
@@ -123,7 +124,7 @@ struct SearchView: View {
                     .buttonStyle(Pressed())
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, width == .regular ? 32 : 16)
         }
         ForEach(shown.rows) { row in
             VStack(alignment: .leading, spacing: 12) {
@@ -138,7 +139,7 @@ struct SearchView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, width == .regular ? 32 : 16)
         }
     }
 }
