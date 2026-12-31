@@ -74,9 +74,7 @@ struct TitleView: View {
     }
 
     private func two(_ whole: CGSize) -> some View {
-        ZStack {
-            behind(whole, wide: true).ignoresSafeArea()
-            HStack(alignment: .bottom, spacing: 20) {
+        HStack(alignment: .bottom, spacing: 20) {
                 ViewThatFits(in: .vertical) {
                     left
                     ScrollView(showsIndicators: false) { left }
@@ -95,7 +93,7 @@ struct TitleView: View {
                 }
             }
             .padding(.leading, 32).padding(.trailing, 20)
-        }
+            .background { behind(whole, wide: true).ignoresSafeArea() } // (beside it, it would make the page as tall as the screen)
     }
 
     private var left: some View {
@@ -109,8 +107,8 @@ struct TitleView: View {
     }
 
     private struct Foot: PreferenceKey {
-        static let defaultValue = CGFloat.infinity
-        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
+        static let defaultValue = -CGFloat.infinity // far up it's no longer there to tell
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
     }
 
     // ---- what it's about
@@ -183,9 +181,9 @@ struct TitleView: View {
     private func action(_ name: String, _ icon: String, _ on: Bool, _ got: Int?) -> some View {
         VStack(spacing: 6) {
             Group {
-                if let got { Text("\(got) %").font(.footnote.weight(.semibold)) } else { Image(systemName: icon).font(.system(size: 22)) }
+                if let got { Text("\(got) %").font(.footnote.weight(.semibold)) } else { Image(systemName: icon).font(.system(size: 26)) }
             }
-            .frame(height: 28)
+            .frame(height: 30)
             Text(name).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
         }
         .foregroundStyle(on ? accent : .white).frame(maxWidth: .infinity).contentShape(Rectangle())
@@ -213,7 +211,7 @@ struct TitleView: View {
         if !page.likes.isEmpty {
             Text(page.who.isEmpty ? model.word(.similar) : page.who).font(.title2.bold()).accessibilityAddTraits(.isHeader).padding(.horizontal, pad).padding(.top, 8)
             if grid {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 12)], spacing: 12) { likes }.padding(.horizontal, pad).id("likes")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 12, alignment: .leading)], spacing: 12) { likes }.padding(.horizontal, pad).id("likes")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 12) { likes }.padding(.horizontal, pad) }.id("likes")
             }
