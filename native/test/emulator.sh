@@ -115,10 +115,14 @@ logged "play: a finger's jump"
 logged 'level: light'
 logged 'level: sound'
 shot 6-seek 4
-sleep 2
-touch 900 300 # its bar, and the list of TVs
-sleep 1
-touch 1800 80
+for _ in 1 2 3; do # on a slow machine the bar may still be there, and the first touch puts it away
+    sleep 6
+    touch 900 300 # its bar, and the list of TVs
+    sleep 1
+    touch 1800 80
+    sleep 2
+    adb logcat -d -s 'KPuppy:*' | grep -q 'video: the list of screens' && break
+done
 logged 'video: the list of screens'
 shot 6-screens 4
 keys BACK
