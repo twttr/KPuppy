@@ -1,5 +1,5 @@
 /* What a screen shows and what a press on it does, without a place, a size, a finger or a focus: for the system's own views (views.h), which decide how it looks.
- * Only the screens of rows are described yet, and the menu; the others are drawn. */
+ * Only the screens of rows, the titles' pages and the menu are described yet; the others are drawn. */
 #ifndef KP_SCENE_H
 #define KP_SCENE_H
 #include "page.h"
@@ -23,6 +23,7 @@ typedef struct {
     int whole;               /* there's more of it: scene_all() */
 } Section;
 typedef struct {
+    const Page *page;        /* a title's, over the rows: there's nothing else then */
     const char *title;
     int part;                /* of app.h's */
     int beside[4], beside_n; /* the parts of this tab, one of which is open; 0: it has no others */

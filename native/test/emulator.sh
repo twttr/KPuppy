@@ -102,7 +102,7 @@ sleep 1
 press 'Название 10'
 logged 'page of title'
 shot 4-title 5
-touch 300 960 # its first episode, from the start; by finger, as Android keeps the first key after one for itself
+press '1. Начало' # by finger, as Android keeps the first key after one for itself
 logged 'video: playing, shown'
 shot 5-player 8 # its bar has gone
 adb shell input swipe $((300 * w / 1920)) $((500 * w / 1920)) $((300 * w / 1920)) $((900 * w / 1920)) 400 # darker
@@ -148,13 +148,11 @@ adb reverse tcp:8098 tcp:8098
 adb logcat -c
 adb shell am start -W -n com.kpuppy.app/.KPuppyActivity -e KPUPPY_API http://127.0.0.1:8098 -e KPUPPY_SKIPS http://127.0.0.1:8098
 logged 'rows: '
-press 'Название 9' # a film: its page has the button at once
+press 'Название 9'
 logged 'page of title'
-sleep 5
-touch 890 690
-sleep 2
-shot 10-choice
-touch 960 560
+press Download
+shot 10-choice 3
+press Download # with the quality and the voice as they are
 logged 'loader: status 429'
 keys HOME
 logged 'loader: stopped, status 403'

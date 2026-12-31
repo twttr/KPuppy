@@ -13,6 +13,9 @@ void title_menu_draw(void);
 const Item *title_like(void);  /* the similar title in focus, or NULL */
 void title_close(void);        /* all the pages */
 const Item *title_item(void);  /* the page on top, or NULL */
+struct Page;
+int title_pages(struct Page **to, int most); /* those that are open, the one on top first */
+void title_back_to(int page);  /* closes those over the one with that serial; if there's none, all */
 void title_refresh(void);      /* what's watched may have changed */
 int title_asked(const Result *r); /* an API answer for a page still open */
 void title_take(Result *r);

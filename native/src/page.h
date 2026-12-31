@@ -40,6 +40,7 @@ void page_take(const Result *r);
 int page_episodic(const Page *p);  /* it has episodes, or parts, to choose from */
 int page_can(const Page *p, int what);
 void page_says(const Page *p, int what, char *s, size_t cap); /* what's on that button */
+int page_short(const Page *p, int what, char *s, size_t cap); /* the same as a word or two under an icon. 1: it's on */
 void page_do(Page *p, int what);   /* all but PEOPLE and LOAD, whose list is to be shown: page_load() has it asked for */
 void page_load(Page *p, int k);    /* what there is to choose from to fetch that episode, -1: the next to be watched (offer.h) */
 
@@ -50,6 +51,7 @@ void page_menu_says(const Page *p, int what, char *s, size_t cap);
 /* k: the episode, among all of them. */
 int page_episode_menu(const Page *p, int what[EPISODE_ACTIONS]);
 void page_episode_says(const Page *p, int k, int what, char *s, size_t cap);
+void page_episode_name(const Episode *e, char *s, size_t cap); /* "3. Тот, кто ждёт на берегу", "Серия 4" */
 void page_episode_do(Page *p, int k, int what); /* all but EPISODE_LOAD */
 
 void page_folder(Page *p, int k);  /* puts it into the folder, or takes it out */

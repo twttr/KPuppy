@@ -39,7 +39,7 @@ test:
 	build/host/catalogue_test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/settings_test test/settings_test.c src/settings.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/settings_test
-	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/page_test test/page_test.c src/page.c src/offer.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
+	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/page_test -Iplatform test/page_test.c platform/tell.c src/page.c src/offer.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/page_test
 	$(CC) $(CFLAGS) $(SANITIZE) -o build/host/downloads_test test/downloads_test.c src/downloads.c src/mkv.c src/cinema.c src/kinopub.c src/vokino.c src/disk.c src/log.c src/words.c platform/desktop/platform.c third_party/cJSON.c $(HOST_SDL) -lm -lpthread
 	build/host/downloads_test

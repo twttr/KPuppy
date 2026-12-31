@@ -1,6 +1,6 @@
 /* Keys and pictures of the screen by a script, for a look at the app from a computer: KPUPPY_SCRIPT, or on the TV the file
  * /tmp/<the app's id>.do (in the app's sandbox), taken once it's there. "1500 Right;2000 measure;2500 shot /tmp/home.ppm;3000 quit": what
- * happens when, ms from then. "hold" is OK held down for 0.7 s, its repeats not marked as such; "click 300,400" and "hold 300,400" are the pointer's, "tap 300,400" and "drag 300,400,500,400" a finger's, "down", "move" and "up" its parts. "press 3,0" is the first card of the fourth row and "tab 1" the menu's second part where the system's own views show them. "type" is a text from the TV's keyboard. "turn" is a phone turned on its side or back. "said" waits till the log has its words. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
+ * happens when, ms from then. "hold" is OK held down for 0.7 s, its repeats not marked as such; "click 300,400" and "hold 300,400" are the pointer's, "tap 300,400" and "drag 300,400,500,400" a finger's, "down", "move" and "up" its parts. "press 3,0" is the first card of the fourth row and "tab 1" the menu's second part where the system's own views show them; "does 1" is what the title's page can do, by page.h. "type" is a text from the TV's keyboard. "turn" is a phone turned on its side or back. "said" waits till the log has its words. "measure" puts what each part of a frame costs into the log. A picture has the interface only, not the film under it. */
 /* A place in the space that's drawn in, as a finger tells it: a part of the window. */
 static float part_x(float x) { return (x * (float)S.wide / W + (float)(TALL ? 0 : S.side)) / whole_w(); }
 static float part_y(float y) { return (y * (float)S.wide / W + (float)(TALL ? S.side : 0)) / whole_h(); }
@@ -135,6 +135,9 @@ static int script(Uint32 now)
             if (sscanf(arg, "%d,%d", &x, &y) == 2 && x >= 0 && x < rows_n && y >= 0 && y < rows[x].n) scene_press(x, y, rows[x].items[y].id);
         } else if (!strcmp(what, "tab")) {
             scene_to_tab(atoi(arg));
+        } else if (!strcmp(what, "does")) {
+            Page *p[1];
+            if (title_pages(p, 1)) page_do(p[0], atoi(arg));
         } else if (!strcmp(what, "type")) {
             SDL_Event e = { .type = SDL_TEXTINPUT };
             snprintf((char *)platform_typed(e.text.text), sizeof e.text.text - 4, "%s", arg);
