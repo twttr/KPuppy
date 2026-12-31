@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- On the TV films are fetched over three connections at once instead of one, and further ahead: fewer stops where the cinema's server gives each connection only so much
+
 ## 2.0.0
 
 Phones and tablets have an interface of their own now: Material on Android, the system's own on an iPhone and an iPad. The TV keeps its own.

@@ -1,6 +1,7 @@
 /* See video.h. The order of libAcbAPI's calls and the pauses between them follow what others have measured on webOS 3
  * and 4 (docs/development.md, "Video"): one that comes too soon is lost, and the film has sound and no picture. */
 #include "video.h"
+#include "ahead.h"
 #include "cJSON.h"
 #include "log.h"
 #include "words.h"
@@ -721,7 +722,11 @@ void video_play(const char *url, int from_ms, int voice)
 void video_pause(int paused) { order(paused ? DO_PAUSE : DO_RESUME, NULL, 0, -1); }
 void video_seek(int ms) { order(DO_SEEK, NULL, ms < 0 ? 0 : ms, -1); }
 void video_voice(int k) { order(DO_VOICE, NULL, 0, k); }
-void video_stop(void) { order(DO_STOP, NULL, 0, -1); }
+void video_stop(void)
+{
+    order(DO_STOP, NULL, 0, -1);
+    ahead_stop();
+}
 
 void video_quit(void)
 {
