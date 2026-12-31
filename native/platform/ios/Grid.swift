@@ -143,20 +143,24 @@ struct SearchView: View {
     }
 }
 
-/** A whole list over the rows. */
-final class GridModel: ObservableObject {
-    @Published var grid: Grid
-    init(_ grid: Grid) { self.grid = grid }
+/** What lies over the rows, but for a title's page. */
+final class ListModel: ObservableObject {
+    @Published var list: Listed
+    init(_ list: Listed) { self.list = list }
 }
 
 struct ListView: View {
-    @ObservedObject var its: GridModel
+    @ObservedObject var its: ListModel
     @ObservedObject var model: Model
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            GridView(grid: its.grid, model: model) { EmptyView() }
+            switch its.list {
+            case .grid(let it): GridView(grid: it, model: model) { EmptyView() }
+            case .kept(let it): KeptView(kept: it, model: model)
+            case .settings(let it): SettingsView(settings: it, model: model)
+            }
             Over(model: model)
         }
         .tint(accent).preferredColorScheme(.dark)
