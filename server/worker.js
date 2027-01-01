@@ -1,6 +1,7 @@
 /* What KPuppy's devices share a sign-in through. It sees only what they have encrypted, and keys it can't use: see docs/development.md.
  *   GET  /r/<id>        {v, data}                     a record
  *   POST /r/<id>        {v, data} -> {v}              a newer one, in place of version v; 409 with {v, data}: there's a newer one already
+ *   POST /d             {ids}                         both of somebody's records go for good; who asks for one then gets 410
  *   POST /p             {a} -> {slot}                 a device begins to let another in
  *   GET  /p/<slot>      {a, b, c, k}                  as far as the two have got
  *   POST /p/<slot>/b    {b, c}                        the other one's answer: one only, so there's one guess at the code
@@ -15,16 +16,25 @@ async function record(db, id, post) {
   if (!post) {
     const r = await there();
     if (!r) return answer(404);
+    if (!r.data) return answer(410);
     if (r.seen < now() - 86400) await db.prepare("UPDATE records SET seen = ? WHERE id = ?").bind(now(), id).run();
     return answer(200, { v: r.v, data: r.data });
   }
   if (!Number.isInteger(post.v) || post.v < 0 || !hex(post.data, 2, 8000)) return answer(400);
   const q = post.v
-    ? db.prepare("UPDATE records SET v = v + 1, data = ?, seen = ? WHERE id = ? AND v = ?").bind(post.data, now(), id, post.v)
+    ? db.prepare("UPDATE records SET v = v + 1, data = ?, seen = ? WHERE id = ? AND v = ? AND data != ''").bind(post.data, now(), id, post.v)
     : db.prepare("INSERT INTO records (data, seen, id, v) VALUES (?, ?, ?, 1) ON CONFLICT DO NOTHING").bind(post.data, now(), id);
   if ((await q.run()).meta.changes) return answer(200, { v: post.v + 1 });
   const r = await there();
-  return r ? answer(409, { v: r.v, data: r.data }) : answer(404);
+  return !r ? answer(404) : r.data ? answer(409, { v: r.v, data: r.data }) : answer(410);
+}
+
+/* Of a deleted record its id is left, for the other devices to learn of it, and for none of them to bring it back. */
+async function remove(db, post) {
+  if (!post || !Array.isArray(post.ids) || post.ids.length !== 2 || !post.ids.every((s) => hex(s, 64, 64))) return answer(400);
+  await db.prepare("INSERT INTO records (id, v, data, seen) VALUES (?, 0, '', ?), (?, 0, '', ?) ON CONFLICT (id) DO UPDATE SET v = 0, data = '', seen = excluded.seen")
+    .bind(post.ids[0], now(), post.ids[1], now()).run();
+  return answer(200);
 }
 
 async function begin(db, post) {
@@ -66,11 +76,13 @@ export default {
     }
     let m;
     if ((m = /^\/r\/([0-9a-f]{64})$/.exec(path))) return record(env.DB, m[1], post);
+    if (path === "/d") return remove(env.DB, post);
     if (path === "/p") return begin(env.DB, post);
     if ((m = /^\/p\/(\d{3})(?:\/([bk]))?$/.exec(path))) return pair(env.DB, m[1], m[2], post);
     return answer(404);
   },
   async scheduled(event, env) { /* what no device has asked for in so long */
     await env.DB.prepare("DELETE FROM records WHERE seen < ?").bind(now() - DAYS * 86400).run();
+    await env.DB.prepare("DELETE FROM pairs WHERE made < ?").bind(now() - MINUTES * 60).run();
   },
 };

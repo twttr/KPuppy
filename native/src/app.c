@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY, TAG_BEGIN, TAG_MEET, TAG_JOIN, TAG_REFRESH }; /* (the screens have their own) */
+enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY, TAG_BEGIN, TAG_MEET, TAG_JOIN, TAG_REMOVE, TAG_REFRESH }; /* (the screens have their own) */
 
 static const struct { const char *name; int rows; } parts[] = {
     { "Поиск", NO_ROWS }, { "Главная", HOME_ROWS }, { "Фильмы", MOVIE_ROWS }, { "Сериалы", SERIAL_ROWS }, { "Ещё", MORE_ROWS },
@@ -115,21 +115,30 @@ static void tell_name(void)
     if (cinema->tell_name) cinema->tell_name(version, TAG_NOTIFY, 0, 0);
 }
 
+/* Out of both cinemas, which are left as they are: other devices are signed in with the same. */
+static void leave_shared(void)
+{
+    shared_off();
+    A.code[0] = 0;
+    meet_at = 0;
+    other_cinema()->sign_out();
+    cinema->sign_out();
+    downloads_forget_places();
+    disk_clear();
+    settings_searched(NULL);
+    ask_code();
+}
+
 void sign_out(void)
 {
     player_leave();
-    if (shared_on()) { /* out of what's shared, so of both cinemas; the other devices stay, and so does what they're signed in with */
-        shared_off();
-        A.code[0] = 0;
-        meet_at = 0;
-        other_cinema()->sign_out();
-        cinema->sign_out();
-        downloads_forget_places();
-    } else {
-        cinema->sign_out();
-        if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
-        job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
+    if (shared_on()) {
+        leave_shared();
+        return;
     }
+    cinema->sign_out();
+    if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
+    job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
     disk_clear(); /* it's of the account that was here */
     settings_searched(NULL);
     ask_code();
@@ -146,11 +155,25 @@ void share(void)
     job_call(shared_begin, NULL, TAG_BEGIN, 0);
 }
 
+void share_no_more(void)
+{
+    A.code[0] = 0;
+    meet_at = 0;
+    job_call(shared_remove, NULL, TAG_REMOVE, 0);
+}
+
 void app_join(const char *code) { job_call(shared_join, code, TAG_JOIN, 0); }
 
 static void take_shared(const Result *r)
 {
-    if (r->tag == TAG_REFRESH) {
+    if (r->status == 410 && (r->tag == TAG_REFRESH || r->tag == TAG_BEGIN)) {
+        player_forget();
+        player_leave();
+        leave_shared();
+        message(T("Общий вход удалили на другом устройстве. Войди заново."), 8000);
+    } else if (r->tag == TAG_REMOVE) {
+        message(r->status == 200 ? T("Общий вход удалён. Это устройство осталось в кинотеатрах.") : T("Сервер общего входа не отвечает"), 6000);
+    } else if (r->tag == TAG_REFRESH) {
         if (r->status == 200 && A.screen == LOGIN && cinema->signed_in()) app_enter();
     } else if (r->tag == TAG_JOIN) {
         login_joined(r->status);

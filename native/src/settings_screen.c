@@ -47,11 +47,13 @@ static int waits(void)
     return 1;
 }
 
+static void end(int row) { if (row == REMOVE) share_no_more(); else sign_out(); }
+
 void settings_press(int row, int k)
 {
     P.row = row;
     if (waits()) return;
-    if (row == LEAVE) sign_out();
+    if (setting_ends(row)) end(row);
     else if (setting_is_switch(row)) setting_switch(row);
     else if (k >= 0 && k < setting_options(row)) {
         P.option = k;
@@ -66,8 +68,9 @@ static void press(void)
         P.open = 1;
         P.option = setting_now(P.row);
         P.first = P.option > 6 ? P.option - 6 : 0;
-    } else if (P.row == LEAVE) {
-        if (P.sure) sign_out();
+    } else if (setting_ends(P.row)) {
+        if (P.sure) end(P.row);
+        else if (P.row == REMOVE) message(U.touch ? T("Нажми ещё раз, чтобы удалить") : T("Нажми OK ещё раз, чтобы удалить"), 4000);
         else message(U.touch ? T("Нажми ещё раз, чтобы выйти") : T("Нажми OK ещё раз, чтобы выйти"), 4000);
         P.sure = !P.sure;
     } else if (setting_is_switch(P.row)) {
@@ -130,6 +133,7 @@ int settings_point(int x, int y)
 
 void settings_update(float dt)
 {
+    while (!setting_there(P.row)) P.row--; /* (what's shared may have ended) */
     int at = above(P.row), most = hidden(), seen = above(ROWS) - most;
     if (!U.finger) P.top = at < P.top ? at : at >= P.top + seen ? at - seen + 1 : P.top;
     if (P.top > most) P.top = most;
@@ -157,7 +161,7 @@ void settings_draw(int focused)
         if (lit) r_shape(LEFT + 12, y + 2, LIST_W - 24, ROW_H - 4, 26, 255, 255, 255, P.open ? 150 : 245, 0, 1, 1);
         const float x = LEFT + INNER, right = LEFT + LIST_W - INNER;
         float taken = 0; /* by what it's set to */
-        if (i == LEAVE) {
+        if (setting_ends(i)) {
         } else if (setting_waits(i)) {
             put_grey(U.medium, 28, "…", right, mid, 0, 2, 0.6f, ink);
         } else if (i == SHARED) {

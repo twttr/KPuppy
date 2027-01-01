@@ -16,3 +16,6 @@ namespace_id = "1001"
 [ratelimits.simple]
 limit = 200 # an address's; two devices that meet ask about once a second
 period = 60
+
+[observability]
+enabled = false # no log of who asks for what

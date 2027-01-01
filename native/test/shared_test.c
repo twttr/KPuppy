@@ -121,6 +121,36 @@ int main(int argc, char **argv)
     meet();
     shared_init(dir);
     assert(shared_on() == (other != 0) && !shared_newer(&vokino));
+    /* deleted by one: that one stays signed in and shares anew; the other is signed out, and doesn't renew what it still has */
+    if (other) {
+        Result r = { 0 }, m;
+        shared_begin(&r);
+        char said[10];
+        snprintf(said, sizeof said, "%s ", r.body);
+        tell_it(said);
+        do SDL_Delay(100), m = (Result){ 0 }, shared_meet(&m); while (m.status == 202);
+        assert(m.status == 200);
+        meet();
+        shared_remove(&m);
+        assert(m.status == 200 && !shared_on() && has(&vokino, "an0ther") && call() == 200);
+        r.status = 0;
+        shared_begin(&r);
+        assert(r.status == 200 && shared_on());
+        free(r.body);
+        meet();
+    } else {
+        Result r = { 0 };
+        kinopub.sign_out();
+        char code[10];
+        snprintf(code, sizeof code, "%.8s", hear());
+        assert(join(code) == 200 && has(&vokino, "an0ther"));
+        meet();
+        meet();
+        kinopub.take("{\"access\":\"a3\",\"refresh\":\"r3\",\"expires\":1}");
+        assert(call() != 200 && !shared_on() && !vokino.signed_in() && !kinopub.signed_in());
+        shared_refresh(&r);
+        assert(r.status == 204);
+    }
     printf("shared sign-in, device %c: ok\n", who);
     fflush(stdout);
     int status = 0;

@@ -146,6 +146,7 @@ in the app.
   it has renewed. Of two that renew at once KinoPub refuses one, which then waits for the other's record. A record is only replaced by who knows its latest version.
 - Another device gets the key under a code: 3 digits name the meeting on the server, 5 are the secret. They're too few to encrypt with, so the two agree on a key by SPAKE2
   (RFC 9382) first: the server sees nothing it could try codes on, and who meddles has one guess in 100,000, after which that code is void.
+- Who deletes what's shared leaves the two records' names on the server, empty: a device that finds its record so signs out (410). One that finds none (404) goes on by itself.
 - What the server's owner does see: addresses, times, and how many records there are. And an app is only as good as who builds it: one that sends the key away
   would be seen in its source alone.
 
@@ -153,7 +154,7 @@ To set it up, with [wrangler](https://developers.cloudflare.com/workers/wrangler
 
     cd server
     npx wrangler login
-    npx wrangler d1 create kpuppy                 # its database_id goes into wrangler.toml
+    npx wrangler d1 create kpuppy --jurisdiction eu  # its database_id goes into wrangler.toml
     npx wrangler d1 execute kpuppy --remote --file schema.sql
     npx wrangler deploy                           # says the address
 

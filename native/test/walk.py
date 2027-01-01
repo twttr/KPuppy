@@ -250,6 +250,8 @@ TAPPED = "200 tap %s;1000 tap 330,%d;1100 tap 330,%d;1300 shot /dev/null;1500 qu
 RUNS += ((SHOWN, ["a code for another device, status 200", "the end;"], {"SHARED": "1"}),
          (TYPED, ["with a code, status 404", "the end;"], {"SHARED": "1", "OUT": "1", "VOKINO": "out"}),
          (TAPPED % ("540,290", 700, 800), ["the end;"], {"SHARED": "1", "OUT": "1", "KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}))
+# the same, and then the row under it: pressed twice, it's all deleted, and that row goes
+RUNS += ((SHOWN.replace("4600 Return;5500 quit", "4600 Down;4700 Return;4800 shot /dev/null;4900 Return;6000 shot /dev/null;6200 quit"), ["a code for another device, status 200", "deleted, status 200", "the end;"], {"SHARED": "1"}),)
 RUNS += (("1500 quit", ["data in", "home/.com.kpuppy.app", "!sign-in code", "the end;"], {"PLACES": "1"}),)
 if __name__ == "__main__":
     which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one

@@ -37,7 +37,7 @@ int main(void)
     assert(setting_options(SERVER) == 2 && setting_now(SERVER) == 1 && !strcmp(setting_option(SERVER, 0), "one"));
 
     /* a switch and a choice go to the cinema; the one that's chosen already doesn't */
-    assert(setting_is_switch(HDR) && !setting_is_switch(SERVER) && !setting_is_switch(LEAVE) && !setting_options(LEAVE));
+    assert(setting_is_switch(HDR) && !setting_is_switch(SERVER) && !setting_is_switch(LEAVE) && !setting_options(LEAVE) && setting_ends(LEAVE) && setting_ends(REMOVE) && !setting_there(REMOVE));
     setting_switch(HDR);
     assert(setting_on(HDR) && strstr(jobs[jobs_n - 1].post, "\"supportHdr\":1"));
     setting_choose(SERVER, 0);

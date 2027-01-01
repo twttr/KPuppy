@@ -57,14 +57,14 @@ void tell_settings(cJSON *in)
     for (int row = 0; row < ROWS; row++) {
         if (!setting_there(row)) continue;
         int is_switch = setting_is_switch(row), n = setting_options(row);
-        if (row != LEAVE && !is_switch && !n && !setting_waits(row)) continue; /* there's no server to choose */
+        if (!setting_ends(row) && !is_switch && !n && !setting_waits(row)) continue; /* there's no server to choose */
         cJSON *one = cJSON_CreateObject(), *options = cJSON_AddArrayToObject(one, "options");
         cJSON_AddNumberToObject(one, "row", row);
         cJSON_AddStringToObject(one, "name", setting_name(row));
         cJSON_AddStringToObject(one, "about", setting_about(row));
         cJSON_AddBoolToObject(one, "waits", setting_waits(row));
         cJSON_AddBoolToObject(one, "switch", is_switch);
-        cJSON_AddBoolToObject(one, "leaves", row == LEAVE);
+        cJSON_AddBoolToObject(one, "leaves", setting_ends(row));
         cJSON_AddNumberToObject(one, "now", is_switch ? setting_on(row) : n ? setting_now(row) : 0);
         for (int k = 0; k < n; k++) word(options, setting_option(row, k));
         cJSON_AddItemToArray(all, one);

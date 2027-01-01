@@ -42,7 +42,7 @@ struct KeptView: View {
 struct SettingsView: View {
     let settings: Settings
     @ObservedObject var model: Model
-    @State private var leaves = false
+    @State private var leaves: Int? // the row that asks whether one is sure
 
     var body: some View {
         List {
@@ -67,8 +67,8 @@ struct SettingsView: View {
 
     @ViewBuilder private func row(_ it: Setting) -> some View {
         if it.leaves {
-            Button(it.name, role: .destructive) { leaves = true }
-                .confirmationDialog(it.name, isPresented: $leaves, titleVisibility: .visible) {
+            Button(it.name, role: .destructive) { leaves = it.id }
+                .confirmationDialog(it.name, isPresented: Binding(get: { leaves == it.id }, set: { if !$0 { leaves = nil } }), titleVisibility: .visible) {
                     Button(it.name, role: .destructive) { set(it, 0) }
                     Button(model.word(.cancel), role: .cancel) {}
                 } message: { Text(it.about) }

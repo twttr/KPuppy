@@ -85,6 +85,7 @@ the old one, and you stay signed in.
 ## More
 
 - [Guide](docs/guide.md): the remote's buttons, the gestures and the settings
+- [Privacy](docs/privacy.md): what the server for a shared sign-in keeps
 - [Development](docs/development.md): building, testing and how video works
 - [Changelog](CHANGELOG.md)
 - [Credits and licences](docs/credits.md)

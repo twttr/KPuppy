@@ -214,6 +214,15 @@ static int take(const Cinema *c, const Record *r, const Reply *a)
     return ok;
 }
 
+/* The server has nothing of this key any more. 410: another device has deleted it, so what's signed in here goes as well, and no place in an
+ * account with it: that's the other device's. 404: nobody had asked for so long; this device goes on by itself. */
+static void ended(int status)
+{
+    say("shared sign-in: it's over, status %d", status);
+    shared_off();
+    for (int i = 0; i < 2 && status == 410; i++) cinemas[i]->sign_out();
+}
+
 /* Under busy. 1: the server has it, or what it has is here; 0: it doesn't answer. */
 static int tell(const Cinema *c)
 {
@@ -232,7 +241,8 @@ static int tell(const Cinema *c)
         say("shared sign-in: %s's told, status %d", c->name, a.status);
         if (a.status == 200) done = learn(c, &r, r.version + 1, 0, NULL);
         else if (a.status == 409) done = take(c, &r, &a); /* another device's is newer */
-        else learn(c, &r, a.status == 404 ? 0 : r.version, 1, NULL); /* (404: it was given up there) */
+        else if (a.status == 410 || a.status == 404) ended(a.status);
+        else learn(c, &r, r.version, 1, NULL);
         free(a.body);
     }
     free(post);
@@ -250,7 +260,8 @@ static int look(const Cinema *c, int *fresh)
     cJSON *o = a.status == 200 && a.body ? cJSON_Parse(a.body) : NULL;
     if (o && (int)num(o, "v") > r.version) *fresh = take(c, &r, &a);
     else if (o && r.late) tell(c);
-    else if (a.status == 404) learn(c, &r, 0, 0, NULL), tell(c);
+    else if (a.status == 410 || (a.status == 404 && r.version)) ended(a.status);
+    else if (a.status == 404) tell(c); /* this cinema's first */
     cJSON_Delete(o);
     free(a.body);
     return a.status;
@@ -277,8 +288,30 @@ void shared_tell(const Cinema *c)
 void shared_refresh(Result *r)
 {
     int fresh = 0;
-    for (int i = 0; i < 2; i++) fresh += shared_newer(cinemas[i]);
-    r->status = fresh ? 200 : 204;
+    r->status = 204;
+    SDL_LockMutex(busy);
+    for (int i = 0; i < 2 && shared_on(); i++) {
+        int one;
+        if (look(cinemas[i], &one) == 410) r->status = 410;
+        fresh += one;
+    }
+    SDL_UnlockMutex(busy);
+    if (r->status != 410 && fresh) r->status = 200;
+}
+
+void shared_remove(Result *r)
+{
+    Record of[2];
+    char post[2 * sizeof of[0].id + 40];
+    SDL_LockMutex(busy);
+    int on = record_of(cinemas[0], &of[0]) && record_of(cinemas[1], &of[1]);
+    snprintf(post, sizeof post, "{\"ids\":[\"%s\",\"%s\"]}", of[0].id, of[1].id);
+    Reply a = on ? ask("d", "", post) : (Reply){ .status = 200 };
+    r->status = a.status == 200 ? 200 : 0;
+    if (on) say("shared sign-in: deleted, status %d", a.status);
+    if (r->status == 200) shared_off();
+    free(a.body);
+    SDL_UnlockMutex(busy);
 }
 
 /* ---- SPAKE2 ---- */
@@ -359,8 +392,11 @@ void shared_begin(Result *r)
     unsigned number;
     Byte key[KEY];
     SDL_LockMutex(busy);
-    int fresh = !shared_on(), there = 1;
+    int there = 1;
     r->status = 0;
+    for (int i = 0; i < 2 && shared_on(); i++) if (look(cinemas[i], &(int){ 0 }) == 410) r->status = 410;
+    if (r->status) goto out;
+    int fresh = !shared_on();
     if (RAND_bytes(key, KEY) != 1 || RAND_bytes((Byte *)&number, sizeof number) != 1) goto out;
     if (fresh) {
         SDL_LockMutex(lock);
@@ -370,7 +406,7 @@ void shared_begin(Result *r)
         save();
         SDL_UnlockMutex(lock);
     }
-    for (int i = 0; i < 2; i++) if (fresh) there &= tell(cinemas[i]); else look(cinemas[i], &(int){ 0 });
+    for (int i = 0; i < 2 && fresh; i++) there &= tell(cinemas[i]);
     if (fresh && !there) {
         shared_off();
         goto out;

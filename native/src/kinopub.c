@@ -162,10 +162,10 @@ static int token_now(char *token, size_t cap, char *refresh, const char *was)
     return !refresh_token[0] ? -1 : stale ? 0 : 1;
 }
 
-/* Another of the devices that share the sign-in may have renewed it: then its token is taken. As token_now() answers. */
+/* Another of the devices that share the sign-in may have renewed it, and its token is taken, or ended it. As token_now() answers. */
 static int token_there(char *token, size_t cap, char *refresh, const char *was)
 {
-    if (!shared_newer(&kinopub)) return 0;
+    shared_newer(&kinopub);
     SDL_LockMutex(lock);
     int state = token_now(token, cap, refresh, was);
     SDL_UnlockMutex(lock);
