@@ -155,7 +155,7 @@ KinoPub's `hls` address has the voice in its name (`master-v1aN.m3u8`), so anoth
 same place. In the other kinds of address the voice is picked by the media server's `selectTrack`, which hasn't been tried on a TV.
 Subtitles are KinoPub's SRT files, drawn by the app.
 
-The TV's player fetches a stream over a single connection and keeps at most 24 MB or 20 s of it (measured on webOS 4.5). With "Several connections" on, one of the advanced settings and off at first, the app stands in between
+The TV's player fetches a stream over a single connection and keeps at most 24 MB or 20 s of it (measured on webOS 4.5). With the setting "Several connections" on, which it isn't at first, the app stands in between
 (`src/ahead.c`): the player gets a film, a stream or a file, from 127.0.0.1, and the app fetches it over several connections, in parts of 2 MB, up to 48 MB
 ahead, all in memory. It begins with three and tries one more, up to eight, as long as each makes it a tenth faster; it goes back when one doesn't, or when the server refuses it (KinoPub answers more than three with 429). What can't be done this way (a channel, a server that gives no parts of a file, a piece that
 doesn't come) is answered with a redirect to the real address. If the player never comes for a film, the next one goes to it directly. The log has a line every 15 s with

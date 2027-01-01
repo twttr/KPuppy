@@ -46,18 +46,8 @@ int main(void)
     answer(SAVED, 500, "{}");
     assert(jobs_n == was + 1 && !strncmp(done, "says ", 5)); /* what it does have is asked for */
 
-    /* a film over several connections: off, and out of sight, till it's asked for */
-    assert(!settings.ahead && setting_there(ADVANCED) && !setting_there(AHEAD));
-    setting_switch(ADVANCED);
+    /* a film over several connections: off till it's asked for */
     assert(setting_there(AHEAD) && setting_is_switch(AHEAD) && !setting_on(AHEAD));
-    setting_switch(ADVANCED);
-    settings_init(dir);
-    assert(!settings.ahead && !setting_there(AHEAD));
-    setting_switch(ADVANCED);
-    setting_switch(AHEAD);
-    setting_switch(ADVANCED);
-    assert(!settings.ahead && !setting_there(AHEAD));
-    setting_switch(ADVANCED);
     setting_switch(AHEAD);
 
     /* what the app keeps is there the next time */
@@ -70,7 +60,7 @@ int main(void)
     settings_channel(5);
     memset(&settings, 0, sizeof settings);
     settings_init(dir);
-    assert(!strcmp(settings.quality, "2160p") && !strcmp(settings.voice, "eng") && settings.view == 2 && !settings.watching && !setting_on(WATCHING) && settings.ahead && setting_there(AHEAD));
+    assert(!strcmp(settings.quality, "2160p") && !strcmp(settings.voice, "eng") && settings.view == 2 && !settings.watching && !setting_on(WATCHING) && settings.ahead && setting_on(AHEAD));
     assert(settings.channel[0] == 5 && settings.channel[1] == 14 && settings.channel[11] == 3);
     disk_clear();
     settings_searched("a");

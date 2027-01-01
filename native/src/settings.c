@@ -31,8 +31,7 @@ static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "«Продолжить просмотр» на главной", NULL, "Ряды с начатыми фильмами и твоими сериалами на главном экране." },
     { "Вид", NULL, "Для ТВ: выбранное подсвечено, и по экрану ходят стрелками. Для касаний: списки едут за пальцем, нажатие сразу открывает, есть кнопка «Назад»." },
     { "Язык", NULL, "Язык приложения. Названия и описания остаются на русском." },
-    { "Дополнительные настройки", NULL, "Показать здесь то, что ещё пробуется. Если выключить, выключится и оно." },
-    { "Загрузка в несколько соединений", NULL, "Фильм загружают сразу несколько соединений, и приложение держит запас до 48 МБ. Может помочь, если фильм останавливается, хотя интернет быстрый. Это проба: если стало хуже, выключи." },
+    { "Загрузка в несколько соединений", NULL, "Бета-функция. Может помочь, если фильмы останавливаются при быстром интернете. Если они перестали загружаться, выключи." },
     { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится новый код." },
 };
 static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2160p)" }, { "1080p", "Full HD (1080p)" }, { "720p", "HD (720p)" }, { "480p", "SD (480p)" } };
@@ -51,15 +50,13 @@ static struct {
     int on[ROWS];                           /* the switches KinoPub keeps */
     struct { int id; char name[80]; } server[MOST];
     int servers, server_now;
-    int advanced;                           /* those rows are shown */
 } P;
 Account account;
 
 /* What KinoPub keeps, or alone has. */
 int setting_there(int row)
 {
-    if (row == ADVANCED || row == AHEAD) return video_alone && (row == ADVANCED || P.advanced);
-    return row == VIEW ? platform_touch() >= 0 : cinema->ask_device || !(rows[row].key || row == STREAM);
+    return row == AHEAD ? video_alone : row == VIEW ? platform_touch() >= 0 : cinema->ask_device || !(rows[row].key || row == STREAM);
 }
 
 void settings_save(void)
@@ -148,7 +145,7 @@ void settings_init(const char *data_dir)
     settings.adaptive = kp_adaptive = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "adaptive"));
     settings.watching = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(o, "watching"));
     settings.skips = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(o, "skips"));
-    settings.ahead = P.advanced = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "ahead"));
+    settings.ahead = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "ahead"));
     const cJSON *voice = cJSON_GetObjectItemCaseSensitive(o, "voice"), *subs = cJSON_GetObjectItemCaseSensitive(o, "subs");
     for (int i = 0; i < SPOKEN; i++) {
         if (cJSON_IsString(voice) && !strcmp(voice->valuestring, spoken[i])) strcpy(settings.voice, spoken[i]);
@@ -289,7 +286,7 @@ void setting_choose(int row, int k)
 }
 
 /* The switches the app keeps itself; NULL: it's not one. */
-static int *own(int row) { return row == WATCHING ? &settings.watching : row == SKIPPING ? &settings.skips : row == ADVANCED ? &P.advanced : row == AHEAD ? &settings.ahead : NULL; }
+static int *own(int row) { return row == WATCHING ? &settings.watching : row == SKIPPING ? &settings.skips : row == AHEAD ? &settings.ahead : NULL; }
 
 int setting_is_switch(int row) { return own(row) || (rows[row].key && row != SERVER); }
 int setting_on(int row) { return own(row) ? *own(row) : P.on[row]; }
@@ -298,7 +295,6 @@ void setting_switch(int row)
 {
     if (own(row)) {
         *own(row) = !*own(row);
-        settings.ahead &= P.advanced; /* nothing that's out of sight is on */
         settings_save();
         return;
     }
