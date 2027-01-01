@@ -47,7 +47,7 @@ static int waits(void)
     return 1;
 }
 
-static void end(int row) { if (row == REMOVE) share_no_more(); else sign_out(); }
+static void end(int row) { if (row == UNSHARE) share_no_more(); else sign_out(); }
 
 void settings_press(int row, int k)
 {
@@ -70,7 +70,7 @@ static void press(void)
         P.first = P.option > 6 ? P.option - 6 : 0;
     } else if (setting_ends(P.row)) {
         if (P.sure) end(P.row);
-        else if (P.row == REMOVE) message(U.touch ? T("Нажми ещё раз, чтобы удалить") : T("Нажми OK ещё раз, чтобы удалить"), 4000);
+        else if (P.row == UNSHARE) message(U.touch ? T("Нажми ещё раз, чтобы удалить") : T("Нажми OK ещё раз, чтобы удалить"), 4000);
         else message(U.touch ? T("Нажми ещё раз, чтобы выйти") : T("Нажми OK ещё раз, чтобы выйти"), 4000);
         P.sure = !P.sure;
     } else if (setting_is_switch(P.row)) {

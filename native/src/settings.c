@@ -60,7 +60,7 @@ Account account;
 /* What KinoPub keeps, or alone has. */
 int setting_there(int row)
 {
-    return row == AHEAD ? video_alone : row == VIEW ? platform_touch() >= 0 : row == SHARED ? shared_there() : row == REMOVE ? shared_on() : cinema->ask_device || !(rows[row].key || row == STREAM);
+    return row == AHEAD ? video_alone : row == VIEW ? platform_touch() >= 0 : row == SHARED ? shared_there() : row == UNSHARE ? shared_on() : cinema->ask_device || !(rows[row].key || row == STREAM);
 }
 
 void settings_save(void)
@@ -300,7 +300,7 @@ void setting_choose(int row, int k)
 static int *own(int row) { return row == WATCHING ? &settings.watching : row == SKIPPING ? &settings.skips : row == AHEAD ? &settings.ahead : NULL; }
 
 int setting_is_switch(int row) { return row == SHARED || own(row) || (rows[row].key && row != SERVER); }
-int setting_ends(int row) { return row == REMOVE || row == LEAVE; }
+int setting_ends(int row) { return row == UNSHARE || row == LEAVE; }
 int setting_on(int row) { return row == SHARED ? A.code[0] != 0 : own(row) ? *own(row) : P.on[row]; }
 
 void setting_switch(int row)
