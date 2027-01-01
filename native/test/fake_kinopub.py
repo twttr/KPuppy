@@ -217,7 +217,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, {"items": [] if who.startswith("Марк") else [item(k, False) for k in range(9, 18 if who.startswith("Дени") else 40)]})
         if p.startswith("/v1/items/") and p not in ("/v1/items/hot", "/v1/items/popular"):
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
-        start = {"/v1/watching/movies": 3}.get(p, sum(url.query.encode()) % 40)
+        now = time.localtime().tm_year  # "lately" asks for other years each year, and the walks count on its titles
+        query = url.query.replace("year=%d-%d" % (now - 1, now), "year=2025-2026")
+        start = {"/v1/watching/movies": 3}.get(p, sum(query.encode()) % 40)
         n = 4 if "movies" in p else 20
         self.answer(200, {"items": [] if start < 0 else [item(start + k, False) for k in range(n)]})
 
