@@ -1,4 +1,4 @@
-name = "kpuppy"
+name = "api" # the first part of its address
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
@@ -8,7 +8,7 @@ crons = ["0 4 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "kpuppy"
-database_id = "" # what `wrangler d1 create kpuppy` says
+database_id = "023b2a57-34ec-43aa-a9aa-01e86bdca32b" # for a server of your own, what `wrangler d1 create kpuppy` says
 
 [[ratelimits]]
 name = "LIMIT"

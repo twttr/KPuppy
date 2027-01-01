@@ -157,7 +157,7 @@ To set it up, with [wrangler](https://developers.cloudflare.com/workers/wrangler
     npx wrangler d1 execute kpuppy --remote --file schema.sql
     npx wrangler deploy                           # says the address
 
-The address goes into the repository's Actions variable `KPUPPY_SHARED`, and the next build has it. On a computer `node server/local.mjs <port>` (Node 22) is the same server with
+The address goes into `SHARED` in `.github/workflows/ci.yml`, and the next build has it. `server/wrangler.toml` names the released app's own database: for a server of yours put your `database_id` there. On a computer `node server/local.mjs <port>` (Node 22) is the same server with
 nothing kept, and `KPUPPY_SHARED=http://127.0.0.1:<port>` points the app at it. `test/shared_test.c` has two devices meet over it.
 
 ## Video on webOS

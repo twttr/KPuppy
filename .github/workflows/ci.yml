@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
   workflow_call:
 
+env:
+  SHARED: https://api.kpuppy.workers.dev # server/, as it runs for the released app
+
 permissions:
   contents: read
 
@@ -46,7 +49,7 @@ jobs:
           make -C native ipk WEBOS_SDK="$RUNNER_TEMP/$SDK"
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
-          KPUPPY_SHARED: ${{ vars.KPUPPY_SHARED }}
+          KPUPPY_SHARED: ${{ env.SHARED }}
 
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -90,7 +93,7 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs native/build/kpuppy.apk | grep SHA-256
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
-          KPUPPY_SHARED: ${{ vars.KPUPPY_SHARED }}
+          KPUPPY_SHARED: ${{ env.SHARED }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           KPUPPY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
@@ -157,7 +160,7 @@ jobs:
           ls -R build/ipa | head -30
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
-          KPUPPY_SHARED: ${{ vars.KPUPPY_SHARED }}
+          KPUPPY_SHARED: ${{ env.SHARED }}
 
       - uses: actions/upload-artifact@v4
         with:
