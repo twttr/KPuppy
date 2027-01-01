@@ -120,6 +120,7 @@ screen choose "By code" and type it. The code is good once, for 5 minutes.
 | Server | KinoPub only: where it sends video from |
 | 4K, HDR, HEVC | KinoPub only: whether it offers these to this device |
 | View | for a TV and its remote, or for fingers; Auto takes what the device is |
+| Several connections (beta) | on a TV: fetches a film over several connections at once and keeps up to 48 MB ahead. Off at first; turn it off again if films no longer load |
 | Language | English, Russian or German; the device's own at first |
 
 A film stuttering, or the server refuses it (403)? Try another server first (after a 403 KPuppy does so itself). Then a lower quality, or check your VPN.

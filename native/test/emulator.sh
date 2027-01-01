@@ -166,3 +166,10 @@ shot 11-downloads 8
 press 'Название 9'
 logged 'video: playing, shown'
 shot 12-kept 3
+# the system's look changes, as with a new wallpaper, and the film isn't begun anew with the app
+for bars in gestural threebutton; do
+    adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$bars
+    sleep 3
+done
+adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
+if grep 'the end;' $OUT/kpuppy.log; then exit 1; fi

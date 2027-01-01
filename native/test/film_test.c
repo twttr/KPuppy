@@ -14,6 +14,9 @@ void job_file(const char *url, int tag, int a, int b) { job_api(url, NULL, tag, 
 void stream_look(Result *r) { (void)r; }
 void settings_save(void) { }
 
+const int video_alone = 0;
+const char *ahead_url(const char *url) { return url; }
+
 static VideoInfo tv;
 static char playing[300];
 static int from, sought = -1, plays;

@@ -150,6 +150,10 @@ static int conn_line(Conn *c, char *line, size_t cap)
 
 static int grow(Reply *r, size_t more)
 {
+    if (r->part) {
+        r->body = r->part->to;
+        return r->len + more <= r->part->cap;
+    }
     if (r->len + more > MAX_BODY) return 0;
     char *b = realloc(r->body, r->len + more + 1);
     if (!b) return 0;
@@ -170,6 +174,7 @@ static int conn_body(Conn *c, Reply *r, long long n)
         r->body[r->len] = 0;
         c->at += k;
         if (n > 0) n -= (long long)k;
+        if (r->part && (r->status == 200 || (r->status == 206 && !r->part->came(r->part, r->len)))) return 0;
     }
     return 1;
 }
@@ -193,6 +198,7 @@ static int exchange(Conn *c, const char *request, size_t n, Reply *r, char *loca
         if (!strcasecmp(line, "content-length")) length = atoll(v);
         else if (!strcasecmp(line, "transfer-encoding")) chunked = strcasestr(v, "chunked") != NULL;
         else if (!strcasecmp(line, "connection")) keep = strcasestr(v, "close") == NULL;
+        else if (!strcasecmp(line, "content-range") && r->part && (v = strchr(v, '/'))) r->part->whole = atoll(v + 1);
         else if (!strcasecmp(line, "location")) snprintf(location, cap, "%s", v);
     }
     if (!grow(r, 0)) return 0;
@@ -217,9 +223,9 @@ static int exchange(Conn *c, const char *request, size_t n, Reply *r, char *loca
 }
 
 /* more: lines for the head, each with its end, or "". */
-static Reply http_with(const char *url, const char *post, const char *bearer, const char *more)
+static Reply http_with(const char *url, const char *post, const char *bearer, const char *more, Part *part)
 {
-    Reply r = { 0 };
+    Reply r = { .part = part };
     char at[2048], location[2048] = "";
     snprintf(at, sizeof at, "%s", url);
     for (int hop = 0; hop < 4; hop++) {
@@ -255,7 +261,7 @@ static Reply http_with(const char *url, const char *post, const char *bearer, co
         free(req);
         if (!ok) {
             conn_close(c);
-            if (r.len < MAX_BODY - sizeof c->buf) r.status = 0; /* (a piece of a 4K film may be larger, and it did come) */
+            if (part ? r.status == 206 : r.len < MAX_BODY - sizeof c->buf) r.status = 0; /* (a piece of a 4K film may be larger, and it did come) */
             break;
         }
         if (r.status < 301 || r.status > 308 || r.status == 304 || !location[0] || post) break;
@@ -287,16 +293,26 @@ static Reply on_disk(const char *path)
     return r;
 }
 
-Reply http(const char *url, const char *post, const char *bearer) { return *url == '/' ? on_disk(url) : http_with(url, post, bearer, ""); }
+Reply http(const char *url, const char *post, const char *bearer) { return *url == '/' ? on_disk(url) : http_with(url, post, bearer, "", NULL); }
 
 Reply http_piece(const char *url, int n)
 {
     char range[60];
     snprintf(range, sizeof range, "Range: bytes=0-%d\r\n", n - 1);
-    Reply a = http_with(url, NULL, NULL, range);
+    Reply a = http_with(url, NULL, NULL, range, NULL);
     if (a.status == 206) a.status = 200;
     return a;
 }
+
+int http_part(const char *url, Part *p)
+{
+    char range[80];
+    snprintf(range, sizeof range, "Range: bytes=%lld-%lld\r\n", p->from, p->from + (long long)p->cap - 1);
+    Reply a = http_with(url, NULL, NULL, range, p);
+    return a.status == 206 ? 200 : a.status == 200 ? -1 : a.status;
+}
+
+void net_leave(void) { for (int i = 0; i < 2; i++) conn_close(&conns[i]); }
 
 /* ---- pictures ---- */
 

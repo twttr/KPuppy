@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- Beta, on the TV, off until you turn on "Several connections" in Settings: films come over several connections at once, as many as the cinema's server allows, and further ahead. It may help where the server gives each connection only so much. Beside the film's time, while the buttons are shown, is how many seconds of it are there already
+- On Android the app no longer starts anew, a film with it, when the system's look changes, as with a new wallpaper
+
 ## 2.0.0
 
 Phones and tablets have an interface of their own now: Material on Android, the system's own on an iPhone and an iPad. The TV keeps its own.

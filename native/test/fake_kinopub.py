@@ -3,7 +3,7 @@
 
 The folder has posters/*.jpg and catalog.tsv (poster, year, "Русское / Original"), and may have film/, an HLS stream that all titles play. The first two polls of a sign-in are answered
 "not yet". Odd titles have no wide frame, as some of KinoPub's don't. KPUPPY_ASKED=<file>: writes down what it's asked for."""
-import http.server, json, os, sys, time, urllib.parse
+import http.server, json, os, re, sys, time, urllib.parse
 root, port = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8099
 titles = [l.rstrip("\n").split("\t") for l in open(os.path.join(root, "catalog.tsv"), encoding="utf-8") if l[0] != "#"]
 plot = ("Экспедиция возвращается на Землю с грузом, о котором никто не решается говорить вслух. Пока власти ищут объяснение, "
@@ -217,9 +217,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(200, {"items": [] if who.startswith("Марк") else [item(k, False) for k in range(9, 18 if who.startswith("Дени") else 40)]})
         if p.startswith("/v1/items/") and p not in ("/v1/items/hot", "/v1/items/popular"):
             return self.answer(200, {"status": 200, "item": item(int(p.split("/")[-1]) - 1, True)})
-        now = time.localtime().tm_year  # "lately" asks for other years each year, and the walks count on its titles
-        query = url.query.replace("year=%d-%d" % (now - 1, now), "year=2025-2026")
-        start = {"/v1/watching/movies": 3}.get(p, sum(query.encode()) % 40)
+        start = {"/v1/watching/movies": 3}.get(p, sum(re.sub(r"year=\d+-\d+", "year=2025-2026", url.query).encode()) % 40)  # (the same titles whatever year it is)
         n = 4 if "movies" in p else 20
         self.answer(200, {"items": [] if start < 0 else [item(start + k, False) for k in range(n)]})
 

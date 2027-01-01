@@ -10,6 +10,7 @@ typedef struct {
     int adaptive;    /* streams that follow the network's speed */
     int watching;    /* what's being watched is on the home screen */
     int skips;       /* introdb.app is asked where an episode's intro and credits are */
+    int ahead;       /* a film comes over several connections, see ahead.h; on the TV only */
     char voice[8], subs[8]; /* the languages for titles nothing was chosen for; "": the first voice, no subtitles */
     int subs_size, subs_place, subs_back; /* how subtitles look, see player.c */
     int view;        /* 0 as the device is, 1 for a TV, 2 for fingers */

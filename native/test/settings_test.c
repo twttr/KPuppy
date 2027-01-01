@@ -14,6 +14,8 @@ static void answer(int tag, int status, const char *body)
     settings_take(&r);
 }
 
+const int video_alone = 1;
+
 int main(void)
 {
     enum { DEVICE = TAG_SETTINGS, USER, SAVED };
@@ -48,6 +50,10 @@ int main(void)
     answer(SAVED, 500, "{}");
     assert(jobs_n == was + 1 && !strncmp(done, "says ", 5)); /* what it does have is asked for */
 
+    /* a film over several connections: off till it's asked for */
+    assert(setting_there(AHEAD) && setting_is_switch(AHEAD) && !setting_on(AHEAD));
+    setting_switch(AHEAD);
+
     /* what the app keeps is there the next time */
     setting_choose(QUALITY, 0);
     setting_choose(VOICE, 3);
@@ -58,7 +64,7 @@ int main(void)
     settings_channel(5);
     memset(&settings, 0, sizeof settings);
     settings_init(dir);
-    assert(!strcmp(settings.quality, "2160p") && !strcmp(settings.voice, "eng") && settings.view == 2 && !settings.watching && !setting_on(WATCHING));
+    assert(!strcmp(settings.quality, "2160p") && !strcmp(settings.voice, "eng") && settings.view == 2 && !settings.watching && !setting_on(WATCHING) && settings.ahead && setting_on(AHEAD));
     assert(settings.channel[0] == 5 && settings.channel[1] == 14 && settings.channel[11] == 3);
     /* the code for another device is in what's said of the row, while it's there */
     assert(!setting_there(SHARED) && !strstr(setting_about(SHARED), "1234"));
