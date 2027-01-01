@@ -79,10 +79,6 @@ for _ in 1 2 3; do # the system's theme changes some time after its start, soone
     for _ in $(seq 60); do
         adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
         if grep -q 'the end;' $OUT/kpuppy.log; then begin; fi
-        if grep -q 'only supports one window' $OUT/kpuppy.log; then # begun anew while it was starting: neither gets a window
-            adb shell am force-stop com.kpuppy.app
-            begin
-        fi
         grep -q 'rows: ' $OUT/kpuppy.log && break
         sleep 1
     done
@@ -170,3 +166,10 @@ shot 11-downloads 8
 press 'Название 9'
 logged 'video: playing, shown'
 shot 12-kept 3
+# the system's look changes, as with a new wallpaper, and the film isn't begun anew with the app
+for bars in gestural threebutton; do
+    adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$bars
+    sleep 3
+done
+adb logcat -d -s 'KPuppy:*' >$OUT/kpuppy.log
+if grep 'the end;' $OUT/kpuppy.log; then exit 1; fi
