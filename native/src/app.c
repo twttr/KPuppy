@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY, TAG_BEGIN, TAG_MEET, TAG_JOIN, TAG_REMOVE, TAG_REFRESH }; /* (the screens have their own) */
+enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY, TAG_CHECK, TAG_BEGIN, TAG_MEET, TAG_JOIN, TAG_REMOVE, TAG_REFRESH }; /* (the screens have their own) */
 
 static const struct { const char *name; int rows; } parts[] = {
     { "Поиск", NO_ROWS }, { "Главная", HOME_ROWS }, { "Фильмы", MOVIE_ROWS }, { "Сериалы", SERIAL_ROWS }, { "Ещё", MORE_ROWS },
@@ -205,6 +205,7 @@ void app_enter(void)
         tell_name(); /* each time, as the version may be a new one */
         settings_remind();
         app_open(HOME_PART);
+        cinema->ask_user(TAG_CHECK, 0, 0); /* whether it still knows this device: a cinema's lists may come all the same */
     } else ask_code();
 }
 
@@ -278,12 +279,13 @@ void app_take(Result *r)
     }
     /* what the cinema left behind answers is of no use, but for the places that are being saved */
     if (r->from != cinema && !(r->tag >= TAG_PLAYER && r->tag < TAG_GRID)) return;
-    if (r->status == 401 && (rows_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (A.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
+    if (r->status == 401 && (r->tag == TAG_CHECK || rows_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (A.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         cinema->sign_out();
         player_forget();
         player_leave();
         disk_clear();
         ask_code();
+        message(named("%s просит войти заново"), 6000);
         return;
     }
     if (r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE) {

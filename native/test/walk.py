@@ -255,7 +255,7 @@ RUNS += ((SHOWN[:SHOWN.index("1000 Return")] + "1000 Return;4500 shot /dev/null;
           {"SHARED": "1", "FIRST": "1", "BEFORE": re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), SHOWN)}),)
 RUNS += ((SHOWN.replace("4600 Return;5500 quit", "4600 Return;4800 shot /dev/null;4900 Return;6000 shot /dev/null;6200 quit"), ["a code for another device, status 200", "deleted, status 200", "the end;"], {"SHARED": "1"}),)
 # a token that only lists still come with: one signs in anew
-RUNS += (("7000 quit", ["VoKino's sign-in: done", "the end;"], {"VOKINO": "gone", "KPUPPY_SETTINGS": '{"cinema":"v"}'}),)
+RUNS += (("1500 shot /dev/null;7000 quit", ["VoKino's sign-in: done", "the end;"], {"VOKINO": "gone", "KPUPPY_SETTINGS": '{"cinema":"v","watching":false}'}),)
 RUNS += (("1500 quit", ["data in", "home/.com.kpuppy.app", "!sign-in code", "the end;"], {"PLACES": "1"}),)
 if __name__ == "__main__":
     which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one

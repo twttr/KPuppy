@@ -311,6 +311,7 @@ static const struct { const char *is[3]; } all[] = {
         "Die Sprache der App. Titel und Beschreibungen bleiben auf Russisch." } },
     { { "Выйти из аккаунта", "Sign out", "Abmelden" } },
     { { "Чтобы войти снова, понадобится новый код.", "To sign in again you'll need a new code.", "Für eine neue Anmeldung brauchst du einen neuen Code." } },
+    { { "%s просит войти заново", "%s asks you to sign in again", "%s bittet dich, dich neu anzumelden" } },
     { { "Выключить общий вход", "Turn off the shared sign-in", "Gemeinsame Anmeldung ausschalten" } },
     { { "Вход сотрётся с сервера KPuppy. Это устройство останется в кинотеатрах, а остальные выйдут, как только свяжутся с сервером.", "The sign-in is deleted from KPuppy's server. This device stays signed in to the cinemas, the others are signed out as soon as they reach the server.", "Die Anmeldung wird vom Server von KPuppy gelöscht. Dieses Gerät bleibt bei den Kinos angemeldet, die anderen werden abgemeldet, sobald sie den Server erreichen." } },
     { { "Нажми OK ещё раз, чтобы выключить. Другие устройства выйдут из кинотеатров.", "Press OK once more to turn it off. Your other devices will be signed out.", "Drück noch einmal OK zum Ausschalten. Deine anderen Geräte werden abgemeldet." } },
