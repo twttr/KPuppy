@@ -4,7 +4,7 @@
 #define KP_SETTINGS_ROWS_H
 #include "settings.h"
 
-enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, VIEW, LANGUAGE, LEAVE, ROWS };
+enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, VIEW, LANGUAGE, AHEAD, LEAVE, ROWS };
 
 typedef struct {
     char user[80], until[120]; /* "": not known yet */

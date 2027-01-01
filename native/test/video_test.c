@@ -6,6 +6,8 @@
 #include <string.h>
 #include <unistd.h>
 
+void ahead_stop(void) { }
+
 static int placed, gone;
 const char *SDL_webOSCreateExportedWindow(int type) { return type ? NULL : "_Window_Id_7"; }
 SDL_bool SDL_webOSSetExportedWindow(const char *id, SDL_Rect *from, SDL_Rect *to) { return placed = !strcmp(id, "_Window_Id_7") && from->w == 1920 && to->h == 1080; }

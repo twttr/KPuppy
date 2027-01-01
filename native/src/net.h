@@ -8,12 +8,25 @@ typedef struct {
     int status; /* 0: no answer */
     char *body; /* NUL-terminated, malloc'd */
     size_t len;
+    struct Part *part; /* http_part's; else NULL */
 } Reply;
 
 /* Blocking. post NULL: GET; a form, or JSON when it begins with a brace. bearer may be NULL. A url that's a path: the file on the disk (404: there's none). */
 Reply http(const char *url, const char *post, const char *bearer);
 void net_beside(const char *playlist, const char *name, size_t n, char *out, size_t cap); /* the address a playlist names, whole */
 Reply http_piece(const char *url, int n); /* only the first n bytes of a file: status 200, or a mistake's */
+
+/* A part of a file, as it comes: into `to`, which has room for `cap` bytes and one more. came() is told each time how much is there, and gives 0 to break off. */
+typedef struct Part {
+    char *to;
+    size_t cap;
+    long long from, whole; /* whole: the file's length, once the server has told it */
+    int (*came)(struct Part *p, size_t len);
+    void *of;
+} Part;
+/* The status, 200 if the server gave what was asked for; 0: not all of it came; -1: it gives whole files only. */
+int http_part(const char *url, Part *p);
+void net_leave(void); /* a thread that isn't net.c's own closes its connections before it ends */
 
 typedef struct Result {
     int tag, a, b;   /* the caller's own */
