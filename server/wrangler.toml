@@ -1,0 +1,21 @@
+name = "api" # the first part of its address
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["0 4 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kpuppy-eu"
+database_id = "a43c7a98-99e8-422d-a364-aac50f9b542e" # for a server of your own, what `wrangler d1 create kpuppy-eu --jurisdiction eu` says
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+[ratelimits.simple]
+limit = 200 # an address's; two devices that meet ask about once a second
+period = 60
+
+[observability]
+enabled = false # no log of who asks for what

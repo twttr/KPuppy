@@ -4,6 +4,7 @@
 #include "json.h"
 #include "log.h"
 #include "net.h"
+#include "shared.h"
 #include "words.h"
 
 #include <netdb.h>
@@ -58,6 +59,29 @@ static void save(void)
     cJSON_Delete(o);
     if (!keep_file(file, text)) say("sign-in could not be saved: it will be asked for again");
     free(text);
+}
+
+/* (without the device's number, which each has of its own) */
+static char *keep(void)
+{
+    SDL_LockMutex(lock);
+    cJSON *o = token[0] ? cJSON_CreateObject() : NULL;
+    if (o) cJSON_AddStringToObject(o, "token", token), cJSON_AddStringToObject(o, "email", email);
+    SDL_UnlockMutex(lock);
+    char *text = o ? cJSON_PrintUnformatted(o) : NULL;
+    cJSON_Delete(o);
+    return text;
+}
+
+static void take(const char *text)
+{
+    cJSON *o = cJSON_Parse(text);
+    SDL_LockMutex(lock);
+    snprintf(token, sizeof token, "%s", str(o, "token"));
+    snprintf(email, sizeof email, "%s", str(o, "email"));
+    save();
+    SDL_UnlockMutex(lock);
+    cJSON_Delete(o);
 }
 
 static int signed_in(void)
@@ -246,6 +270,7 @@ static void poll_code(Result *r)
     }
     cJSON_Delete(o);
     free(s);
+    if (r->status == 200) shared_tell(&vokino);
     if (r->status != 202) {
         hang_up();
         say("VoKino's sign-in: %s", r->status == 200 ? "done" : "the code no longer works");
@@ -753,6 +778,24 @@ static Reply call(const char *path, const char *post)
     return a;
 }
 
+/* 401, 403: the token may be of a device that's no longer in the account, and another of those that share the sign-in may have a new one.
+ * With none there one has to sign in again, for the others too. Lists still come with such a token, so a 403 alone doesn't tell. */
+static Reply call_shared(const char *path, const char *post)
+{
+    Reply a = call(path, post);
+    if (a.status != 401 && a.status != 403) return a;
+    if (shared_newer(&vokino)) {
+        free(a.body);
+        a = call(path, post);
+    }
+    if (a.status == 403) {
+        Reply b = call("/v2/check_auth", NULL);
+        if (b.status == 401) a.status = 401;
+        free(b.body);
+    }
+    return a;
+}
+
 /* ---- what it's asked for ---- */
 
 static const char *list_address(const List *l, int page)
@@ -886,8 +929,10 @@ const Cinema vokino = {
     .init = init,
     .signed_in = signed_in,
     .sign_out = sign_out,
+    .keep = keep,
+    .take = take,
     .leave = leave,
-    .call = call,
+    .call = call_shared,
     .ask_code = ask_code,
     .poll_code = poll_code,
     .list_address = list_address,

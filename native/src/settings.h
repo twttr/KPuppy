@@ -28,4 +28,6 @@ int settings_touch(void);       /* the view is the one for fingers */
 void settings_remind(void); /* says so when the subscription is about to end, once a day */
 void settings_take(Result *r);
 void sign_out(void); /* app.c's */
+void share(void);         /* the same: shares the sign-in, and shows a code for another device */
+void share_no_more(void); /* the same: deletes what's shared */
 #endif

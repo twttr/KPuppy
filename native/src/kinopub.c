@@ -3,6 +3,7 @@
 #include "json.h"
 #include "log.h"
 #include "platform.h"
+#include "shared.h"
 
 #include <fcntl.h>
 #include <stdarg.h>
@@ -24,7 +25,8 @@ static long long expires;
 
 /* ---- tokens ---- */
 
-static void save(void)
+/* Under lock. */
+static char *as_text(void)
 {
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "access", access_token);
@@ -32,8 +34,39 @@ static void save(void)
     cJSON_AddNumberToObject(o, "expires", (double)expires);
     char *text = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
+    return text;
+}
+
+static void save(void)
+{
+    char *text = as_text();
     if (!keep_file(file, text)) say("sign-in could not be saved: it will be asked for again");
     free(text);
+}
+
+static void from_text(const char *text)
+{
+    cJSON *o = cJSON_Parse(text);
+    snprintf(access_token, sizeof access_token, "%s", str(o, "access"));
+    snprintf(refresh_token, sizeof refresh_token, "%s", str(o, "refresh"));
+    expires = (long long)num(o, "expires");
+    cJSON_Delete(o);
+}
+
+static char *keep(void)
+{
+    SDL_LockMutex(lock);
+    char *text = refresh_token[0] ? as_text() : NULL;
+    SDL_UnlockMutex(lock);
+    return text;
+}
+
+static void take(const char *text)
+{
+    SDL_LockMutex(lock);
+    from_text(text);
+    save();
+    SDL_UnlockMutex(lock);
 }
 
 static void init(const char *data_dir)
@@ -50,11 +83,7 @@ static void init(const char *data_dir)
     ssize_t n = read(fd, text, sizeof text - 1);
     close(fd);
     text[n > 0 ? n : 0] = 0;
-    cJSON *o = cJSON_Parse(text);
-    snprintf(access_token, sizeof access_token, "%s", str(o, "access"));
-    snprintf(refresh_token, sizeof refresh_token, "%s", str(o, "refresh"));
-    expires = (long long)num(o, "expires");
-    cJSON_Delete(o);
+    from_text(text);
 }
 
 static int signed_in(void)
@@ -133,6 +162,16 @@ static int token_now(char *token, size_t cap, char *refresh, const char *was)
     return !refresh_token[0] ? -1 : stale ? 0 : 1;
 }
 
+/* Another of the devices that share the sign-in may have renewed it, and its token is taken, or ended it. As token_now() answers. */
+static int token_there(char *token, size_t cap, char *refresh, const char *was)
+{
+    shared_newer(&kinopub);
+    SDL_LockMutex(lock);
+    int state = token_now(token, cap, refresh, was);
+    SDL_UnlockMutex(lock);
+    return state;
+}
+
 /* The token to ask with, renewed if it has to be. As renew() answers. */
 static int token_for(char *token, size_t cap, const char *was)
 {
@@ -145,8 +184,15 @@ static int token_for(char *token, size_t cap, const char *was)
     SDL_LockMutex(lock); /* once more: the one before may have done it */
     state = token_now(token, cap, refresh, was);
     SDL_UnlockMutex(lock);
+    if (!state) state = token_there(token, cap, refresh, was);
     if (!state) {
         state = renew(refresh);
+        if (state > 0) shared_tell(&kinopub);
+        /* refused: another device was quicker a moment ago, and the server has its token once that device has told */
+        for (int i = 0; i < 4 && state < 0 && shared_on(); i++) {
+            SDL_Delay(i * 1000);
+            if (token_there(token, cap, refresh, was) > 0) state = 1;
+        }
         SDL_LockMutex(lock);
         snprintf(token, cap, "%s", access_token);
         SDL_UnlockMutex(lock);
@@ -213,6 +259,7 @@ static void poll_code(Result *r)
         SDL_LockMutex(lock);
         r->status = a.status == 200 && take_tokens(a.body) ? 200 : 410;
         SDL_UnlockMutex(lock);
+        if (r->status == 200) shared_tell(&kinopub);
         say("sign-in: %s", r->status == 200 ? "done" : "the code no longer works");
     }
     cJSON_Delete(o);
@@ -441,6 +488,8 @@ const Cinema kinopub = {
     .init = init,
     .signed_in = signed_in,
     .sign_out = sign_out,
+    .keep = keep,
+    .take = take,
     .leave = leave,
     .call = call,
     .ask_code = ask_code,

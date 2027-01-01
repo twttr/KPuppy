@@ -24,6 +24,7 @@
 #include "picture.h"
 #include "platform.h"
 #include "player.h"
+#include "shared.h"
 #include "settings_screen.h"
 #include "settings.h"
 #include "title.h"
@@ -259,6 +260,7 @@ static int key(SDL_Keycode sym, int scancode)
         player_key(k);
         return 1;
     }
+    if (A.screen == LOGIN && login_digit(k)) return 1;
     if (k == SDLK_0 || k == SDLK_b || (k == SDLK_y && !(A.screen == TITLE && !S.diagnostics && title_yellow()))) {
         S.diagnostics = !S.diagnostics;
         return 1;
@@ -306,8 +308,7 @@ static int key(SDL_Keycode sym, int scancode)
         return 1;
     }
     if (A.screen == LOGIN) {
-        login_key(k);
-        return !is_back(k);
+        return login_key(is_back(k) ? SDLK_ESCAPE : k);
     }
     if (M.on) {
         if (is_back(k) && A.part == HOME_PART) return leave_home();
@@ -402,7 +403,7 @@ static void hide(int hidden)
 
 static int kept_in(const char *dir)
 {
-    static const char *const files[] = { "tokens.json", "vokino.json", "settings.json", "choices.json" };
+    static const char *const files[] = { "tokens.json", "vokino.json", "shared.json", "settings.json", "choices.json" };
     char path[600];
     for (unsigned i = 0; i < sizeof files / sizeof *files; i++) {
         snprintf(path, sizeof path, "%s/%s", dir, files[i]);
@@ -613,6 +614,7 @@ int main(int argc, char *argv[])
     const char *data = data_dir(base);
     kinopub.init(data);
     vokino.init(data);
+    shared_init(data);
     disk_init(data);
     player_init(data);
     settings_init(data); /* (it knows which cinema it was) */

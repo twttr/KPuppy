@@ -116,13 +116,19 @@ def walk(number, keys, wanted, more):
         if settings:
             open(d + "/settings.json", "w").write(settings)
         there = more.pop("VOKINO", None)  # "in": signed in there already
-        if there == "in":
-            open(d + "/vokino.json", "w").write('{"token":"t0k+en=","email":"kinoman","device":"7"}')
+        if there in ("in", "gone"):
+            open(d + "/vokino.json", "w").write('{"token":"%s","email":"kinoman","device":"7"}' % ("gone" if there == "gone" else "t0k+en="))
         first, before = more.pop("FIRST", None), more.pop("BEFORE", "6000 quit")  # what the run before does
         # signed in already: the sign-in has its own test
         open(d + "/tokens.json", "w").write('{"access":"a","refresh":"r","expires":%s}' % more.pop("EXPIRES", "9999999999"))
         server = subprocess.Popen([sys.executable, here + "/fake_kinopub.py", d, str(port)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.asked" % (shots, number), **more))
         second = there and subprocess.Popen([sys.executable, here + "/fake_vokino.py", d, str(port + 100)], env=dict(os.environ, KPUPPY_ASKED="%s/%02d.vokino" % (shots, number)))
+        shares = more.pop("SHARED", None) and subprocess.Popen(["node", here + "/../../server/local.mjs", str(port + 200)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if shares:
+            shares.stdout.readline()  # it's ready
+            more = dict(more, KPUPPY_SHARED="http://127.0.0.1:%d" % (port + 200))
+        if more.pop("OUT", None):
+            os.remove(d + "/tokens.json")
         places = more.pop("PLACES", None)  # no folder is named: the sign-in is in the second of two, and the first can be written too
         if places:
             os.makedirs(d + "/home/.com.kpuppy.app")
@@ -146,8 +152,9 @@ def walk(number, keys, wanted, more):
                 run.stdout += "WebP is %s\n" % ("there" if g > 2 * r and g > 2 * b else "not there: %d %d %d" % (r, g, b))
         finally:
             server.kill()
-            if second:
-                second.kill()
+            for other in (second, shares):
+                if other:
+                    other.kill()
     missing = [w for w in wanted if (w.lstrip("!") in run.stdout) == (w[0] == "!")]  # "!": what mustn't be there
     if os.environ.get("KPUPPY_SHOTS"):
         open("%s/%02d.log" % (shots, number), "w").write(run.stdout)
@@ -236,6 +243,19 @@ RUNS += ((ANEW, ["the other place to begin at, 0 s", "from 0 ms", "the end;"], {
 RUNS += ((RENEW, ["sign-in renewed: status 400", "!sign-in code", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "proxy"}),
          (RENEW, ["sign-in renewed: status 400", "the token to renew with was refused", "sign-in code: status 200", "the end;"], {"EXPIRES": "1", "KPUPPY_RENEW": "refused"}),
          (RENEW, ["sign-in renewed: status 200", "/v1/user: 403", "!sign-in code", "the end;"], {"KPUPPY_DENIED": "/v1/user"}))
+# one sign-in for all devices: the code in the settings, and away with it; a code that's nobody's, by the keys on the screen, the remote's and a finger
+SHOWN = "200 Up;%s1000 Return;%s2700 Return;4500 shot /dev/null;4600 Return;5500 quit" % ("".join("%d Right;" % t for t in range(250, 850, 100)), "".join("%d Down;" % t for t in range(1500, 2460, 60)) + "2500 Up;")
+TYPED = "200 Right;1200 Right;1500 Down;1600 Return;1700 Right;1800 Return;1900 5;2000 Down;2100 Return;2200 shot /dev/null;2300 0;2400 0;2500 1;2600 1;4500 shot /dev/null;4700 Escape;5500 quit"
+TAPPED = "200 tap %s;1000 tap 330,%d;1100 tap 330,%d;1300 shot /dev/null;1500 quit"
+RUNS += ((SHOWN, ["a code for another device, status 200", "the end;"], {"SHARED": "1"}),
+         (TYPED, ["with a code, status 404", "the end;"], {"SHARED": "1", "OUT": "1", "VOKINO": "out"}),
+         (TAPPED % ("540,290", 700, 800), ["the end;"], {"SHARED": "1", "OUT": "1", "KPUPPY_TOUCH": "1", "KPUPPY_PHONE": "1", "KPUPPY_W": "780", "KPUPPY_H": "1688", "KPUPPY_SIDE": "94"}))
+# once more when the settings are opened by a later run; and turned off by two presses, when it's all deleted
+RUNS += ((SHOWN[:SHOWN.index("1000 Return")] + "1000 Return;4500 shot /dev/null;5500 quit", ["a code for another device, status 200", "the end;"],
+          {"SHARED": "1", "FIRST": "1", "BEFORE": re.sub(r"\d+(?= )", lambda t: str(int(t.group()) + START), SHOWN)}),)
+RUNS += ((SHOWN.replace("4600 Return;5500 quit", "4600 Return;4800 shot /dev/null;4900 Return;6000 shot /dev/null;6200 quit"), ["a code for another device, status 200", "deleted, status 200", "the end;"], {"SHARED": "1"}),)
+# a token that only lists still come with: one signs in anew
+RUNS += (("1500 shot /dev/null;7000 quit", ["VoKino's sign-in: done", "the end;"], {"VOKINO": "gone", "KPUPPY_SETTINGS": '{"cinema":"v","watching":false}'}),)
 RUNS += (("1500 quit", ["data in", "home/.com.kpuppy.app", "!sign-in code", "the end;"], {"PLACES": "1"}),)
 if __name__ == "__main__":
     which = [r for r in enumerate(RUNS) if len(sys.argv) < 2 or str(r[0]) in sys.argv[1:]]  # walk.py 4: only that one

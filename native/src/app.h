@@ -14,6 +14,8 @@ extern struct App {
     int touched;              /* a key or the pointer has been there since it was opened */
     int dirty;                /* something has changed: it's to be drawn anew */
     int code_shown, code_failed; /* signing in: the code is there, or the cinema didn't answer */
+    char code[12];            /* the one that's shown to let another device in, "": none is */
+    enum { AS_IT_IS, BEGINS, ENDS } sharing; /* the server is asked for a code, or to delete it all */
     char message[220];
     Uint32 message_until;
 } A;
@@ -23,6 +25,7 @@ const char *part_name(int part);
 void app_enter(void);              /* the first part, or the sign-in */
 void app_open(int part);           /* asks for the same one anew */
 void app_to_cinema(const Cinema *c); /* unless one is at it */
+void app_join(const char *code);   /* signs in with the code another device shows */
 void app_take(Result *r);
 void app_tick(Uint32 now);
 Screen app_under(void);            /* the screen that's under a film, or left by a title's page */

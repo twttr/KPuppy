@@ -1,6 +1,7 @@
 /* See settings_screen.h. What the rows are and what they do is settings_rows.h's. */
 #include "settings_screen.h"
 #include "settings_rows.h"
+#include "app.h"
 #include "title.h"
 #include "words.h"
 
@@ -65,8 +66,10 @@ static void press(void)
         P.open = 1;
         P.option = setting_now(P.row);
         P.first = P.option > 6 ? P.option - 6 : 0;
-    } else if (P.row == LEAVE) {
-        if (P.sure) sign_out();
+    } else if (setting_ends(P.row, &(const char *){ 0 })) {
+        if (P.sure && P.row == SHARED) setting_switch(SHARED);
+        else if (P.sure) sign_out();
+        else if (P.row == SHARED) message(U.touch ? T("Нажми ещё раз, чтобы выключить. Другие устройства выйдут из кинотеатров.") : T("Нажми OK ещё раз, чтобы выключить. Другие устройства выйдут из кинотеатров."), 6000);
         else message(U.touch ? T("Нажми ещё раз, чтобы выйти") : T("Нажми OK ещё раз, чтобы выйти"), 4000);
         P.sure = !P.sure;
     } else if (setting_is_switch(P.row)) {
@@ -161,6 +164,7 @@ void settings_draw(int focused)
             put_grey(U.medium, 28, "…", right, mid, 0, 2, 0.6f, ink);
         } else if (setting_is_switch(i)) {
             taken = 82;
+            if (i == SHARED && A.code[0]) taken += 20 + (float)put_grey(U.bold, PHONE ? 32 : 36, A.code, right - 82, mid, 0, 2, 1, ink);
             draw_switch(right - 62, mid, setting_on(i), lit);
         } else {
             taken = 20 + (float)put_grey(U.medium, 28, !setting_options(i) ? T("не указан") : setting_option(i, setting_now(i)), right, mid, PHONE ? 270 : 330, 2, 0.75f, ink);

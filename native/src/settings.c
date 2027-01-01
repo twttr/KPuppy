@@ -1,9 +1,11 @@
 /* See settings.h and settings_rows.h. */
 #include "settings_rows.h"
+#include "app.h"
 #include "cJSON.h"
 #include "cinema.h"
 #include "log.h"
 #include "platform.h"
+#include "shared.h"
 #include "title.h"
 #include "video.h"
 #include "words.h"
@@ -32,6 +34,7 @@ static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "Вид", NULL, "Для ТВ: выбранное подсвечено, и по экрану ходят стрелками. Для касаний: списки едут за пальцем, нажатие сразу открывает, есть кнопка «Назад»." },
     { "Язык", NULL, "Язык приложения. Названия и описания остаются на русском." },
     { "Загрузка в несколько соединений", NULL, "Бета-функция. Может помочь, если фильмы останавливаются при быстром интернете. Если они перестали загружаться, выключи." },
+    { "Общий вход (бета)", NULL, "Войди в кинотеатры один раз. Здесь появится код: введи его на другом устройстве на экране входа, в разделе «По коду», и там откроются оба кинотеатра. Настройки Кинопаба тоже станут общими. Вход хранится на сервере KPuppy зашифрованным, ключ есть только у твоих устройств. Подробнее: github.com/twttr/KPuppy, docs/privacy.md." },
     { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится новый код." },
 };
 static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2160p)" }, { "1080p", "Full HD (1080p)" }, { "720p", "HD (720p)" }, { "480p", "SD (480p)" } };
@@ -56,7 +59,7 @@ Account account;
 /* What KinoPub keeps, or alone has. */
 int setting_there(int row)
 {
-    return row == AHEAD ? video_alone : row == VIEW ? platform_touch() >= 0 : cinema->ask_device || !(rows[row].key || row == STREAM);
+    return row == AHEAD ? video_alone : row == VIEW ? platform_touch() >= 0 : row == SHARED ? shared_there() : cinema->ask_device || !(rows[row].key || row == STREAM);
 }
 
 void settings_save(void)
@@ -244,7 +247,15 @@ void settings_take(Result *r)
 /* ---- rows ---- */
 
 const char *setting_name(int row) { return T(rows[row].name); }
-const char *setting_about(int row) { return T(rows[row].about); }
+const char *setting_about(int row)
+{
+    static char s[300];
+    if (row == LEAVE && shared_on()) return T("Вход общий, поэтому выйдешь из обоих кинотеатров. Другие устройства останутся.");
+    if (row != SHARED || !setting_on(SHARED)) return T(rows[row].about);
+    if (!A.code[0]) return T("Сейчас здесь появится код для другого устройства.");
+    snprintf(s, sizeof s, T("Код %s. Введи его на другом устройстве: на экране входа, в разделе «По коду». Код меняется каждые 5 минут."), A.code);
+    return s;
+}
 int setting_waits(int row) { return rows[row].key && !P.device; }
 int setting_options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == VOICE || row == SUBS ? SPOKEN : row == LANGUAGE || row == VIEW ? 3 : row == SERVER ? P.servers : 0; }
 
@@ -288,11 +299,22 @@ void setting_choose(int row, int k)
 /* The switches the app keeps itself; NULL: it's not one. */
 static int *own(int row) { return row == WATCHING ? &settings.watching : row == SKIPPING ? &settings.skips : row == AHEAD ? &settings.ahead : NULL; }
 
-int setting_is_switch(int row) { return own(row) || (rows[row].key && row != SERVER); }
-int setting_on(int row) { return own(row) ? *own(row) : P.on[row]; }
+int setting_is_switch(int row) { return row == SHARED || own(row) || (rows[row].key && row != SERVER); }
+int setting_on(int row) { return row == SHARED ? A.sharing == BEGINS || (shared_on() && A.sharing != ENDS) : own(row) ? *own(row) : P.on[row]; }
+
+const char *setting_ends(int row, const char **about)
+{
+    *about = row == LEAVE ? setting_about(LEAVE) : T("Вход сотрётся с сервера KPuppy. Это устройство останется в кинотеатрах, а остальные выйдут, как только свяжутся с сервером.");
+    return row == LEAVE ? setting_name(LEAVE) : row == SHARED && setting_on(SHARED) ? T("Выключить общий вход") : NULL;
+}
 
 void setting_switch(int row)
 {
+    if (row == SHARED) {
+        if (setting_on(SHARED)) share_no_more();
+        else share();
+        return;
+    }
     if (own(row)) {
         *own(row) = !*own(row);
         settings_save();

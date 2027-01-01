@@ -35,7 +35,7 @@ file(GLOB SOURCES CONFIGURE_DEPENDS ${NATIVE}/src/*.c ${NATIVE}/platform/ios/*.m
 add_executable(KPuppy MACOSX_BUNDLE ${SOURCES} ${NATIVE}/platform/tell.c ${NATIVE}/platform/tell_my.c ${NATIVE}/platform/tell_film.c ${NATIVE}/homeplus/render.c ${NATIVE}/homeplus/gfx.c ${NATIVE}/third_party/cJSON.c)
 set(OURS $<COMPILE_LANGUAGE:C,OBJC>)
 target_compile_definitions(KPuppy PRIVATE $<${OURS}:_GNU_SOURCE> $<${OURS}:GLES_SILENCE_DEPRECATION> $<${OURS}:KPUPPY_ID="${KPUPPY_ID}"> $<${OURS}:KPUPPY_VERSION="${KPUPPY_VERSION}">
-    $<${OURS}:KPUPPY_CLIENT_SECRET="$ENV{KPUPPY_CLIENT_SECRET}">)
+    $<${OURS}:KPUPPY_CLIENT_SECRET="$ENV{KPUPPY_CLIENT_SECRET}"> $<${OURS}:KPUPPY_SHARED="$ENV{KPUPPY_SHARED}">)
 target_compile_options(KPuppy PRIVATE $<${OURS}:-O2> $<${OURS}:-Wall> $<${OURS}:-Wextra> $<${OURS}:-Wno-unused-parameter> $<${OURS}:-Wno-missing-field-initializers> $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-parse-as-library -import-objc-header ${NATIVE}/platform/ios/bridge.h>") # (main() is SDL's)
 target_include_directories(KPuppy PRIVATE ${NATIVE}/src ${NATIVE}/platform ${NATIVE}/homeplus ${NATIVE}/third_party ${SSL}/include)

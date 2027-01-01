@@ -16,6 +16,8 @@
 #include "title.h"
 #include "rows.h"
 #include "scene.h"
+#include "shared.h"
+#include "login.h"
 #include "ui.h"
 #include "views.h"
 #include "words.h"
@@ -23,13 +25,15 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY }; /* (the screens have their own) */
+enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY, TAG_CHECK, TAG_BEGIN, TAG_MEET, TAG_JOIN, TAG_REMOVE, TAG_REFRESH }; /* (the screens have their own) */
 
 static const struct { const char *name; int rows; } parts[] = {
     { "Поиск", NO_ROWS }, { "Главная", HOME_ROWS }, { "Фильмы", MOVIE_ROWS }, { "Сериалы", SERIAL_ROWS }, { "Ещё", MORE_ROWS },
     { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Загрузки", NO_ROWS }, { "Настройки", NO_ROWS }, { "", NO_ROWS },
 };
 struct App A;
+static Uint32 meet_at; /* when it's looked whether the other device has come, 0: none is awaited */
+static Uint32 code_at; /* when there may be a code again, after one that the server didn't give */
 static Uint32 poll_at; /* when the cinema is asked about the code again, or for one */
 
 int part_there(int i) { return i == KEPT_PART ? downloads_there() : (i != LIVE_PART && i != MY_PART) || cinema->list_address(&(List){ i == MY_PART ? KP_HISTORY : KP_CHANNELS }, 0); }
@@ -112,9 +116,28 @@ static void tell_name(void)
     if (cinema->tell_name) cinema->tell_name(version, TAG_NOTIFY, 0, 0);
 }
 
+/* Out of both cinemas, which are left as they are: other devices are signed in with the same. */
+static void leave_shared(void)
+{
+    shared_off();
+    A.code[0] = 0;
+    meet_at = 0;
+    A.sharing = AS_IT_IS;
+    other_cinema()->sign_out();
+    cinema->sign_out();
+    downloads_forget_places();
+    disk_clear();
+    settings_searched(NULL);
+    ask_code();
+}
+
 void sign_out(void)
 {
     player_leave();
+    if (shared_on()) {
+        leave_shared();
+        return;
+    }
     cinema->sign_out();
     if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
     job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
@@ -123,12 +146,66 @@ void sign_out(void)
     ask_code();
 }
 
+void share(void)
+{
+    if (A.sharing) return;
+    A.sharing = BEGINS;
+    job_call(shared_begin, NULL, TAG_BEGIN, 0);
+}
+
+void share_no_more(void)
+{
+    if (A.sharing) return;
+    A.sharing = ENDS;
+    A.code[0] = 0;
+    meet_at = 0;
+    job_call(shared_remove, NULL, TAG_REMOVE, 0);
+}
+
+void app_join(const char *code) { job_call(shared_join, code, TAG_JOIN, 0); }
+
+static void take_shared(const Result *r)
+{
+    if (r->status == 410 && (r->tag == TAG_REFRESH || r->tag == TAG_BEGIN)) {
+        player_forget();
+        player_leave();
+        leave_shared();
+        message(T("Общий вход удалили на другом устройстве. Войди заново."), 8000);
+    } else if (r->tag == TAG_REMOVE) {
+        A.sharing = AS_IT_IS;
+        message(r->status == 200 ? T("Общий вход удалён. Это устройство осталось в кинотеатрах.") : T("Сервер общего входа не отвечает"), 6000);
+    } else if (r->tag == TAG_REFRESH) {
+        if (r->status == 200 && A.screen == LOGIN && cinema->signed_in()) app_enter();
+    } else if (r->tag == TAG_JOIN) {
+        login_joined(r->status);
+        if (r->status != 200) return;
+        disk_clear(); /* it may be of another account */
+        if (!cinema->signed_in() && other_cinema()->signed_in()) to_other_cinema();
+        else app_enter();
+    } else if (r->tag == TAG_BEGIN) {
+        if (A.sharing != BEGINS) return; /* signed out meanwhile */
+        A.sharing = AS_IT_IS;
+        meet_at = r->status == 200 ? (SDL_GetTicks() + 2000) | 1 : 0;
+        code_at = SDL_GetTicks() + 15000;
+        if (r->status == 200) snprintf(A.code, sizeof A.code, "%.4s %.4s", r->body, r->body + 4);
+        else message(T("Сервер общего входа не отвечает"), 5000);
+    } else if (A.code[0]) {
+        meet_at = r->status == 202 || !r->status ? (SDL_GetTicks() + 2000) | 1 : 0;
+        if (meet_at) return;
+        A.code[0] = 0;
+        code_at = SDL_GetTicks();
+        if (r->status != 410) message(r->status == 200 ? T("Другое устройство подключено") : T("На другом устройстве ввели неверный код. Введи там новый."), 6000);
+    }
+}
+
 void app_enter(void)
 {
+    if (shared_on()) job_call(shared_refresh, NULL, TAG_REFRESH, 0);
     if (cinema->signed_in()) {
         tell_name(); /* each time, as the version may be a new one */
         settings_remind();
         app_open(HOME_PART);
+        cinema->ask_user(TAG_CHECK, 0, 0); /* whether it still knows this device: a cinema's lists may come all the same */
     } else ask_code();
 }
 
@@ -196,14 +273,19 @@ void app_take(Result *r)
         else downloads_take(r);
         return;
     }
+    if (r->tag >= TAG_BEGIN && r->tag <= TAG_REFRESH) {
+        take_shared(r);
+        return;
+    }
     /* what the cinema left behind answers is of no use, but for the places that are being saved */
     if (r->from != cinema && !(r->tag >= TAG_PLAYER && r->tag < TAG_GRID)) return;
-    if (r->status == 401 && (rows_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (A.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
+    if (r->status == 401 && (r->tag == TAG_CHECK || rows_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (A.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
         cinema->sign_out();
         player_forget();
         player_leave();
         disk_clear();
         ask_code();
+        message(named("%s просит войти заново"), 6000);
         return;
     }
     if (r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE) {
@@ -250,6 +332,12 @@ void app_take(Result *r)
 
 void app_tick(Uint32 now)
 {
+    if (meet_at && (Sint32)(now - meet_at) >= 0) {
+        if (A.code[0]) job_call(shared_meet, NULL, TAG_MEET, 0);
+        meet_at = 0;
+    }
+    /* there's always a good one to be seen in the settings; who leaves them with one may still be waited for */
+    if (A.screen == SETTINGS && shared_on() && !A.code[0] && !A.sharing && (Sint32)(now - code_at) >= 0) share();
     if (!poll_at || A.screen != LOGIN || (Sint32)(now - poll_at) < 0) return;
     poll_at = 0;
     if (A.code_shown) job_call(cinema->poll_code, NULL, TAG_POLL, 0);

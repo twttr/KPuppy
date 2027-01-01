@@ -31,7 +31,7 @@ sealed interface Listed { val id: Int }
 /** part: of 100, how much of it is there, or where it was left. */
 data class Download(val serial: Int, val there: Boolean, val part: Int, val name: String, val about: String, val state: String, val picture: String, val paused: Int = -1) // paused: -1: it can't be
 data class Kept(override val id: Int, val name: String, val all: List<Download>, val room: String) : Listed
-data class Setting(val row: Int, val name: String, val about: String, val waits: Boolean, val switch: Boolean, val leaves: Boolean, val now: Int, val options: List<String>)
+data class Setting(val row: Int, val name: String, val about: String, val waits: Boolean, val switch: Boolean, val leaves: Boolean, val now: Int, val options: List<String>, val sure: String, val sureAbout: String) // sure: asked before it is done, empty: nothing is
 data class Settings(override val id: Int, val name: String, val user: String, val until: String, val rows: List<Setting>) : Listed
 data class Filter(val f: Int, val name: String, val now: Int, val options: List<String>)
 /** Titles in a grid. id: its number if it lies over the rows, 0: it's a part of the menu; times: another when other titles are wanted; empty: what's said in place of them; looked: the words of the search. */
@@ -85,7 +85,7 @@ private fun over(o: JSONObject, name: String): Listed? = o.optJSONObject("kept")
     Kept(it.getInt("id"), name, it.getJSONArray("all").each { a, i -> a.getJSONArray(i).let { d -> Download(d.getInt(0), d.getInt(1) != 0, d.getInt(2), d.getString(3), d.getString(4), d.getString(5), d.getString(6), d.getInt(7)) } }, it.getString("room"))
 } ?: o.optJSONObject("settings")?.let {
     Settings(it.getInt("id"), name, it.getString("user"), it.getString("until"), it.getJSONArray("rows").each { a, i ->
-        a.getJSONObject(i).let { s -> Setting(s.getInt("row"), s.getString("name"), s.getString("about"), s.getBoolean("waits"), s.getBoolean("switch"), s.getBoolean("leaves"), s.getInt("now"), s.said("options")) }
+        a.getJSONObject(i).let { s -> Setting(s.getInt("row"), s.getString("name"), s.getString("about"), s.getBoolean("waits"), s.getBoolean("switch"), s.getBoolean("leaves"), s.getInt("now"), s.said("options"), s.getString("sure"), s.getString("sureAbout")) }
     })
 } ?: o.optJSONObject("grid")?.let { grid(it, name) }?.takeIf { it.id > 0 }
 
