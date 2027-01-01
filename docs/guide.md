@@ -104,6 +104,7 @@ cinema you left it in.
 | Server | KinoPub only: where it sends video from |
 | 4K, HDR, HEVC | KinoPub only: whether it offers these to this device |
 | View | for a TV and its remote, or for fingers; Auto takes what the device is |
+| Advanced settings | on a TV: shows what's still being tried out. "Several connections" fetches a film over several at once and keeps up to 48 MB ahead; off at first |
 | Language | English, Russian or German; the device's own at first |
 
 A film stuttering, or the server refuses it (403)? Try another server first (after a 403 KPuppy does so itself). Then a lower quality, or check your VPN.

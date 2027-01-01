@@ -168,7 +168,7 @@ static void play_address(int i)
     if (strstr(F.p.from_where[i].url, ".mkv")) job_call(mkv_look, F.p.from_where[i].url, TAG_NAMES, F.names_serial);
     if (F.p.season) say("play: season %d, episode %d", F.p.season, F.p.video);
     say("play: %s %s, %d of %d, voice %d of %d%s", F.p.from_where[i].kind, F.p.from_where[i].codec, i + 1, F.p.n, F.voice + 1, F.p.voices, by_address ? "" : ", by the stream's tracks");
-    video_play(video_alone && !F.live ? ahead_url(url) : url, F.p.from * 1000, F.voice > 0 && !by_address ? F.voice : -1);
+    video_play(video_alone && settings.ahead && !F.live ? ahead_url(url) : url, F.p.from * 1000, F.voice > 0 && !by_address ? F.voice : -1);
 }
 
 int film_at(const VideoInfo *v) { return F.seek_to >= 0 ? F.seek_to : v->shown && v->position > 0 ? v->position : F.p.from * 1000; }
