@@ -42,7 +42,7 @@ struct KeptView: View {
 struct SettingsView: View {
     let settings: Settings
     @ObservedObject var model: Model
-    @State private var leaves: Int? // the row that asks whether one is sure
+    @State private var sure: Int? // the row that asks whether one is sure
 
     var body: some View {
         List {
@@ -57,7 +57,12 @@ struct SettingsView: View {
                 }
             }
             ForEach(settings.rows) { it in
-                Section { row(it) } footer: { if !it.leaves { Text(it.about) } }
+                Section {
+                    row(it).confirmationDialog(it.sure, isPresented: Binding(get: { sure == it.id }, set: { if !$0 { sure = nil } }), titleVisibility: .visible) {
+                        Button(it.sure, role: .destructive) { set(it, 0) }
+                        Button(model.word(.cancel), role: .cancel) {}
+                    } message: { Text(it.sureAbout) }
+                } footer: { if !it.leaves { Text(it.about) } }
             }
         }
         .listStyle(.insetGrouped).scrollContentBackground(.hidden)
@@ -67,11 +72,7 @@ struct SettingsView: View {
 
     @ViewBuilder private func row(_ it: Setting) -> some View {
         if it.leaves {
-            Button(it.name, role: .destructive) { leaves = it.id }
-                .confirmationDialog(it.name, isPresented: Binding(get: { leaves == it.id }, set: { if !$0 { leaves = nil } }), titleVisibility: .visible) {
-                    Button(it.name, role: .destructive) { set(it, 0) }
-                    Button(model.word(.cancel), role: .cancel) {}
-                } message: { Text(it.about) }
+            Button(it.name, role: .destructive) { sure = it.id }
         } else if it.waits { // not told yet by the cinema, which a press asks anew
             Button { set(it, 0) } label: {
                 HStack {
@@ -81,7 +82,7 @@ struct SettingsView: View {
                 }
             }
         } else if it.isSwitch {
-            Toggle(it.name, isOn: Binding(get: { it.now != 0 }, set: { if $0 != (it.now != 0) { set(it, 0) } })).tint(.green)
+            Toggle(it.name, isOn: Binding(get: { it.now != 0 }, set: { if $0 != (it.now != 0) { if it.sure.isEmpty { set(it, 0) } else { sure = it.id } } })).tint(.green)
         } else {
             Picker(it.name, selection: Binding(get: { it.now }, set: { set(it, $0) })) { ForEach(it.options.indices, id: \.self) { Text(it.options[$0]).tag($0) } }.pickerStyle(.menu)
         }

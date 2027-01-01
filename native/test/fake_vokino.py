@@ -136,7 +136,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if "KPUPPY_ASKED" in os.environ:
             with open(os.environ["KPUPPY_ASKED"], "a") as f:
                 f.write("%s?%s\n" % (p, "&".join("%s=%s" % kv for kv in q.items() if kv[0] != "token")))
-        if q.get("token") != TOKEN:
+        if q.get("token") == "gone" and p != "/v2/list":  # of a device that's no longer in the account: as the real one does
+            return self.answer({"auth": False} if p == "/v2/check_auth" else {"error": 403, "message": "Устройство не найдено"})
+        if q.get("token") not in (TOKEN, "gone"):
             return self.answer({"error": 401, "message": "Нужен вход"})
         page, last = int(q.get("page", 1)), p.split("/")[-1]
         if p == "/v2/list":

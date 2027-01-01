@@ -778,13 +778,22 @@ static Reply call(const char *path, const char *post)
     return a;
 }
 
-/* 401, 403: the token may be of a device that's no longer in the account, and another of those that share the sign-in may have a new one. */
+/* 401, 403: the token may be of a device that's no longer in the account, and another of those that share the sign-in may have a new one.
+ * With none there one has to sign in again, for the others too. Lists still come with such a token, so a 403 alone doesn't tell. */
 static Reply call_shared(const char *path, const char *post)
 {
     Reply a = call(path, post);
-    if ((a.status != 401 && a.status != 403) || !shared_newer(&vokino)) return a;
-    free(a.body);
-    return call(path, post);
+    if (a.status != 401 && a.status != 403) return a;
+    if (shared_newer(&vokino)) {
+        free(a.body);
+        a = call(path, post);
+    }
+    if (a.status == 403) {
+        Reply b = call("/v2/check_auth", NULL);
+        if (b.status == 401) a.status = 401;
+        free(b.body);
+    }
+    return a;
 }
 
 /* ---- what it's asked for ---- */

@@ -98,7 +98,7 @@ static void draw_pad(void)
     char shown[2 * DIGITS + 2] = "";
     for (int i = 0; i < DIGITS; i++) sprintf(shown + strlen(shown), "%s%c", i == DIGITS / 2 ? "  " : "", P.typed[i] && (int)strlen(P.typed) > i ? P.typed[i] : '-');
     put(U.bold, px_for(U.bold, 60, T("Код с другого устройства"), ROOM), T("Код с другого устройства"), W / 2.0f, 325 + LOWER, 0, 1, 1);
-    put_middle(U.medium, 28, T("Там он в настройках: «Войти на другом устройстве»"), 385 + LOWER, 0, 0.75f);
+    put_middle(U.medium, 28, T("Там он в настройках: «Общий вход»"), 385 + LOWER, 0, 0.75f);
     if (P.asked) draw_spinner(W / 2.0f, 485 + LOWER, 30, 1);
     else put(U.bold, 72, shown, W / 2.0f, 490 + LOWER, 0, 1, 1);
     glass(KEYS_X, KEYS_Y, 3 * KEY_W, KEYS / 3 * KEY_H, 36, 0.6f, 1);

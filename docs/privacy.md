@@ -2,7 +2,7 @@
 
 This is about one thing alone: the sign-in that your devices can share (beta). Without it KPuppy talks to the cinemas and has no server of its own.
 
-- **There's no account.** No name, e-mail or password is asked for. Nothing is on the server until you press "Sign in on another device" in the settings
+- **There's no account.** No name, e-mail or password is asked for. Nothing is on the server until you turn on "Shared sign-in" in the settings
 - **What's kept then:** for each of the two cinemas a record with a random-looking number, a version, the time a device last asked for it, and the cinema's sign-in, encrypted. For KinoPub that's its tokens, for VoKino its token and the e-mail of your account there
 - **Who can read it:** only your devices. They made the key, and the server never has it. Whoever runs the server sees numbers and encrypted text
 - **While a device joins:** the server passes on what the two devices say to each other. It's good for 5 minutes and is deleted within a day
@@ -12,7 +12,7 @@ This is about one thing alone: the sign-in that your devices can share (beta). W
 
 ## How long, and how to delete it
 
-- **At once:** "Delete the shared sign-in" in the settings of any of the devices. That device stays signed in to the cinemas. The others are signed out when they next reach the server
+- **At once:** turn off "Shared sign-in" in the settings of any of the devices. That device stays signed in to the cinemas. The others are signed out when they next reach the server
 - **By itself:** after 90 days in which none of your devices has asked for it
 - What's left of a deleted record for 90 days is its number, so that no other device brings it back. Cloudflare's database can be put back to an earlier minute for 7 days, and after that the deleted text is gone there too
 - "Sign out" only takes that device out. The record stays for the others

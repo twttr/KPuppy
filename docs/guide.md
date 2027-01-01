@@ -97,7 +97,7 @@ cinema you left it in.
 
 It's being tried out, and the released versions don't have it yet.
 
-Sign in to the cinemas on one device. There, in the settings, press "Sign in on another device": a code of 8 digits appears. On the other device's sign-in
+Sign in to the cinemas on one device. There, in the settings, turn on "Shared sign-in": a code of 8 digits appears, and there is one whenever you open the settings. On the other device's sign-in
 screen choose "By code" and type it. The code is good once, for 5 minutes.
 
 - Whatever you sign in to later on one of them is on the others after their next start.
@@ -105,7 +105,7 @@ screen choose "By code" and type it. The code is good once, for 5 minutes.
   your account, all of them have to sign in again. Once one has, the others find the new sign-in.
 - "Sign out" leaves the shared sign-in on that device only, in both cinemas.
 - KPuppy's server keeps the sign-in encrypted. The key is only on your devices, so whoever runs the server can't read it. What isn't used for 90 days is deleted.
-- "Delete the shared sign-in", a row that's there once you share it, deletes it from the server at once. That device stays signed in, the others are signed out.
+- Turning "Shared sign-in" off deletes it from the server at once. That device stays signed in, the others are signed out.
   [What the server keeps](privacy.md)
 - If you lose all the devices there's nothing to restore: sign in to the cinemas again.
 

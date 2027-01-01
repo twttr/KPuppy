@@ -15,6 +15,7 @@ extern struct App {
     int dirty;                /* something has changed: it's to be drawn anew */
     int code_shown, code_failed; /* signing in: the code is there, or the cinema didn't answer */
     char code[12];            /* the one that's shown to let another device in, "": none is */
+    enum { AS_IT_IS, BEGINS, ENDS } sharing; /* the server is asked for a code, or to delete it all */
     char message[220];
     Uint32 message_until;
 } A;

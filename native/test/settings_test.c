@@ -6,7 +6,8 @@
 #include "app.h"
 
 struct App A;
-void share(void) { snprintf(A.code, sizeof A.code, "%s", A.code[0] ? "" : "1234 5678"); }
+void share(void) { A.sharing = BEGINS; }
+void share_no_more(void) { A.sharing = ENDS; }
 
 static void answer(int tag, int status, const char *body)
 {
@@ -39,7 +40,7 @@ int main(void)
     assert(setting_options(SERVER) == 2 && setting_now(SERVER) == 1 && !strcmp(setting_option(SERVER, 0), "one"));
 
     /* a switch and a choice go to the cinema; the one that's chosen already doesn't */
-    assert(setting_is_switch(HDR) && !setting_is_switch(SERVER) && !setting_is_switch(LEAVE) && !setting_options(LEAVE) && setting_ends(LEAVE) && setting_ends(UNSHARE) && !setting_there(UNSHARE));
+    assert(setting_is_switch(HDR) && !setting_is_switch(SERVER) && !setting_is_switch(LEAVE) && !setting_options(LEAVE) && setting_ends(LEAVE, &(const char *){ 0 }) && !setting_ends(HDR, &(const char *){ 0 }));
     setting_switch(HDR);
     assert(setting_on(HDR) && strstr(jobs[jobs_n - 1].post, "\"supportHdr\":1"));
     setting_choose(SERVER, 0);
@@ -66,11 +67,15 @@ int main(void)
     settings_init(dir);
     assert(!strcmp(settings.quality, "2160p") && !strcmp(settings.voice, "eng") && settings.view == 2 && !settings.watching && !setting_on(WATCHING) && settings.ahead && setting_on(AHEAD));
     assert(settings.channel[0] == 5 && settings.channel[1] == 14 && settings.channel[11] == 3);
-    /* the code for another device is in what's said of the row, while it's there */
+    /* what's shared: the code for another device is in what's said of the row, once it's there; turning it off is asked about first */
+    const char *about;
     assert(!setting_there(SHARED) && !strstr(setting_about(SHARED), "1234"));
     setting_switch(SHARED);
-    assert(setting_on(SHARED) && strstr(setting_about(SHARED), "1234 5678"));
+    assert(setting_on(SHARED) && setting_ends(SHARED, &about) && !strstr(setting_about(SHARED), "1234"));
+    strcpy(A.code, "1234 5678");
+    assert(strstr(setting_about(SHARED), "1234 5678"));
     setting_switch(SHARED);
+    assert(!setting_ends(SHARED, &about));
     assert(!setting_on(SHARED));
     disk_clear();
     settings_searched("a");

@@ -67,7 +67,7 @@ internal fun KeptScreen(kept: Kept, shown: Shown, room: PaddingValues) {
 @Composable
 internal fun SettingsScreen(settings: Settings, shown: Shown, room: PaddingValues) {
     var chosen by remember { mutableStateOf<Int?>(null) } // the row whose options are open
-    var leaves by remember { mutableStateOf<Setting?>(null) }
+    var sure by remember { mutableStateOf<Setting?>(null) } // what's asked about
     val clear = ListItemDefaults.colors(containerColor = Color.Transparent)
     Listed(settings.name, shown, room) {
         if (settings.user.isNotEmpty()) item {
@@ -78,9 +78,9 @@ internal fun SettingsScreen(settings: Settings, shown: Shown, room: PaddingValue
         items(settings.rows, { it.row }) {
             val wide = Modifier.widthIn(max = 720.dp).fillMaxWidth()
             when {
-                it.leaves -> ListItem({ Text(it.name, color = MaterialTheme.colorScheme.error) }, wide.clickable { leaves = it }, colors = clear)
+                it.leaves -> ListItem({ Text(it.name, color = MaterialTheme.colorScheme.error) }, wide.clickable { sure = it }, colors = clear)
                 it.switch && !it.waits -> ListItem(
-                    { Text(it.name) }, wide.toggleable(it.now != 0, role = Role.Switch) { _ -> Views.set(it, 0) }, supportingContent = { Text(it.about) },
+                    { Text(it.name) }, wide.toggleable(it.now != 0, role = Role.Switch) { _ -> if (it.sure.isEmpty()) Views.set(it, 0) else sure = it }, supportingContent = { Text(it.about) },
                     trailingContent = { Switch(it.now != 0, null) }, colors = clear,
                 )
                 // (what the cinema hasn't told yet is asked for anew by a press)
@@ -89,7 +89,7 @@ internal fun SettingsScreen(settings: Settings, shown: Shown, room: PaddingValue
         }
     }
     settings.rows.find { it.row == chosen }?.let { Options(it) { chosen = null } }
-    leaves?.let { Sure(it.name, it.about, shown, { leaves = null }) { Views.set(it, 0) } }
+    sure?.let { Sure(it.sure, it.sureAbout, shown, { sure = null }) { Views.set(it, 0) } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -85,6 +85,7 @@ struct Kept: Equatable { let id: Int, all: [Download], room: String }
 
 struct Setting: Equatable, Identifiable {
     let id: Int, name: String, about: String, waits: Bool, isSwitch: Bool, leaves: Bool, now: Int, options: [String]
+    let sure: String, sureAbout: String // asked before it's done; "": nothing is
 
     init(_ o: [String: Any]) {
         id = o["row"] as? Int ?? 0
@@ -93,6 +94,8 @@ struct Setting: Equatable, Identifiable {
         waits = o["waits"] as? Bool ?? false
         isSwitch = o["switch"] as? Bool ?? false
         leaves = o["leaves"] as? Bool ?? false
+        sure = o["sure"] as? String ?? ""
+        sureAbout = o["sureAbout"] as? String ?? ""
         now = o["now"] as? Int ?? 0
         options = o["options"] as? [String] ?? []
     }
