@@ -22,7 +22,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DKPUPPY_ID=${app.id}", "-DKPUPPY_VERSION=${app.version}",
-                          "-DKPUPPY_CLIENT_SECRET=${System.getenv('KPUPPY_CLIENT_SECRET') ?: ''}"
+                          "-DKPUPPY_CLIENT_SECRET=${System.getenv('KPUPPY_CLIENT_SECRET') ?: ''}", "-DKPUPPY_SHARED=${System.getenv('KPUPPY_SHARED') ?: ''}"
             }
         }
     }

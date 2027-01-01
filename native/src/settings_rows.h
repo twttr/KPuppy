@@ -4,7 +4,7 @@
 #define KP_SETTINGS_ROWS_H
 #include "settings.h"
 
-enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, VIEW, LANGUAGE, LEAVE, ROWS };
+enum { QUALITY, STREAM, VOICE, SUBS, SKIPPING, SERVER, UHD, HDR, HEVC, SSL_ON, MIXED, WATCHING, VIEW, LANGUAGE, SHARED, LEAVE, ROWS };
 
 typedef struct {
     char user[80], until[120]; /* "": not known yet */
@@ -17,7 +17,7 @@ int setting_there(int row);        /* this cinema or this device has it */
 const char *setting_name(int row);
 const char *setting_about(int row);
 int setting_waits(int row);        /* the cinema keeps it and hasn't answered yet */
-int setting_options(int row);      /* how many there are to choose from; 0: it's a switch, or LEAVE */
+int setting_options(int row);      /* how many there are to choose from; 0: it's a switch, SHARED or LEAVE */
 const char *setting_option(int row, int k);
 int setting_now(int row);
 void setting_choose(int row, int k);

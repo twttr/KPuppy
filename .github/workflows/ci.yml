@@ -20,6 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4 # (server/ runs in the tests)
+        with:
+          node-version: 22
+
       - name: Test
         run: |
           sudo apt-get update -q && sudo apt-get install -yq libturbojpeg libsdl2-2.0-0 libwebp7 xvfb xauth libgles2 libegl1 libgl1-mesa-dri
@@ -42,6 +46,7 @@ jobs:
           make -C native ipk WEBOS_SDK="$RUNNER_TEMP/$SDK"
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
+          KPUPPY_SHARED: ${{ vars.KPUPPY_SHARED }}
 
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -85,6 +90,7 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs native/build/kpuppy.apk | grep SHA-256
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
+          KPUPPY_SHARED: ${{ vars.KPUPPY_SHARED }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           KPUPPY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
@@ -151,6 +157,7 @@ jobs:
           ls -R build/ipa | head -30
         env:
           KPUPPY_CLIENT_SECRET: ${{ secrets.VITE_CLIENT_SECRET }}
+          KPUPPY_SHARED: ${{ vars.KPUPPY_SHARED }}
 
       - uses: actions/upload-artifact@v4
         with:

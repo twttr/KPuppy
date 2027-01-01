@@ -3,6 +3,10 @@
 #include "alone.h"
 #include "settings_rows.h"
 #include "words.h"
+#include "app.h"
+
+struct App A;
+void share(void) { snprintf(A.code, sizeof A.code, "%s", A.code[0] ? "" : "1234 5678"); }
 
 static void answer(int tag, int status, const char *body)
 {
@@ -56,6 +60,12 @@ int main(void)
     settings_init(dir);
     assert(!strcmp(settings.quality, "2160p") && !strcmp(settings.voice, "eng") && settings.view == 2 && !settings.watching && !setting_on(WATCHING));
     assert(settings.channel[0] == 5 && settings.channel[1] == 14 && settings.channel[11] == 3);
+    /* the code for another device is in what's said of the row, while it's there */
+    assert(!setting_there(SHARED) && !strstr(setting_about(SHARED), "1234"));
+    setting_switch(SHARED);
+    assert(setting_on(SHARED) && strstr(setting_about(SHARED), "1234 5678"));
+    setting_switch(SHARED);
+    assert(!setting_on(SHARED));
     disk_clear();
     settings_searched("a");
     settings_searched("б");

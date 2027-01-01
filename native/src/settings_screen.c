@@ -1,6 +1,7 @@
 /* See settings_screen.h. What the rows are and what they do is settings_rows.h's. */
 #include "settings_screen.h"
 #include "settings_rows.h"
+#include "app.h"
 #include "title.h"
 #include "words.h"
 
@@ -159,6 +160,8 @@ void settings_draw(int focused)
         if (i == LEAVE) {
         } else if (setting_waits(i)) {
             put_grey(U.medium, 28, "…", right, mid, 0, 2, 0.6f, ink);
+        } else if (i == SHARED) {
+            if (A.code[0]) taken = 20 + (float)put_grey(U.bold, 36, A.code, right, mid, 0, 2, 1, ink);
         } else if (setting_is_switch(i)) {
             taken = 82;
             draw_switch(right - 62, mid, setting_on(i), lit);

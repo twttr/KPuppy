@@ -1,0 +1,18 @@
+name = "kpuppy"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["0 4 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kpuppy"
+database_id = "" # what `wrangler d1 create kpuppy` says
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+[ratelimits.simple]
+limit = 200 # an address's; two devices that meet ask about once a second
+period = 60

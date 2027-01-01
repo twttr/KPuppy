@@ -93,6 +93,18 @@ cinema you left it in.
   and episodes are marked one at a time. VoKino keeps the place from the first minute on.
 - There's no live TV, no votes and no rating by viewers, and 4K comes only from some of the sources.
 
+## One sign-in for all devices (beta)
+
+Sign in to the cinemas on one device. There, in the settings, press "Sign in on another device": a code of 8 digits appears. On the other device's sign-in
+screen choose "By code" and type it. The code is good once, for 5 minutes.
+
+- Whatever you sign in to later on one of them is on the others after their next start.
+- For KinoPub and VoKino your devices are then one device. So 4K, HDR, HEVC and the server are the same on all of them, and if you remove that device in
+  your account, all of them have to sign in again. Once one has, the others find the new sign-in.
+- "Sign out" leaves the shared sign-in on that device only, in both cinemas.
+- KPuppy's server keeps the sign-in encrypted. The key is only on your devices, so whoever runs the server can't read it. What isn't used for 90 days is deleted.
+- If you lose all the devices there's nothing to restore: sign in to the cinemas again.
+
 ## Settings
 
 | Setting | What it does |

@@ -16,6 +16,8 @@
 #include "title.h"
 #include "rows.h"
 #include "scene.h"
+#include "shared.h"
+#include "login.h"
 #include "ui.h"
 #include "views.h"
 #include "words.h"
@@ -23,13 +25,14 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY }; /* (the screens have their own) */
+enum { TAG_CODE = TAG_PICTURE + 1, TAG_POLL, TAG_NOTIFY, TAG_BEGIN, TAG_MEET, TAG_JOIN, TAG_REFRESH }; /* (the screens have their own) */
 
 static const struct { const char *name; int rows; } parts[] = {
     { "Поиск", NO_ROWS }, { "Главная", HOME_ROWS }, { "Фильмы", MOVIE_ROWS }, { "Сериалы", SERIAL_ROWS }, { "Ещё", MORE_ROWS },
     { "Эфир", NO_ROWS }, { "Моё", MY_ROWS }, { "Загрузки", NO_ROWS }, { "Настройки", NO_ROWS }, { "", NO_ROWS },
 };
 struct App A;
+static Uint32 meet_at; /* when it's looked whether the other device has come, 0: none is awaited */
 static Uint32 poll_at; /* when the cinema is asked about the code again, or for one */
 
 int part_there(int i) { return i == KEPT_PART ? downloads_there() : (i != LIVE_PART && i != MY_PART) || cinema->list_address(&(List){ i == MY_PART ? KP_HISTORY : KP_CHANNELS }, 0); }
@@ -115,16 +118,62 @@ static void tell_name(void)
 void sign_out(void)
 {
     player_leave();
-    cinema->sign_out();
-    if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
-    job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
+    if (shared_on()) { /* out of what's shared, so of both cinemas; the other devices stay, and so does what they're signed in with */
+        shared_off();
+        A.code[0] = 0;
+        meet_at = 0;
+        other_cinema()->sign_out();
+        cinema->sign_out();
+        downloads_forget_places();
+    } else {
+        cinema->sign_out();
+        if (cinema == &kinopub) downloads_forget_places(); /* they're of the account that was here */
+        job_call(cinema->leave, NULL, TAG_NOTIFY, 0);
+    }
     disk_clear(); /* it's of the account that was here */
     settings_searched(NULL);
     ask_code();
 }
 
+void share(void)
+{
+    if (A.code[0] || meet_at) {
+        A.code[0] = 0;
+        meet_at = 0;
+        return;
+    }
+    meet_at = (SDL_GetTicks() + 60000) | 1; /* (it's asked for) */
+    job_call(shared_begin, NULL, TAG_BEGIN, 0);
+}
+
+void app_join(const char *code) { job_call(shared_join, code, TAG_JOIN, 0); }
+
+static void take_shared(const Result *r)
+{
+    if (r->tag == TAG_REFRESH) {
+        if (r->status == 200 && A.screen == LOGIN && cinema->signed_in()) app_enter();
+    } else if (r->tag == TAG_JOIN) {
+        login_joined(r->status);
+        if (r->status != 200) return;
+        disk_clear(); /* it may be of another account */
+        if (!cinema->signed_in() && other_cinema()->signed_in()) to_other_cinema();
+        else app_enter();
+    } else if (r->tag == TAG_BEGIN) {
+        if (!meet_at) return; /* it was thought better of */
+        meet_at = r->status == 200 ? (SDL_GetTicks() + 2000) | 1 : 0;
+        if (r->status == 200) snprintf(A.code, sizeof A.code, "%.4s %.4s", r->body, r->body + 4);
+        else message(T("Сервер общего входа не отвечает"), 5000);
+    } else if (A.code[0]) {
+        meet_at = r->status == 202 || !r->status ? (SDL_GetTicks() + 2000) | 1 : 0;
+        if (meet_at) return;
+        A.code[0] = 0;
+        message(r->status == 200 ? T("Другое устройство подключено") : r->status == 403 ? T("На другом устройстве ввели неверный код. Покажи новый.") : T("Код больше не действует. Покажи новый."), 6000);
+    }
+}
+
 void app_enter(void)
 {
+    if (shared_on()) job_call(shared_refresh, NULL, TAG_REFRESH, 0);
     if (cinema->signed_in()) {
         tell_name(); /* each time, as the version may be a new one */
         settings_remind();
@@ -196,6 +245,10 @@ void app_take(Result *r)
         else downloads_take(r);
         return;
     }
+    if (r->tag >= TAG_BEGIN && r->tag <= TAG_REFRESH) {
+        take_shared(r);
+        return;
+    }
     /* what the cinema left behind answers is of no use, but for the places that are being saved */
     if (r->from != cinema && !(r->tag >= TAG_PLAYER && r->tag < TAG_GRID)) return;
     if (r->status == 401 && (rows_asked(r) || player_mine(r) || title_asked(r) || grid_asked(r) || (A.screen == SETTINGS && r->tag >= TAG_SETTINGS && r->tag < TAG_TITLE))) {
@@ -250,6 +303,10 @@ void app_take(Result *r)
 
 void app_tick(Uint32 now)
 {
+    if (meet_at && (Sint32)(now - meet_at) >= 0) {
+        if (A.code[0]) job_call(shared_meet, NULL, TAG_MEET, 0);
+        meet_at = 0;
+    }
     if (!poll_at || A.screen != LOGIN || (Sint32)(now - poll_at) < 0) return;
     poll_at = 0;
     if (A.code_shown) job_call(cinema->poll_code, NULL, TAG_POLL, 0);

@@ -1,9 +1,11 @@
 /* See settings.h and settings_rows.h. */
 #include "settings_rows.h"
+#include "app.h"
 #include "cJSON.h"
 #include "cinema.h"
 #include "log.h"
 #include "platform.h"
+#include "shared.h"
 #include "title.h"
 #include "words.h"
 
@@ -30,6 +32,7 @@ static const struct { const char *name, *key, *about; } rows[ROWS] = {
     { "«Продолжить просмотр» на главной", NULL, "Ряды с начатыми фильмами и твоими сериалами на главном экране." },
     { "Вид", NULL, "Для ТВ: выбранное подсвечено, и по экрану ходят стрелками. Для касаний: списки едут за пальцем, нажатие сразу открывает, есть кнопка «Назад»." },
     { "Язык", NULL, "Язык приложения. Названия и описания остаются на русском." },
+    { "Войти на другом устройстве (бета)", NULL, "Покажет код на 5 минут. Введи его на другом устройстве на экране входа, в разделе «По коду»: там сразу откроются оба кинотеатра. Вход станет общим, и настройки Кинопаба тоже. На сервере KPuppy он хранится зашифрованным, ключ есть только у твоих устройств." },
     { "Выйти из аккаунта", NULL, "Чтобы войти снова, понадобится новый код." },
 };
 static const struct { const char *id, *name; } qualities[] = { { "2160p", "4K (2160p)" }, { "1080p", "Full HD (1080p)" }, { "720p", "HD (720p)" }, { "480p", "SD (480p)" } };
@@ -43,7 +46,7 @@ enum { SPOKEN = sizeof spoken / sizeof *spoken, CHANNELS = sizeof settings.chann
 Settings settings = { .quality = "1080p", .watching = 1, .skips = 1, .subs_size = 1 };
 
 /* What KinoPub keeps, or alone has. */
-int setting_there(int row) { return row == VIEW ? platform_touch() >= 0 : cinema->ask_device || !(rows[row].key || row == STREAM); }
+int setting_there(int row) { return row == VIEW ? platform_touch() >= 0 : row == SHARED ? shared_there() : cinema->ask_device || !(rows[row].key || row == STREAM); }
 
 static struct {
     char file[600];
@@ -237,7 +240,14 @@ void settings_take(Result *r)
 /* ---- rows ---- */
 
 const char *setting_name(int row) { return T(rows[row].name); }
-const char *setting_about(int row) { return T(rows[row].about); }
+const char *setting_about(int row)
+{
+    static char s[300];
+    if (row == LEAVE && shared_on()) return T("Вход общий, поэтому выйдешь из обоих кинотеатров. Другие устройства останутся.");
+    if (row != SHARED || !A.code[0]) return T(rows[row].about);
+    snprintf(s, sizeof s, T("Код %s. Введи его на другом устройстве: на экране входа, в разделе «По коду». Он действует 5 минут."), A.code);
+    return s;
+}
 int setting_waits(int row) { return rows[row].key && !P.device; }
 int setting_options(int row) { return row == QUALITY ? 4 : row == STREAM ? 2 : row == VOICE || row == SUBS ? SPOKEN : row == LANGUAGE || row == VIEW ? 3 : row == SERVER ? P.servers : 0; }
 
@@ -278,11 +288,15 @@ void setting_choose(int row, int k)
     settings_save();
 }
 
-int setting_is_switch(int row) { return row == WATCHING || row == SKIPPING || (rows[row].key && row != SERVER); }
-int setting_on(int row) { return row == WATCHING ? settings.watching : row == SKIPPING ? settings.skips : P.on[row]; }
+int setting_is_switch(int row) { return row == SHARED || row == WATCHING || row == SKIPPING || (rows[row].key && row != SERVER); }
+int setting_on(int row) { return row == SHARED ? A.code[0] != 0 : row == WATCHING ? settings.watching : row == SKIPPING ? settings.skips : P.on[row]; }
 
 void setting_switch(int row)
 {
+    if (row == SHARED) {
+        share();
+        return;
+    }
     if (row == WATCHING || row == SKIPPING) {
         if (row == WATCHING) settings.watching = !settings.watching;
         else settings.skips = !settings.skips;

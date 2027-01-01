@@ -12,6 +12,7 @@ history up to the tag `v0.0.9`.
 | `native/webos` | the TV package's manifest and icons |
 | `native/android` | the Android project: its Java, manifest and build |
 | `native/ios` | the iPad's and the iPhone's: a CMake project |
+| `server` | what devices share a sign-in through, see below |
 
 ## Building
 
@@ -133,6 +134,31 @@ VoKino has no published API; `vokino.c` was written from what its site asks for.
   whose answers have another form are left out.
 
 `KPUPPY_VOKINO=127.0.0.1:<port>` points the app at `fake_vokino.py`.
+
+## One sign-in for all devices
+
+`server/` is a Cloudflare Worker with a D1 database; `src/shared.c` is the app's side. Without the server's address (`KPUPPY_SHARED`, when the app is built) nothing of this is
+in the app.
+
+- The first device makes a random key of 32 bytes. Out of it come, for each cinema, the record's name and the key that AES-256-GCM encrypts the cinema's tokens
+  with. The server has the name, a version and the encrypted text.
+- KinoPub's old tokens die when one device renews them. So a device whose token is refused looks for a newer record before it renews or signs out, and tells the server when
+  it has renewed. Of two that renew at once KinoPub refuses one, which then waits for the other's record. A record is only replaced by who knows its latest version.
+- Another device gets the key under a code: 3 digits name the meeting on the server, 5 are the secret. They're too few to encrypt with, so the two agree on a key by SPAKE2
+  (RFC 9382) first: the server sees nothing it could try codes on, and who meddles has one guess in 100,000, after which that code is void.
+- What the server's owner does see: addresses, times, and how many records there are. And an app is only as good as who builds it: one that sends the key away
+  would be seen in its source alone.
+
+To set it up, with [wrangler](https://developers.cloudflare.com/workers/wrangler/) 4.36 or later:
+
+    cd server
+    npx wrangler login
+    npx wrangler d1 create kpuppy                 # its database_id goes into wrangler.toml
+    npx wrangler d1 execute kpuppy --remote --file schema.sql
+    npx wrangler deploy                           # says the address
+
+The address goes into the repository's Actions variable `KPUPPY_SHARED`, and the next build has it. On a computer `node server/local.mjs <port>` (Node 22) is the same server with
+nothing kept, and `KPUPPY_SHARED=http://127.0.0.1:<port>` points the app at it. `test/shared_test.c` has two devices meet over it.
 
 ## Video on webOS
 

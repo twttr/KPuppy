@@ -98,6 +98,9 @@ struct Cinema {
     void (*init)(const char *data_dir);
     int (*signed_in)(void);
     void (*sign_out)(void);
+    /* What it's signed in with, as a text for shared.h, malloc'd; NULL: it isn't. And such a text from another device. On any thread. */
+    char *(*keep)(void);
+    void (*take)(const char *text);
     /* These four block, on a worker. */
     void (*leave)(Result *r);     /* for job_call(), after sign_out(): the TV goes from the account's devices */
     void (*ask_code)(Result *r);  /* status 200: there's one, see code_given() */
