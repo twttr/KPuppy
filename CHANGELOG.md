@@ -1,9 +1,5 @@
 # Changelog
 
-## Next
-
-- Sign in once for all your devices (beta): "Sign in on another device" in the settings shows a code of 8 digits, and the other device takes it on its sign-in screen, under "By code". Both cinemas open there at once. The sign-in is kept encrypted on KPuppy's server, which doesn't have the key, and can be deleted there from any of the devices ([what it keeps](docs/privacy.md))
-
 ## 2.0.0
 
 Phones and tablets have an interface of their own now: Material on Android, the system's own on an iPhone and an iPad. The TV keeps its own.

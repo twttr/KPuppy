@@ -7,8 +7,8 @@ crons = ["0 4 * * *"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "kpuppy"
-database_id = "023b2a57-34ec-43aa-a9aa-01e86bdca32b" # for a server of your own, what `wrangler d1 create kpuppy` says
+database_name = "kpuppy-eu"
+database_id = "a43c7a98-99e8-422d-a364-aac50f9b542e" # for a server of your own, what `wrangler d1 create kpuppy-eu --jurisdiction eu` says
 
 [[ratelimits]]
 name = "LIMIT"

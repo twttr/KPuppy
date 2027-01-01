@@ -8,7 +8,8 @@ on:
   workflow_call:
 
 env:
-  SHARED: https://api.kpuppy.workers.dev # server/, as it runs for the released app
+  # server/, for the builds that are tried out. Releases go without a shared sign-in until the server's owner is named in docs/privacy.md
+  SHARED: ${{ github.ref_type != 'tag' && 'https://api.kpuppy.workers.dev' || '' }}
 
 permissions:
   contents: read

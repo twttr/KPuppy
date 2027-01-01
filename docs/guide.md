@@ -95,6 +95,8 @@ cinema you left it in.
 
 ## One sign-in for all devices (beta)
 
+It's being tried out, and the released versions don't have it yet.
+
 Sign in to the cinemas on one device. There, in the settings, press "Sign in on another device": a code of 8 digits appears. On the other device's sign-in
 screen choose "By code" and type it. The code is good once, for 5 minutes.
 
