@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- On Android the app no longer starts anew, a film with it, when the system's look changes, as with a new wallpaper
+
 ## 2.0.0
 
 Phones and tablets have an interface of their own now: Material on Android, the system's own on an iPhone and an iPad. The TV keeps its own.
